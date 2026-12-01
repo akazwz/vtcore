@@ -332,6 +332,9 @@ func PasteText(text string) Paste {
 	}
 }
 
+// pasteChunk is the size of the writes of a paste.
+const pasteChunk = 4096
+
 // Paste pastes: as an event with mode 5522, if the clipboard can be read, or as
 // text. It reports whether anything was written, which is not the case without
 // text. If there is an error nothing was written.
@@ -362,6 +365,8 @@ func (h *Handler) Paste(p Paste) (written bool, _ error) {
 	if !p.AllowUnsafe && !paste.IsSafe(text, bracketed) {
 		return false, ErrUnsafePaste
 	}
-	h.writePTY(paste.Append(nil, text, bracketed))
+	for chunk := range slices.Chunk(paste.Append(nil, text, bracketed), pasteChunk) {
+		h.writePTY(chunk)
+	}
 	return true, nil
 }

@@ -107,3 +107,23 @@ terminal/apc/glyph/execute.zig	ported	internal/apc/glyph/execute.go
 terminal/apc/glyph/Glossary.zig	ported	internal/apc/glyph/glossary.go	约束只有用到的几项
 font/opentype/glyf.zig	ported	internal/apc/glyph/glyf.go	只有解码，不含查表和只给测试用的 size
 font/Glyph.zig	excluded		绘制；用到的设计尺寸和约束放在 glyph.Entry
+terminal/Terminal.zig	ported	internal/terminal/{terminal,print,cursor,edit,reset}.go	没有分配失败；标题和工作目录是字符串
+terminal/stream_terminal.zig	ported	internal/terminal/{handler,color,clipboard}.go	动作是接口的方法，effects 是函数字段；剪贴板的回答是返回值
+terminal/clipboard.zig	ported	internal/clipboard/clipboard.go	MimeReader 换成函数
+terminal/dnd.zig	ported	internal/dnd/dnd.go	类型列表是切片
+terminal/paste.zig	ported	internal/terminal/clipboard.go	
+terminal/kitty.zig	ported	internal/kitty/	只是 import 汇总
+terminal/kitty/clipboard.zig	ported	internal/kitty/clipboard/	只是 import 汇总和协议说明
+terminal/kitty/clipboard_command.zig	ported	internal/kitty/clipboard/command.go	
+terminal/kitty/clipboard_grants.zig	ported	internal/kitty/clipboard/grants.go	
+terminal/kitty/clipboard_response.zig	ported	internal/kitty/clipboard/response.go	
+terminal/kitty/clipboard_write.zig	ported	internal/kitty/clipboard/write.go	
+terminal/kitty/dnd.zig	ported	internal/kitty/dnd/	只是 import 汇总和协议说明
+terminal/kitty/dnd_command.zig	ported	internal/kitty/dnd/command.go	
+terminal/kitty/dnd_response.zig	ported	internal/kitty/dnd/response.go	
+terminal/kitty/dnd_state.zig	ported	internal/kitty/dnd/state.go	
+terminal/kitty/dnd_drop.zig	ported	internal/kitty/dnd/drop.go	
+terminal/kitty/dnd_drag.zig	ported	internal/kitty/dnd/drag.go	
+terminal/kitty/dnd_embed.zig	ported	internal/kitty/dnd/state.go	
+terminal/kitty/dnd_test.zig	ported	internal/kitty/dnd/{drop,drag}_test.go	只有测试
+input/paste.zig	ported	internal/paste/paste.go	没有原地修改的版本
