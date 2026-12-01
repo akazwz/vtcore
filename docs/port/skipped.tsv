@@ -13,3 +13,10 @@ terminal/osc/parsers/unknown.zig	OSC unknown: large limit without allocator uses
 terminal/osc/parsers/unknown.zig	OSC unknown: allocation failure falls back to fixed buffer	Go 没有显式分配器，不存在这个状态
 terminal/osc/parsers/unknown.zig	OSC unknown: allocation failure while growing truncates	Go 没有显式分配器，不存在这个状态
 unicode/main.zig	(anonymous 1)	空测试，只引用子文件以触发其测试
+terminal/size.zig	Offset	只测偏移与指针的换算，Go 里用切片下标
+terminal/size.zig	Offset ptr u8	只测偏移与指针的换算，Go 里用切片下标
+terminal/size.zig	Offset ptr structural	只测偏移与指针的换算，Go 里用切片下标
+terminal/size.zig	getOffset bytes	只测偏移与指针的换算，Go 里用切片下标
+terminal/size.zig	getOffset structs	只测偏移与指针的换算，Go 里用切片下标
+terminal/hash_map.zig	OffsetHashMap basic usage	只多测从偏移得到指针，其余与 HashMap basic usage 相同
+terminal/hash_map.zig	OffsetHashMap remake map	只测从偏移重新得到指针，Go 里没有这一步

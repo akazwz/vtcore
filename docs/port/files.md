@@ -21,7 +21,7 @@
 | terminal/apc/glyph/response.zig | 123 | 12 | 0 | 未开始 |  |  |  |
 | terminal/apc/glyph.zig | 9 | 1 | 0 | 未开始 |  |  | terminal/apc/glyph/Glossary, terminal/apc/glyph/execute, terminal/apc/glyph/request, terminal/apc/glyph/response |
 | terminal/apc.zig | 305 | 22 | 0 | 未开始 |  |  | terminal/apc/glyph, terminal/kitty/graphics |
-| terminal/bitmap_allocator.zig | 196 | 25 | 0 | 未开始 |  |  | terminal/size |
+| terminal/bitmap_allocator.zig | 196 | 25 | 25 | 已移植 | internal/page/bitmap.go |  | terminal/size |
 | terminal/build_options.zig | 106 | 2 | 0 | 不移植 |  | Zig 构建选项 |  |
 | terminal/c/abi/check.zig | 581 | 9 | 0 | 不移植 |  | C 接口层 |  |
 | terminal/c/abi_test.zig | 299 | 2 | 0 | 不移植 |  | C 接口层 | terminal/c/types |
@@ -75,9 +75,9 @@
 | terminal/focus.zig | 16 | 2 | 0 | 未开始 |  |  | terminal/lib |
 | terminal/formatter.zig | 1523 | 127 | 0 | 未开始 |  |  | terminal/PageList, terminal/Screen, terminal/Selection, terminal/Terminal, terminal/charsets, terminal/color, terminal/hyperlink, terminal/kitty, terminal/lib, terminal/modes, terminal/page, terminal/point, terminal/size, terminal/style |
 | terminal/fraction.zig | 46 | 1 | 1 | 已移植 | internal/color/fraction.go |  |  |
-| terminal/hash_map.zig | 701 | 27 | 0 | 未开始 |  |  | terminal/size |
+| terminal/hash_map.zig | 701 | 27 | 25 | 已移植 | internal/page/hashmap.go | 键是格子下标，只有页用到的操作 | terminal/size |
 | terminal/highlight.zig | 138 | 0 | 0 | 未开始 |  |  | terminal/PageList, terminal/Screen, terminal/size |
-| terminal/hyperlink.zig | 172 | 0 | 0 | 未开始 |  |  | terminal/hash_map, terminal/page, terminal/ref_counted_set, terminal/size |
+| terminal/hyperlink.zig | 172 | 0 | 0 | 已移植 | internal/page/hyperlink.go |  | terminal/hash_map, terminal/page, terminal/ref_counted_set, terminal/size |
 | terminal/kitty/clipboard.zig | 32 | 1 | 0 | 未开始 |  |  | terminal/kitty/clipboard_command, terminal/kitty/clipboard_grants, terminal/kitty/clipboard_response, terminal/kitty/clipboard_write, terminal/osc, terminal/osc/parsers/kitty_clipboard_protocol |
 | terminal/kitty/clipboard_command.zig | 164 | 19 | 0 | 未开始 |  |  | simd/main, terminal/clipboard, terminal/osc/parsers/kitty_clipboard_protocol |
 | terminal/kitty/clipboard_grants.zig | 94 | 8 | 0 | 未开始 |  |  | terminal/kitty/clipboard_command, terminal/sys |
@@ -132,11 +132,11 @@
 | terminal/osc/parsers/unknown.zig | 16 | 13 | 9 | 已移植 | internal/osc/simple.go |  | terminal/osc |
 | terminal/osc/parsers.zig | 20 | 1 | 0 | 已移植 | internal/osc/states.go | 只是 import 汇总 | terminal/osc/parsers/change_window_icon, terminal/osc/parsers/change_window_title, terminal/osc/parsers/clipboard_operation, terminal/osc/parsers/color, terminal/osc/parsers/hierarchical_context, terminal/osc/parsers/hyperlink, terminal/osc/parsers/iterm2, terminal/osc/parsers/kitty_clipboard_protocol, terminal/osc/parsers/kitty_color, terminal/osc/parsers/kitty_desktop_notification, terminal/osc/parsers/kitty_dnd_protocol, terminal/osc/parsers/kitty_text_sizing, terminal/osc/parsers/mouse_shape, terminal/osc/parsers/osc9, terminal/osc/parsers/program_status, terminal/osc/parsers/report_pwd, terminal/osc/parsers/rxvt_extension, terminal/osc/parsers/semantic_prompt, terminal/osc/parsers/unknown |
 | terminal/osc.zig | 767 | 8 | 6 | 已移植 | internal/osc/{command,parser,states}.go |  | terminal/kitty/color, terminal/lib, terminal/osc/encoding, terminal/osc/parsers |
-| terminal/page.zig | 1704 | 67 | 0 | 未开始 |  |  | terminal/bitmap_allocator, terminal/color, terminal/hash_map, terminal/hyperlink, terminal/kitty, terminal/size, terminal/style |
+| terminal/page.zig | 1704 | 67 | 67 | 已移植 | internal/page/{page,layout,cell,row}.go |  | terminal/bitmap_allocator, terminal/color, terminal/hash_map, terminal/hyperlink, terminal/kitty, terminal/size, terminal/style |
 | terminal/parse_table.zig | 214 | 4 | 4 | 已移植 | internal/parser/table.go | 启动时生成 | terminal/Parser |
 | terminal/paste.zig | 101 | 1 | 0 | 未开始 |  |  | input/paste, terminal/Terminal, terminal/clipboard, terminal/kitty/clipboard |
 | terminal/point.zig | 58 | 0 | 0 | 未开始 |  |  | terminal/lib, terminal/size |
-| terminal/ref_counted_set.zig | 437 | 7 | 0 | 未开始 |  |  | terminal/size |
+| terminal/ref_counted_set.zig | 437 | 7 | 7 | 已移植 | internal/page/refset.go |  | terminal/size |
 | terminal/render.zig | 1668 | 63 | 0 | 未开始 |  |  | terminal/PageList, terminal/Screen, terminal/ScreenSet, terminal/Selection, terminal/Terminal, terminal/color, terminal/cursor, terminal/highlight, terminal/kitty, terminal/lib, terminal/page, terminal/point, terminal/size, terminal/style |
 | terminal/search/Thread.zig | 374 | 1 | 0 | 未开始 |  |  | terminal/ScreenSet, terminal/Terminal, terminal/highlight, terminal/point, terminal/search/screen, terminal/search/terminal |
 | terminal/search/active.zig | 50 | 2 | 0 | 未开始 |  |  | terminal/PageList, terminal/Terminal, terminal/highlight, terminal/point, terminal/search/sliding_window, terminal/size |
@@ -148,7 +148,7 @@
 | terminal/search.zig | 10 | 1 | 0 | 未开始 |  |  | terminal/search/Thread, terminal/search/active, terminal/search/pagelist, terminal/search/screen, terminal/search/terminal, terminal/search/viewport |
 | terminal/selection_codepoints.zig | 23 | 0 | 0 | 未开始 |  |  |  |
 | terminal/sgr.zig | 355 | 31 | 30 | 已移植 | internal/sgr/sgr.go |  | terminal/Parser, terminal/color, terminal/lib |
-| terminal/size.zig | 89 | 5 | 0 | 未开始 |  |  |  |
+| terminal/size.zig | 89 | 5 | 0 | 已移植 | internal/page/layout.go | 偏移改为切片下标，只留容量的整数类型 |  |
 | terminal/size_report.zig | 75 | 6 | 0 | 未开始 |  |  | terminal/lib, terminal/size |
 | terminal/snapshot/checkpoint.zig | 38 | 4 | 0 | 未开始 |  |  | terminal/snapshot/fixture, terminal/snapshot/record |
 | terminal/snapshot/continuation.zig | 76 | 6 | 0 | 未开始 |  |  | terminal/snapshot/fixture, terminal/snapshot/record, terminal/stream_continuation |
@@ -169,7 +169,7 @@
 | terminal/stream.zig | 3137 | 95 | 0 | 未开始 |  |  | simd/main, terminal/Parser, terminal/UTF8Decoder, terminal/ansi, terminal/charsets, terminal/csi, terminal/device_attributes, terminal/device_status, terminal/kitty, terminal/lib, terminal/modes, terminal/mouse, terminal/osc, terminal/sgr, terminal/stream_continuation, terminal/xt_checksum |
 | terminal/stream_continuation.zig | 250 | 11 | 0 | 未开始 |  |  | terminal/Parser, terminal/UTF8Decoder |
 | terminal/stream_terminal.zig | 1796 | 153 | 0 | 未开始 |  |  | simd/main, terminal/Screen, terminal/Terminal, terminal/apc, terminal/clipboard, terminal/color, terminal/csi, terminal/dcs, terminal/device_attributes, terminal/device_status, terminal/dnd, terminal/kitty/clipboard, terminal/kitty/color, terminal/kitty/dnd, terminal/lib, terminal/modes, terminal/osc, terminal/osc/parsers/color, terminal/paste, terminal/size_report, terminal/stream, terminal/xt_checksum |
-| terminal/style.zig | 505 | 41 | 0 | 未开始 |  |  | terminal/color, terminal/page, terminal/ref_counted_set, terminal/sgr, terminal/size |
+| terminal/style.zig | 505 | 41 | 41 | 已移植 | internal/page/style.go | 不含只给调试日志用的 format | terminal/color, terminal/page, terminal/ref_counted_set, terminal/sgr, terminal/size |
 | terminal/sys.zig | 40 | 1 | 0 | 未开始 |  |  |  |
 | terminal/tmux/control.zig | 460 | 33 | 0 | 不移植 |  | tmux 控制模式 |  |
 | terminal/tmux/layout.zig | 170 | 44 | 0 | 不移植 |  | tmux 控制模式 |  |

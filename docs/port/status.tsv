@@ -50,3 +50,10 @@ unicode/symbols_table.zig	excluded		只有绘制用到
 unicode/symbols_uucode.zig	excluded		只有绘制用到
 simd/codepoint_width.zig	ported	internal/unicode/props.go	查表，没有 SIMD 版
 simd/utf8_count.zig	ported	internal/unicode/utf8.go	用标准库，没有 SIMD 版
+terminal/size.zig	ported	internal/page/layout.go	偏移改为切片下标，只留容量的整数类型
+terminal/bitmap_allocator.zig	ported	internal/page/bitmap.go	
+terminal/hash_map.zig	ported	internal/page/hashmap.go	键是格子下标，只有页用到的操作
+terminal/ref_counted_set.zig	ported	internal/page/refset.go	
+terminal/style.zig	ported	internal/page/style.go	不含只给调试日志用的 format
+terminal/hyperlink.zig	ported	internal/page/hyperlink.go	
+terminal/page.zig	ported	internal/page/{page,layout,cell,row}.go	

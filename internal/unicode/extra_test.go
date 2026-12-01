@@ -151,6 +151,7 @@ func TestBreakSequences(t *testing.T) {
 // codepoint as they were.
 func TestGraphemeWidthIgnoredSelector(t *testing.T) {
 	widthEq(t, 3, 2, 0x1F1E6, 0xFE0F, 0x1F1E7)
+	widthEq(t, 4, 2, 0x1F468, 0x200D, 0xFE0F, 0x1F469)
 }
 
 // A codepoint of three cells is clamped, and U+20E3 is zero width by itself.
@@ -169,4 +170,27 @@ func TestUTF8LenInvalid(t *testing.T) {
 	eq(t, UTF8Len(0xF7), 4)
 	eq(t, UTF8Len(0xF8), 1)
 	eq(t, UTF8Len(0xFF), 1)
+	eq(t, UTF8Offset("ab", 2), 2)
+	eq(t, UTF8Offset("ab", 1), 1)
+}
+
+// Invalid codepoints do not continue a cluster, not even after Prepend.
+func TestGraphemeWidthInvalidAfterPrepend(t *testing.T) {
+	widthEq(t, 1, 1, 0x0600, 0x110000)
+	widthEq(t, 1, 1, 'a', 0xFFFFFFFF)
+	widthEq(t, 1, 1, 0xFFFFFFFF)
+}
+
+// The emoji state is only kept within a sequence.
+func TestBreakStateKept(t *testing.T) {
+	for gb1 := range numGraphemeBreaks {
+		for gb2 := range numGraphemeBreaks {
+			state := stateExtendedPictographic
+			IsGraphemeBreak(gb1, gb2, &state)
+			if state&^stateAfterLinker == stateExtendedPictographic &&
+				(!inEmojiSequence(gb1) || !inEmojiSequence(gb2)) {
+				t.Errorf("state is kept between %d and %d", gb1, gb2)
+			}
+		}
+	}
 }
