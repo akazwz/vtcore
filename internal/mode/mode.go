@@ -138,7 +138,8 @@ func (m Mode) ANSI() bool { return entries[m].flags&ansi != 0 }
 // the default of the mode.
 func (m Mode) DefaultConfigurable() bool { return entries[m].flags&fixed == 0 }
 
-// byValue has the modes sorted by value, for DEC and ANSI.
+// byValue has the modes sorted by value, for DEC and ANSI. The entries are
+// already sorted.
 var byValue = func() (t [2][]Mode) {
 	for m := range count {
 		i := 0
@@ -146,9 +147,6 @@ var byValue = func() (t [2][]Mode) {
 			i = 1
 		}
 		t[i] = append(t[i], m)
-	}
-	for _, s := range t {
-		slices.SortFunc(s, func(a, b Mode) int { return int(a.Value()) - int(b.Value()) })
 	}
 	return t
 }()

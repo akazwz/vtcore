@@ -269,9 +269,17 @@ func TestMaxParams(t *testing.T) {
 // TestLongParams differs from the parser, whose counter of digits wraps at 256.
 func TestLongParams(t *testing.T) {
 	for _, n := range []int{255, 256, 257, 512} {
-		s, r := newRec()
-		feed(s, "\x1b["+strings.Repeat("1", n)+"C")
-		eq(t, strings.Join(r.log, "|"), "CursorRight 65535")
+		for _, d := range "19" {
+			in := "\x1b[" + strings.Repeat(string(d), n) + "C"
+			s, r := newRec()
+			feed(s, in)
+			eq(t, strings.Join(r.log, "|"), "CursorRight 65535")
+			s, r = newRec()
+			for _, c := range []byte(in) {
+				s.Next(c)
+			}
+			eq(t, strings.Join(r.log, "|"), "CursorRight 65535")
+		}
 	}
 }
 
@@ -295,9 +303,15 @@ func TestBulk(t *testing.T) {
 	eq(t, r.slices, 2)
 	eq(t, r.apcPuts, 1)
 	s, r = newRec()
-	feed(s, "hello\nworld")
+	feed(s, "hello\nwo rld")
 	eq(t, r.ascii, 2)
 	eq(t, r.slices, 0)
+	s, r = newRec()
+	feed(s, "é ü\u00a0")
+	eq(t, r.slices, 1)
+	s, r = newRec()
+	feed(s, "\x1b_\x1b\\")
+	eq(t, r.apcPuts, 0)
 }
 
 // TestRandom compares the paths with random input that has many sequences.
@@ -361,5 +375,30 @@ func TestContinuationRandom(t *testing.T) {
 			t.Fatalf("%q at %d", in, cut)
 		}
 		eq(t, cont(t, a), cont(t, b))
+	}
+}
+
+func TestNewTracker(t *testing.T) { eq(t, string(NewTracker(64).Append(nil)), "") }
+
+// rawFinals has the final bytes that Raw gets.
+type rawFinals struct {
+	Nop
+	finals string
+}
+
+func (r *rawFinals) Raw(a parser.Action, c byte, p *parser.Parser) bool {
+	if a == parser.ActionCsiDispatch {
+		r.finals += string(p.CSI().Final)
+	}
+	return true
+}
+
+func TestRawFinals(t *testing.T) {
+	for c := byte(0x40); c <= 0x7E; c++ {
+		for _, p := range []string{"", "1", "?1"} {
+			h := &rawFinals{}
+			feed(New(h, Options{}), "\x1b["+p+string(c))
+			eq(t, h.finals, string(c))
+		}
 	}
 }

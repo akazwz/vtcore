@@ -125,3 +125,65 @@ func TestChecksumCombining(t *testing.T) {
 	expectEq(t, sum(s, r, report.ChecksumPositive|report.ChecksumNoTrim), 'e'+0x301)
 	expectEq(t, sum(s, r, report.ChecksumPositive|report.ChecksumNoTrim|report.ChecksumFull), 'e')
 }
+
+// The rest is not from Ghostty.
+
+func TestChecksumAll8Bit(t *testing.T) {
+	for cp := rune(0x20); cp < 0x120; cp++ {
+		s := newTerm(t, 3, 2, 0)
+		c := &s.Cursor
+		cell := *c.Cell()
+		cell.SetCodepoint(uint32(cp))
+		*c.Cell() = cell
+		want := uint16(0x1B)
+		switch {
+		case cp == 0x7F || cp == 0xFF:
+			want = 0
+		case cp < 0xFF && cp != 0xA0:
+			want = uint16(cp) & 0x7F
+		}
+		expectEq(t, sum(s, firstRow, report.ChecksumPositive), want)
+		expectEq(t, sum(s, firstRow, report.ChecksumPositive|report.ChecksumFull), uint16(cp))
+	}
+}
+
+func TestChecksumOneCell(t *testing.T) {
+	s := newTerm(t, 1, 1, 0)
+	s.feed("x")
+	expectEq(t, sum(s, report.ChecksumRequest{}, report.ChecksumPositive), 'x')
+	area(t, s, report.ChecksumRequest{Top: 65535, Left: 65535}, &Region{Top: 9, Left: 9}, 0, 0, 0, 0)
+}
+
+func TestChecksumTrimRows(t *testing.T) {
+	s := newTerm(t, 4, 3, 0)
+	// The first cell is the first that is counted, also if it is not in the
+	// first column, but only in the first row.
+	s.feed("\x1b[2C \x1b[2;1H x\r\n ")
+	expectEq(t, sum(s, report.ChecksumRequest{}, report.ChecksumPositive), ' '+'x')
+	expectEq(t, sum(s, report.ChecksumRequest{Top: 2}, report.ChecksumPositive), ' '+'x')
+	expectEq(t, sum(s, report.ChecksumRequest{Top: 3}, report.ChecksumPositive|report.ChecksumNoTrim), ' '*4)
+	// Nothing is drawn in the first row.
+	s = newTerm(t, 4, 3, 0)
+	s.feed("\r\n x")
+	expectEq(t, sum(s, report.ChecksumRequest{}, report.ChecksumPositive), 'x')
+}
+
+func TestChecksumExtendedAll(t *testing.T) {
+	for a, kept := range map[string]bool{"2": true, "3": true, "9": true, "21": true, "53": false, "31": false} {
+		s := newTerm(t, 4, 1, 0)
+		s.feed("a\x1b[" + a + "m ")
+		f := report.ChecksumPositive | report.ChecksumNoAttributes
+		want := uint16('a')
+		if kept {
+			want += ' '
+		}
+		expectEq(t, sum(s, firstRow, f), want)
+	}
+}
+
+func TestChecksumCombiningSecond(t *testing.T) {
+	s := newTerm(t, 4, 1, 0)
+	s.feed("xéy")
+	r := report.ChecksumRequest{Left: 2, Right: 3}
+	expectEq(t, sum(s, r, report.ChecksumPositive|report.ChecksumNoTrim), 'e'+0x301+'y')
+}

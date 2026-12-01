@@ -26,3 +26,53 @@ func TestParseStatusRequest(t *testing.T) {
 		}
 	}
 }
+
+// TestConstants has the values of the source.
+func TestConstants(t *testing.T) {
+	for _, c := range []struct{ got, want uint16 }{
+		{uint16(Columns132), 1},
+		{uint16(Printer), 2},
+		{uint16(ReGIS), 3},
+		{uint16(Sixel), 4},
+		{uint16(SelectiveErase), 6},
+		{uint16(UserDefinedKeys), 8},
+		{uint16(NationalReplacement), 9},
+		{uint16(TechnicalCharacters), 15},
+		{uint16(Locator), 16},
+		{uint16(TerminalState), 17},
+		{uint16(Windowing), 18},
+		{uint16(HorizontalScrolling), 21},
+		{uint16(ANSIColor), 22},
+		{uint16(RectangularEditing), 28},
+		{uint16(ANSITextLocator), 29},
+		{uint16(Clipboard), 52},
+		{uint16(VT100), 1},
+		{uint16(VT132), 4},
+		{uint16(VT102), 6},
+		{uint16(VT131), 7},
+		{uint16(VT125), 12},
+		{uint16(Level2), 62},
+		{uint16(Level3), 63},
+		{uint16(Level4), 64},
+		{uint16(Level5), 65},
+		{uint16(DeviceVT100), 0},
+		{uint16(DeviceVT220), 1},
+		{uint16(DeviceVT240), 2},
+		{uint16(DeviceVT330), 18},
+		{uint16(DeviceVT340), 19},
+		{uint16(DeviceVT320), 24},
+		{uint16(DeviceVT382), 32},
+		{uint16(DeviceVT420), 41},
+		{uint16(DeviceVT510), 61},
+		{uint16(DeviceVT520), 64},
+		{uint16(DeviceVT525), 65},
+		{uint16(VT101), 1}, {uint16(VT220), 62}, {uint16(VT240), 62}, {uint16(VT320), 63},
+		{uint16(VT340), 63}, {uint16(VT420), 64}, {uint16(VT510), 65}, {uint16(VT520), 65},
+		{uint16(VT525), 65},
+		{uint16(ChecksumPositive), 1}, {uint16(ChecksumNoAttributes), 2},
+		{uint16(ChecksumNoTrim), 4}, {uint16(ChecksumUndrawn), 8}, {uint16(ChecksumFull), 16},
+		{uint16(ChecksumMask), 31},
+	} {
+		eq(t, c.got, c.want)
+	}
+}
