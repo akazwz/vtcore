@@ -47,3 +47,15 @@ func TestCompressRefersOnlyBackwards(t *testing.T) {
 	copy(input[2<<16:], input[:100])
 	checkCodec(t, input)
 }
+
+func TestCompressedSizes(t *testing.T) {
+	// The nearest position is used at once: one literal, a match, and the last
+	// literals.
+	var table HashTable
+	output := make([]byte, 200)
+	n, err := Compress(make([]byte, 100), output, &table)
+	noErr(t, err)
+	if n != (1+1+2+1)+(1+5) {
+		t.Fatal(n)
+	}
+}

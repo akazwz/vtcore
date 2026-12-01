@@ -251,6 +251,65 @@ func TestReflowHyperlinkSetGrows(t *testing.T) {
 	}
 }
 
+// expectAccounting checks the size of the pages.
+func expectAccounting(t *testing.T, s *List) {
+	t.Helper()
+	size := 0
+	for n := s.pages.first; n != nil; n = n.next {
+		size += n.size()
+	}
+	expectEq(t, s.pageSize, size)
+}
+
+func TestAccounting(t *testing.T) {
+	s := newList(t, Options{Cols: 80, Rows: 24, MaxSize: new(4 * stdSize)})
+	for _, cols := range []int{120, 60, 200, 7} {
+		growColdPages(s, 2)
+		expectAccounting(t, s)
+		s.Resize(Resize{Cols: cols, NoReflow: true})
+		expectAccounting(t, s)
+		growColdPages(s, 2)
+		s.Resize(Resize{Cols: cols / 2})
+		expectAccounting(t, s)
+		s.Resize(Resize{Rows: 10})
+		expectAccounting(t, s)
+		if n := s.Compact(s.pages.first); n != nil {
+			expectAccounting(t, s)
+		}
+		s.SetMaxLines(new(0))
+		expectAccounting(t, s)
+		s.SetMaxLines(nil)
+	}
+	s.EraseHistory(nil)
+	expectAccounting(t, s)
+	s.Reset()
+	expectAccounting(t, s)
+	expectEq(t, s.pageSize, stdSize)
+}
+
+func TestGrowHintWhenPagesAreReused(t *testing.T) {
+	// The last page is light, but the one before needed more. The first page
+	// is reused for each new one.
+	s := newList(t, Options{Cols: 80, Rows: 24, MaxSize: new(8 * stdSize)})
+	for s.countPages() < 8 {
+		s.Grow()
+	}
+	n := s.pages.last
+	for range 2 {
+		n = noErr2(s.IncreaseCapacity(n, Styles))
+	}
+	styles := n.Capacity().Styles
+	useStyles(n.Page(), n.Page().Styles.Cap()/2)
+	for i, want := range []uint16{styles, styles, page.StdCapacity.Styles} {
+		fillLastPage(s)
+		first := s.pages.first
+		expect(t, s.Grow() == first)
+		if got := s.pages.last.Capacity().Styles; got != want {
+			t.Fatalf("page %d: got %d, want %d", i, got, want)
+		}
+	}
+}
+
 // TestRandomOperations checks that tracked pins stay on their cells and that
 // logical lines keep their text.
 func TestRandomOperations(t *testing.T) {
@@ -363,6 +422,7 @@ func TestRandomOperations(t *testing.T) {
 				expectEq(t, c.totalRows, s.totalRows)
 			}
 			s.AssertIntegrity()
+			expectAccounting(t, s)
 			if !lost {
 				expectSlice(t, codepoints(), before)
 			}
@@ -1304,4 +1364,163 @@ func TestPauseIntegrityChecks(t *testing.T) {
 	s.AssertIntegrity()
 	s.PauseIntegrityChecks(false)
 	expectPanic(t, s.AssertIntegrity)
+}
+
+func TestEraseRowMarksPagesDirty(t *testing.T) {
+	s := smallPages(t, 3, 3, 3)
+	s.EraseRow(point.Screen.At(0, 4))
+	expect(t, !s.pages.first.Page().Dirty)
+	expect(t, s.pages.first.next.Page().Dirty)
+	expect(t, s.pages.last.Page().Dirty)
+}
+
+func TestResizeColsKeepsContentInActiveArea(t *testing.T) {
+	// A row above the cursor wraps, which must not push its start into the
+	// scrollback to keep the number of rows below the cursor.
+	s := newList(t, Options{Cols: 4, Rows: 6})
+	write(s, 0, "abcd")
+	s.Resize(Resize{Cols: 2, Cursor: &ResizeCursor{X: 0, Y: 1}})
+	expectEq(t, s.totalRows, 6)
+
+	// Without wrapping the rows below the cursor are kept.
+	s = newList(t, Options{Cols: 4, Rows: 6})
+	s.growRows(10)
+	write(s, 3, "abcd")
+	write(s, 10, "x")
+	s.Resize(Resize{Cols: 2, Cursor: &ResizeCursor{X: 0, Y: 0}})
+	p := s.TopLeft(point.Active)
+	expectEq(t, p.Cell().Codepoint(), 'x')
+}
+
+func TestResizeColsViewportEntersActiveArea(t *testing.T) {
+	s := newList(t, Options{Cols: 2, Rows: 10})
+	s.growRows(30)
+	for y := range 40 {
+		write(s, y, "AA")
+		must(s.Pin(point.Screen.At(0, y))).Row().SetWrap(y%2 == 0)
+		must(s.Pin(point.Screen.At(0, y))).Row().SetWrapContinuation(y%2 == 1)
+	}
+	s.ScrollRow(28)
+	s.Resize(Resize{Cols: 4, Cursor: &ResizeCursor{X: 0, Y: 3}})
+	s.AssertIntegrity()
+	expect(t, s.totalRows > 20)
+}
+
+func TestSemanticHighlightLimits(t *testing.T) {
+	// Two prompts whose rows have no output.
+	s := newList(t, Options{Cols: 2, Rows: 5})
+	for y, kinds := range [][2]page.SemanticContent{
+		{page.SemanticPromptContent, page.SemanticInput},
+		{page.SemanticPromptContent, page.SemanticInput},
+		{page.SemanticOutput, page.SemanticOutput},
+		{page.SemanticInput, page.SemanticOutput},
+	} {
+		for x, k := range kinds {
+			*must(s.Pin(point.Screen.At(x, y))).Cell() = cellOf{cp: 'a', semantic: k}.cell()
+		}
+	}
+	setPrompt(s, 0, page.PromptPrimary)
+	setPrompt(s, 1, page.PromptPrimary)
+	for _, tt := range []struct {
+		y          int
+		content    page.SemanticContent
+		start, end point.Point
+	}{
+		{0, page.SemanticPromptContent, point.Screen.At(0, 0), point.Screen.At(1, 0)},
+		{0, page.SemanticInput, point.Screen.At(1, 0), point.Screen.At(1, 0)},
+		{1, page.SemanticInput, point.Screen.At(1, 1), point.Screen.At(1, 1)},
+		// The output ends at the input, although there is more after it.
+		{1, page.SemanticOutput, point.Screen.At(0, 2), point.Screen.At(1, 2)},
+	} {
+		h := must(s.SemanticHighlight(must(s.Pin(point.Screen.At(0, tt.y))), tt.content))
+		expectEq(t, must(s.PointFromPin(point.Screen, h.Start)), tt.start)
+		expectEq(t, must(s.PointFromPin(point.Screen, h.End)), tt.end)
+	}
+	expect(t, !okOf(s.SemanticHighlight(must(s.Pin(point.Screen.At(0, 0))), page.SemanticOutput)))
+}
+
+func TestResizeBlankKeepsPromptWithoutPin(t *testing.T) {
+	s := newList(t, Options{Cols: 4, Rows: 4})
+	write(s, 0, "a")
+	write(s, 1, "$ x")
+	setPrompt(s, 1, page.PromptPrimary)
+	write(s, 2, "> y")
+	setPrompt(s, 2, page.PromptContinuation)
+	write(s, 3, "out")
+	start := s.TrackPin(must(s.Pin(point.Screen.At(0, 1))))
+	s.growRows(1)
+	s.Resize(Resize{Cols: 8, Blank: &ResizeBlank{Start: start, ToBottom: true}})
+	for y, want := range []page.SemanticPrompt{page.PromptNone, page.PromptPrimary, page.PromptContinuation, page.PromptNone} {
+		expectEq(t, must(s.Pin(point.Screen.At(0, y))).Row().SemanticPrompt(), want)
+	}
+	// The blank rows without a prompt are not written.
+	expectEq(t, s.totalRows, 4)
+}
+
+func TestNextCapacity(t *testing.T) {
+	for _, tt := range []struct{ used, want int }{
+		{33, 32}, // less than a third
+		{34, 400},
+		{0, 32},
+	} {
+		expectEq(t, dimensionUsage{
+			prev: 400, standard: 32, usage: page.Amount{Used: tt.used, Capacity: 102}, request: 7, max: 1000,
+		}.nextCapacity(), tt.want)
+	}
+	expectEq(t, dimensionUsage{prev: 2000, usage: page.Amount{Used: 1, Capacity: 1}, max: 1000}.nextCapacity(), 1000)
+}
+
+func TestIteratorsOfOneRow(t *testing.T) {
+	s := newList(t, Options{Cols: 4, Rows: 4})
+	p := must(s.Pin(point.Active.At(0, 2)))
+	for _, d := range []Direction{RightDown, LeftUp} {
+		it := p.RowIterator(d, p)
+		expect(t, must(it.Next()).Eql(p))
+		expect(t, !okOf(it.Next()))
+	}
+}
+
+func TestEnforceMarksActivity(t *testing.T) {
+	s := newList(t, Options{Cols: 80, Rows: 24})
+	growColdPages(s, 3)
+	activity := s.CompressionActivity()
+	s.SetMaxLines(new(1 << 20))
+	expectEq(t, s.CompressionActivity(), activity)
+	s.SetMaxLines(new(0))
+	expect(t, s.CompressionActivity() != activity)
+}
+
+func TestScrollDeltaZeroAtTop(t *testing.T) {
+	// Without history the top is the active area, but it stays the top.
+	s := newList(t, Options{Cols: 4, Rows: 4})
+	s.ScrollTop()
+	s.ScrollDeltaRow(0)
+	expectEq(t, s.viewport, ViewportTop)
+	s.ScrollDeltaRow(1)
+	expectEq(t, s.viewport, ViewportActive)
+}
+
+func TestReflowSameStyleIDOfPages(t *testing.T) {
+	for _, pinned := range []bool{false, true} {
+		s := newList(t, Options{Cols: 4, Rows: 2})
+		noErr(t, s.Split(must(s.Pin(point.Screen.At(0, 1)))))
+		for y := range 2 {
+			p := must(s.Pin(point.Screen.At(0, y)))
+			row, cell := p.RowAndCell()
+			*cell = page.NewCell('a')
+			id := noErr2(p.Node.Page().Styles.Add(page.Style{Bg: page.PaletteColor(uint8(y))}))
+			expectEq(t, id, 1)
+			cell.SetStyleID(id)
+			row.SetStyled(true)
+			if pinned {
+				s.TrackPin(p)
+			}
+		}
+		s.Resize(Resize{Cols: 6})
+		expectEq(t, s.countPages(), 1)
+		for y := range 2 {
+			p := must(s.Pin(point.Screen.At(0, y)))
+			expectEq(t, p.Style(*p.Cell()), page.Style{Bg: page.PaletteColor(uint8(y))})
+		}
+	}
 }

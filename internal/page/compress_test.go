@@ -69,7 +69,9 @@ func TestCompressedRoundTrip(t *testing.T) {
 	eq(t, p.Styles.Get(cell.StyleID()).Flags, Bold)
 	id, found := p.LookupHyperlink(row, 2)
 	ok(t, found)
-	eq(t, p.Hyperlink(id).URI, "https://ghostty.org/docs")
+	eq(t, p.Hyperlink(id), Hyperlink{
+		Explicit: true, ID: "compressed-page", URI: "https://ghostty.org/docs",
+	})
 
 	// The copy does not share memory.
 	row.SetDirty(true)
