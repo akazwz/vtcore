@@ -49,3 +49,9 @@ terminal/dcs.zig	tmux enter and implicit exit	tmux 控制模式不移植
 terminal/kitty/graphics_image.zig	(anonymous 1)	空测试，只引用子文件以触发其测试
 terminal/sys.zig	randomSecure: override is preferred over the Io	测的是替换随机数来源的全局变量。Go 用 crypto/rand，没有这个变量
 terminal/kitty/graphics.zig	(anonymous 1)	空测试，只引用子文件以触发其测试
+terminal/apc/glyph.zig	(anonymous 1)	空测试，只引用声明
+font/opentype/glyf.zig	glyf	用字体文件测，来源的库构建跳过它们。同样的错误用手写的数据测（TestGlyfErrors）
+font/opentype/glyf.zig	glyf: reject glyphs with instructions and composite glyphs	用字体文件测，来源的库构建跳过它们。同样的错误用手写的数据测（TestGlyfErrors）
+font/opentype/glyf.zig	glyf: reject truncated	用字体文件测，来源的库构建跳过它们。同样的错误用手写的数据测（TestGlyfErrors）
+font/opentype/glyf.zig	glyf: reject endpoints out of order	用字体文件测，来源的库构建跳过它们。同样的错误用手写的数据测（TestGlyfErrors）
+font/opentype/glyf.zig	glyf: reject too many points	用字体文件测，来源的库构建跳过它们。同样的错误用手写的数据测（TestGlyfErrors）

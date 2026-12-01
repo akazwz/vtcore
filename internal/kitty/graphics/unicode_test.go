@@ -1,8 +1,10 @@
 package graphics
 
 import (
+	"encoding/binary"
 	"errors"
 	"fmt"
+	"hash/crc32"
 	"slices"
 	"testing"
 
@@ -78,6 +80,15 @@ func TestRenderDog1x1(t *testing.T) { is(t, dog(t, 1, 1, 0), "0 29 {0 0 500 306}
 
 // The rest is not from Ghostty.
 
+// TestDiacriticsTable has the checksum of the table in the source.
+func TestDiacriticsTable(t *testing.T) {
+	var b []byte
+	for _, cp := range diacritics {
+		b = binary.LittleEndian.AppendUint32(b, cp)
+	}
+	is(t, crc32.ChecksumIEEE(b), 0xed7801b7)
+}
+
 // TestRenderRuns has runs whose results can be computed by hand.
 func TestRenderRuns(t *testing.T) {
 	for _, c := range []struct {
@@ -108,6 +119,11 @@ func TestRenderRuns(t *testing.T) {
 		// Because of rounding, the size is not exactly 0.
 		{20, 20, 6, 2, VirtualRun{Col: 4, Width: 1, Height: 1}, "0 0 {20 0 0 10} 0 10"},
 		{20, 20, 6, 2, VirtualRun{Col: 5, Width: 1, Height: 1}, "0 0 {0 0 0 0} 0 0"},
+		{20, 20, 6, 2, VirtualRun{Col: 1, Width: 3, Height: 1}, "10 0 {0 0 20 10} 20 10"},
+		{20, 20, 6, 2, VirtualRun{Col: 1, Width: 2, Height: 1}, "10 0 {0 0 10 10} 10 10"},
+		{1, 1, 2, 2, VirtualRun{Width: 2, Height: 2}, "0 0 {0 0 1 1} 20 20"},
+		{1, 2, 4, 2, VirtualRun{Width: 4, Height: 2}, "15 0 {0 0 1 2} 10 20"},
+		{2, 1, 2, 4, VirtualRun{Width: 2, Height: 4}, "0 15 {0 0 2 1} 20 10"},
 		// Blank rows, scaled by 2.
 		{10, 5, 2, 3, VirtualRun{Width: 2, Height: 3}, "0 10 {0 0 10 5} 20 10"},
 		{10, 5, 2, 3, VirtualRun{Row: 1, Width: 1, Height: 1}, "0 0 {0 0 5 5} 10 10"},
@@ -154,6 +170,7 @@ func TestIncompleteRun(t *testing.T) {
 	is(t, r.ImageID(), 9)
 	is(t, r.PlacementID(), 0)
 	is(t, run(pal(9), rgbColor).PlacementID(), 0x010203)
+	is(t, run(pal(9), pal(1)).PlacementID(), 1)
 	// The third one has only 8 bits, and invalid ones are missing.
 	is(t, run(pal(9), 0, d[0], d[0], d[255]).ImageID(), 0xFF000009)
 	is(t, run(pal(9), 0, d[0], d[0], d[256]).ImageID(), 9)
@@ -175,6 +192,7 @@ func TestIncompleteRun(t *testing.T) {
 	appends(base, run(pal(9), pal(1), d[2]), true)
 	appends(base, run(pal(9), pal(1), d[2], d[4]), true)
 	appends(base, run(pal(9), pal(1), d[2], d[4], d[4]), true)
+	appends(run(pal(9), pal(1), d[2], d[3]), run(pal(9), pal(1), d[2], d[4], d[256]), true)
 	appends(base, run(pal(8), pal(1)), false)
 	appends(base, run(pal(9), pal(2)), false)
 	appends(base, run(pal(9), 0), false)

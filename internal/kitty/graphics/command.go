@@ -10,6 +10,7 @@ import (
 	"math"
 
 	"github.com/akazwz/vtcore/internal/base64"
+	"github.com/akazwz/vtcore/internal/num"
 )
 
 // Errors of [CommandParser].
@@ -267,35 +268,18 @@ func (p *CommandParser) finish(next commandState) error {
 	return nil
 }
 
-// parseInt parses an integer as the standard library of Zig does, with an
-// optional sign and underscores between digits.
+// parseInt parses a value. A signed one is returned as the bits of an int32.
 func parseInt(s []byte, signed bool) (uint32, error) {
 	lo, hi := int64(0), int64(math.MaxUint32)
 	if signed {
 		lo, hi = math.MinInt32, math.MaxInt32
 	}
-	sign := int64(1)
-	if len(s) > 0 && (s[0] == '+' || s[0] == '-') {
-		if s[0] == '-' {
-			sign = -1
-		}
-		s = s[1:]
-	}
-	if len(s) == 0 || s[0] == '_' || s[len(s)-1] == '_' {
+	v, err := num.Zig(s, 10, lo, hi)
+	switch {
+	case errors.Is(err, num.ErrRange):
+		return 0, ErrOverflow
+	case err != nil:
 		return 0, ErrInvalidFormat
-	}
-	v := int64(0)
-	for _, c := range s {
-		if c == '_' {
-			continue
-		}
-		if c < '0' || c > '9' {
-			return 0, ErrInvalidFormat
-		}
-		v = v*10 + sign*int64(c-'0')
-		if v < lo || v > hi {
-			return 0, ErrOverflow
-		}
 	}
 	return uint32(v), nil
 }

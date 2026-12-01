@@ -49,6 +49,36 @@ func Int32(s string) (int32, error) {
 	return int32(n), err
 }
 
+// Zig parses an integer between lo and hi as the standard library of Zig does:
+// with an optional sign, and underscores between digits.
+func Zig[S ~string | ~[]byte](s S, base, lo, hi int64) (int64, error) {
+	i, sign := 0, int64(1)
+	if len(s) > 0 && (s[0] == '+' || s[0] == '-') {
+		i = 1
+		if s[0] == '-' {
+			sign = -1
+		}
+	}
+	if len(s) == i || s[i] == '_' || s[len(s)-1] == '_' {
+		return 0, ErrSyntax
+	}
+	n := int64(0)
+	for ; i < len(s); i++ {
+		if s[i] == '_' {
+			continue
+		}
+		d := digit(s[i])
+		if d >= uint64(base) {
+			return 0, ErrSyntax
+		}
+		n = n*base + sign*int64(d)
+		if n < lo || n > hi {
+			return 0, ErrRange
+		}
+	}
+	return n, nil
+}
+
 func digit(c byte) uint64 {
 	switch {
 	case c >= '0' && c <= '9':

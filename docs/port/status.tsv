@@ -99,3 +99,11 @@ terminal/kitty/graphics_exec.zig	ported	internal/kitty/graphics/exec.go	终端�
 terminal/kitty/graphics_unicode.zig	ported	internal/kitty/graphics/{unicode,diacritics}.go	
 terminal/kitty/graphics_render.zig	ported	internal/kitty/graphics/unicode.go	
 terminal/kitty/graphics.zig	ported	internal/kitty/graphics/	只是 import 汇总
+terminal/apc.zig	ported	internal/apc/apc.go	
+terminal/apc/glyph.zig	ported	internal/apc/glyph/	只是 import 汇总和协议说明
+terminal/apc/glyph/request.zig	ported	internal/apc/glyph/request.go	
+terminal/apc/glyph/response.zig	ported	internal/apc/glyph/response.go	
+terminal/apc/glyph/execute.zig	ported	internal/apc/glyph/execute.go	
+terminal/apc/glyph/Glossary.zig	ported	internal/apc/glyph/glossary.go	约束只有用到的几项
+font/opentype/glyf.zig	ported	internal/apc/glyph/glyf.go	只有解码，不含查表和只给测试用的 size
+font/Glyph.zig	excluded		绘制；用到的设计尺寸和约束放在 glyph.Entry

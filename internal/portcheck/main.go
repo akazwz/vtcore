@@ -38,6 +38,7 @@ var scope = []string{
 	"input/key.zig", "input/key_encode.zig", "input/key_mods.zig",
 	"input/function_keys.zig", "input/kitty.zig", "input/mouse.zig",
 	"input/mouse_encode.zig", "input/paste.zig",
+	"font/opentype/glyf.zig", "font/Glyph.zig",
 }
 
 type id struct{ file, test string }
