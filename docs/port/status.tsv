@@ -1,0 +1,41 @@
+# 文件	状态(ported/excluded)	Go 目标	说明。未列出的是未开始。以 / 结尾的是整个目录。
+terminal/UTF8Decoder.zig	ported	internal/parser/utf8.go	
+terminal/parse_table.zig	ported	internal/parser/table.go	启动时生成
+terminal/Parser.zig	ported	internal/parser/parser.go	动作改为枚举，负载从解析器读取
+terminal/sgr.zig	ported	internal/sgr/sgr.go	
+terminal/color.zig	ported	internal/color/color.go	
+terminal/fraction.zig	ported	internal/color/fraction.go	
+terminal/x11_color.zig	ported	internal/color/x11.go	
+terminal/kitty/color.zig	ported	internal/osc/kitty_color.go	
+terminal/osc.zig	ported	internal/osc/{command,parser,states}.go	
+terminal/osc/encoding.zig	ported	internal/osc/encoding.go	
+terminal/osc/kitty_metadata.zig	ported	internal/osc/kitty_metadata.go	
+terminal/osc/parsers.zig	ported	internal/osc/states.go	只是 import 汇总
+terminal/osc/parsers/change_window_icon.zig	ported	internal/osc/simple.go	
+terminal/osc/parsers/change_window_title.zig	ported	internal/osc/simple.go	
+terminal/osc/parsers/report_pwd.zig	ported	internal/osc/simple.go	
+terminal/osc/parsers/mouse_shape.zig	ported	internal/osc/simple.go	
+terminal/osc/parsers/rxvt_extension.zig	ported	internal/osc/simple.go	
+terminal/osc/parsers/hyperlink.zig	ported	internal/osc/simple.go	
+terminal/osc/parsers/clipboard_operation.zig	ported	internal/osc/simple.go	
+terminal/osc/parsers/unknown.zig	ported	internal/osc/simple.go	
+terminal/osc/parsers/color.zig	ported	internal/osc/color.go	
+terminal/osc/parsers/kitty_color.zig	ported	internal/osc/kitty_color.go	
+terminal/osc/parsers/osc9.zig	ported	internal/osc/osc9.go	
+terminal/osc/parsers/iterm2.zig	ported	internal/osc/iterm2.go	
+terminal/osc/parsers/semantic_prompt.zig	ported	internal/osc/semantic_prompt.go	
+terminal/osc/parsers/hierarchical_context.zig	ported	internal/osc/hierarchical_context.go	
+terminal/osc/parsers/kitty_text_sizing.zig	ported	internal/osc/kitty_text_sizing.go	
+terminal/osc/parsers/kitty_dnd_protocol.zig	ported	internal/osc/kitty_dnd.go	
+terminal/osc/parsers/kitty_clipboard_protocol.zig	ported	internal/osc/kitty_clipboard.go	
+terminal/osc/parsers/kitty_desktop_notification.zig	ported	internal/osc/kitty_notification.go	
+terminal/osc/parsers/program_status.zig	ported	internal/osc/program_status.go	
+lib/parse_int.zig	ported	internal/num/num.go	
+os/string_encoding.zig	ported	internal/osc/encoding.go	urlPercentEncode 由 OSC 8 的输出端用到，随 formatter 移植
+terminal/c/	excluded		C 接口层
+terminal/tmux/	excluded		tmux 控制模式
+terminal/tmux.zig	excluded		tmux 控制模式
+terminal/main.zig	excluded		Zig 包入口
+terminal/lib.zig	excluded		C 与 Zig 双目标的类型工具
+terminal/build_options.zig	excluded		Zig 构建选项
+terminal/mem.zig	excluded		Zig 内存工具，Go 由运行时负责

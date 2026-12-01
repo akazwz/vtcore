@@ -12,6 +12,9 @@ vtcore is a Go port of `libghostty-vt` from
 `b1341f00af6736b0da3c204acfdee27f9ab80a67`. It is not affiliated with or endorsed by the Ghostty project.
 Ghostty's MIT license is in [third_party/ghostty/LICENSE](third_party/ghostty/LICENSE).
 
+The X11 color table is under the license in
+[third_party/x11-rgb/COPYING](third_party/x11-rgb/COPYING).
+
 ## Scope
 
 - Control sequence parsing

@@ -15,6 +15,9 @@ Go 写的终端内核，移植自 Ghostty 的 libghostty-vt。
 - 公开接口按 Go 的习惯设计，不照搬 C 接口。
 - 搬用任何外部代码或测试前先核对许可证，并把许可证放进 `third_party/`。
 
+- 方案、顺序和布局决定见 `docs/port.md`。移植前先读，改了决定就改它。
+- 测试对账：`go run ./internal/portcheck .local/ghostty`，提交前必须通过。
+
 ## 验收
 
 1. 移植的测试全部通过。改写或不移植的测试，逐条记录原因。

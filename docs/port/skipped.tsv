@@ -1,0 +1,14 @@
+# 文件	测试名	不移植的原因
+terminal/color.zig	Special	空测试，只引用类型以触发其内嵌测试
+terminal/color.zig	Dynamic	空测试，只引用类型以触发其内嵌测试
+terminal/color.zig	paletteCvalSlice	C 接口的内存布局转换，不移植
+terminal/sgr.zig	sgr: Attribute C compat	只检查 C 接口类型
+terminal/osc.zig	(anonymous 1)	空测试，只引用子文件以触发其测试
+terminal/osc.zig	ghostty.h Command.ProgressReport.State	只检查 C 头文件
+terminal/osc/parsers.zig	(anonymous 1)	空测试，只引用子文件以触发其测试
+terminal/osc/parsers/color.zig	OSC 4: empty param	断言的是没有分配器时返回 null。Go 没有显式分配器，不存在这个状态
+terminal/osc/parsers/kitty_color.zig	OSC 21: kitty color protocol without allocator	Go 没有显式分配器，不存在这个状态
+terminal/osc/parsers/unknown.zig	OSC unknown: fixed tier does not allocate	Go 没有显式分配器，不存在这个状态
+terminal/osc/parsers/unknown.zig	OSC unknown: large limit without allocator uses fixed buffer	Go 没有显式分配器，不存在这个状态
+terminal/osc/parsers/unknown.zig	OSC unknown: allocation failure falls back to fixed buffer	Go 没有显式分配器，不存在这个状态
+terminal/osc/parsers/unknown.zig	OSC unknown: allocation failure while growing truncates	Go 没有显式分配器，不存在这个状态
