@@ -1,0 +1,24 @@
+# vtcore
+
+A pure Go terminal core. It interprets terminal output and keeps the screen
+state, scrollback, and modes, and can snapshot and restore them.
+
+**Status: design stage, not usable yet.**
+
+## Origin
+
+vtcore is a Go port of `libghostty-vt` from
+[Ghostty](https://github.com/ghostty-org/ghostty), pinned to commit
+`b1341f00af6736b0da3c204acfdee27f9ab80a67`. It is not affiliated with or endorsed by the Ghostty project.
+Ghostty's MIT license is in [third_party/ghostty/LICENSE](third_party/ghostty/LICENSE).
+
+## Scope
+
+- Control sequence parsing
+- Screen, scrollback, and reflow
+- Unicode width and grapheme handling
+- Modes and replies to terminal queries
+- Snapshots and formatting
+- Search, selection, images, and input encoding
+
+Opening terminals, drawing, sessions, and networking are out of scope.
