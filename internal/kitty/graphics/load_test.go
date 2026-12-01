@@ -141,7 +141,7 @@ func TestSharedMemoryNames(t *testing.T) {
 		{"/kitty", 8, true}, {"/1234567", 8, true}, {"kitty", 8, true},
 		{"TEAMID.group/kitty", 31, true}, {"/kitty/image", 16, true},
 		{"", 8, false}, {"/", 8, false}, {"/kitty\x00image", 16, false},
-		{"kitty\x00image", 16, false}, {"/12345678", 8, false},
+		{"kitty\x00image", 16, false}, {"\x00", 16, false}, {"/12345678", 8, false},
 	} {
 		is(t, validSharedMemoryName(c.name, c.limit), c.want)
 	}
@@ -643,6 +643,33 @@ func TestFileTooLarge(t *testing.T) {
 	loadErr(t, tr, p, tempFiles(filepath.Dir(p)), ErrInvalidData)
 	// It is removed even after an error.
 	exists(t, p, false)
+
+	p = file(t, "image.data", nil)
+	isErr(t, os.Truncate(p, maxSize+10), nil)
+	tr = rgb(1, 1, File)
+	loadErr(t, tr, p, fileOnly, ErrInvalidData)
+	tr.Offset = 9
+	loadErr(t, tr, p, fileOnly, ErrInvalidData)
+	tr.Offset = maxSize
+	loadErr(t, tr, p, fileOnly, nil)
+}
+
+func TestConstants(t *testing.T) {
+	is(t, maxSize, 419430400)
+	is(t, maxDimension, 10000)
+	gray := Transmission{Format: Gray, Width: maxDimension, Height: 1}
+	load(t, gray, strings.Repeat("x", maxDimension), Limits{})
+	gray.Width, gray.Height = 1, maxDimension
+	load(t, gray, strings.Repeat("x", maxDimension), Limits{})
+}
+
+func TestIsBlocked(t *testing.T) {
+	for p, want := range map[string]bool{
+		"/proc/1": true, "/sys/x": true, "/dev/null": true, "/dev/shm": true, "/dev/shmx": true,
+		"/dev/shm/x": false, "/procx": false, "/sysx": false, "/devx": false, "/tmp/dev/x": false,
+	} {
+		is(t, isBlocked(p), want)
+	}
 }
 
 func TestBlockedFiles(t *testing.T) {
@@ -693,6 +720,7 @@ func TestBuiltinTempDirs(t *testing.T) {
 }
 
 func TestSharedMemoryRanges(t *testing.T) {
+	shmRange(t, loading(0, 0, RGB), Transmission{}, 9, 0, 0)
 	l := loading(2, 1, RGB)
 	shmRange(t, l, Transmission{}, 6, 0, 6)
 	shmRange(t, l, Transmission{}, 4096, 0, 6)
@@ -709,6 +737,7 @@ func TestSharedMemoryRanges(t *testing.T) {
 	shmRange(t, p, Transmission{Offset: 100}, 100, 100, 100)
 	shmRange(t, p, Transmission{}, maxSize, 0, maxSize)
 	shmRangeErr(t, p, Transmission{}, maxSize+1, ErrInvalidData)
+	shmRangeErr(t, p, Transmission{}, 0, ErrInvalidData)
 	shmRangeErr(t, p, Transmission{Size: maxSize + 1}, 1<<40, ErrInvalidData)
 
 	// The size of compressed data is not known.

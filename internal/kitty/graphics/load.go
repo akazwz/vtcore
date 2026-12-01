@@ -10,7 +10,6 @@ import (
 	"errors"
 	"io"
 	"os"
-	"path/filepath"
 	"runtime"
 	"strings"
 )
@@ -273,7 +272,7 @@ func readFile(t Transmission, path, tempDir string) ([]byte, error) {
 
 	rest := max(info.Size()-int64(t.Offset), 0)
 	size := int64(t.Size)
-	if size > maxSize || size > rest {
+	if size == 0 && rest > maxSize || size > maxSize || size > rest {
 		return nil, ErrInvalidData
 	}
 	if size == 0 {
@@ -300,12 +299,17 @@ func validatedPath(f *os.File) (string, error) {
 	if runtime.GOOS == "windows" {
 		return p, checkWindowsCanonicalPath(p)
 	}
-	// This is mostly what Kitty does. It catches obvious cases.
-	if strings.HasPrefix(p, "/proc/") || strings.HasPrefix(p, "/sys/") ||
-		strings.HasPrefix(p, "/dev/") && !strings.HasPrefix(p, "/dev/shm/") {
+	if isBlocked(p) {
 		return "", ErrInvalidData
 	}
 	return p, nil
+}
+
+// isBlocked reports whether a canonical path is of a system file. This is mostly
+// what Kitty does. It catches obvious cases.
+func isBlocked(p string) bool {
+	return strings.HasPrefix(p, "/proc/") || strings.HasPrefix(p, "/sys/") ||
+		strings.HasPrefix(p, "/dev/") && !strings.HasPrefix(p, "/dev/shm/")
 }
 
 // isInTempDir reports whether a canonical path is in a temporary directory.
@@ -327,14 +331,8 @@ func isInTempDir(dir, path string) bool {
 	return err == nil && isInDir(real, path)
 }
 
+// realDir returns the canonical path of a directory.
 func realDir(dir string) (string, error) {
-	if runtime.GOOS != "windows" {
-		p, err := filepath.EvalSymlinks(dir)
-		if err != nil {
-			return "", err
-		}
-		return filepath.Abs(p)
-	}
 	f, err := os.Open(dir)
 	if err != nil {
 		return "", err

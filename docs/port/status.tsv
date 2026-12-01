@@ -90,3 +90,8 @@ simd/main.zig	excluded		只是 import 汇总和向量宽度
 terminal/dcs.zig	ported	internal/dcs/dcs.go	不含 tmux 控制模式；DECRQSS 的值由调用方传入
 simd/base64.zig	ported	internal/base64/base64.go	没有 SIMD 版，行为照默认的 SIMD 构建
 simd/base64_scalar.zig	excluded		只在没有 SIMD 的构建里用，行为不同，见 port.md
+terminal/kitty/graphics_command.zig	ported	internal/kitty/graphics/command.go	
+terminal/kitty/graphics_pixel.zig	ported	internal/kitty/graphics/pixel.go	混合公式取自 Wuffs
+terminal/kitty/windows.zig	ported	internal/kitty/graphics/windows.go	
+terminal/kitty/graphics_image.zig	ported	internal/kitty/graphics/{image,load,system_*}.go	不含只给调试用的 debugDump、withoutData；PNG 由调用方解码
+terminal/sys.zig	ported	internal/kitty/graphics/load.go	PNG 解码是存储的字段；安全随机数用 crypto/rand
