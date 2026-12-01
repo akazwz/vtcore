@@ -161,6 +161,10 @@ func newCursor(p *pagelist.Pin) Cursor { return Cursor{Shape: CursorBlock, Pin: 
 // NoScrollback reports whether the scrollback is disabled.
 func (s *Screen) NoScrollback() bool { return s.noScrollback }
 
+// SetNoScrollback sets whether the scrollback is disabled. It does not change
+// the limit of the list.
+func (s *Screen) SetNoScrollback(v bool) { s.noScrollback = v }
+
 // AssertIntegrity checks the state of the screen but not the pages, if
 // [page.SlowChecks] is set.
 func (s *Screen) AssertIntegrity() {

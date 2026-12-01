@@ -139,6 +139,9 @@ type Decoder struct {
 	n     int
 }
 
+// MaxLen is the number of bytes that a chunk of a length can decode to.
+func (d *Decoder) MaxLen(n int) int { return (d.n + n) / 4 * 3 }
+
 // Feed decodes a chunk. It keeps an incomplete group for the next one.
 func (d *Decoder) Feed(dst, in []byte) ([]byte, error) {
 	if len(in) == 0 {

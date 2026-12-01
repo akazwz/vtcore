@@ -62,9 +62,15 @@ const (
 	StatusOK
 )
 
+// String returns the name of the operation.
+func (o ClipboardOperation) String() string { return clipboardOperations[o] }
+
 var clipboardStatuses = []string{
 	"DATA", "DONE", "EBUSY", "EFBIG", "EINVAL", "EIO", "ENOSYS", "EPERM", "OK",
 }
+
+// String returns the name of the status.
+func (s ClipboardStatus) String() string { return clipboardStatuses[s] }
 
 const identifierBytes = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_+."
 
