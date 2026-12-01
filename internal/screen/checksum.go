@@ -12,18 +12,15 @@ import (
 	"github.com/akazwz/vtcore/internal/sgr"
 )
 
-// Region is a scrolling region. All sides are from 0 and inside.
-type Region struct{ Top, Bottom, Left, Right int }
-
 // ChecksumSelection returns the rectangle of a request, limited to the screen.
 // If origin is not nil, the request is relative to its top left. ok is false if
 // the rectangle is empty.
-func (s *Screen) ChecksumSelection(r report.ChecksumRequest, origin *Region) (_ Selection, ok bool) {
+func (s *Screen) ChecksumSelection(r report.ChecksumRequest, origin *point.Region) (_ Selection, ok bool) {
 	rows, cols := s.Pages.Rows(), s.Pages.Cols()
 	if rows == 0 || cols == 0 {
 		return Selection{}, false
 	}
-	var o Region
+	var o point.Region
 	if origin != nil {
 		o = *origin
 	}

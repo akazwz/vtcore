@@ -38,3 +38,6 @@ type Point struct {
 
 // At returns a point.
 func (t Tag) At(x, y int) Point { return Point{t, Coordinate{x, y}} }
+
+// Region is a scrolling region. All sides are from 0 and inside.
+type Region struct{ Top, Bottom, Left, Right int }

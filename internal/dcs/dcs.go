@@ -12,6 +12,7 @@ import (
 
 	"github.com/akazwz/vtcore/internal/page"
 	"github.com/akazwz/vtcore/internal/parser"
+	"github.com/akazwz/vtcore/internal/point"
 	"github.com/akazwz/vtcore/internal/screen"
 	"github.com/akazwz/vtcore/internal/sgr"
 )
@@ -145,7 +146,7 @@ type Settings struct {
 	Pen         page.Style
 	CursorShape screen.CursorStyle
 	CursorBlink bool
-	Region      screen.Region
+	Region      point.Region
 
 	// LeftAndRightMargin is the mode EnableLeftAndRightMargin.
 	LeftAndRightMargin bool

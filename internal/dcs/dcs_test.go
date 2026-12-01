@@ -8,6 +8,7 @@ import (
 	"github.com/akazwz/vtcore/internal/color"
 	"github.com/akazwz/vtcore/internal/page"
 	"github.com/akazwz/vtcore/internal/parser"
+	"github.com/akazwz/vtcore/internal/point"
 	"github.com/akazwz/vtcore/internal/screen"
 	"github.com/akazwz/vtcore/internal/sgr"
 )
@@ -86,7 +87,7 @@ func reply(t *testing.T, r DECRQSS, s Settings, want string) {
 //
 // zig: terminal/dcs.zig: DECRQSS response encoding
 func TestDECRQSSReply(t *testing.T) {
-	s := Settings{Region: screen.Region{Bottom: 23, Right: 79}}
+	s := Settings{Region: point.Region{Bottom: 23, Right: 79}}
 	reply(t, RequestNone, s, "\x1bP0$r\x1b\\")
 	reply(t, RequestSGR, s, "\x1bP1$r0m\x1b\\")
 

@@ -10,7 +10,7 @@ import (
 
 // The source prints with a terminal. Here it is the interpreter of the tests.
 
-func area(t *testing.T, s *Screen, r report.ChecksumRequest, o *Region, x0, y0, x1, y1 int) {
+func area(t *testing.T, s *Screen, r report.ChecksumRequest, o *point.Region, x0, y0, x1, y1 int) {
 	t.Helper()
 	sel, ok := s.ChecksumSelection(r, o)
 	expect(t, ok)
@@ -40,7 +40,7 @@ func TestChecksumSelection(t *testing.T) {
 // zig: terminal/xt_checksum.zig: xt_checksum: selection origin mode
 func TestChecksumSelectionOrigin(t *testing.T) {
 	s := newTerm(t, 10, 5, 0)
-	r := &Region{Top: 1, Bottom: 3, Left: 2, Right: 8}
+	r := &point.Region{Top: 1, Bottom: 3, Left: 2, Right: 8}
 	area(t, s, report.ChecksumRequest{}, r, 2, 1, 9, 4)
 	area(t, s, report.ChecksumRequest{Top: 1, Left: 1, Bottom: 1, Right: 1}, r, 2, 1, 2, 1)
 }
@@ -151,7 +151,7 @@ func TestChecksumOneCell(t *testing.T) {
 	s := newTerm(t, 1, 1, 0)
 	s.feed("x")
 	expectEq(t, sum(s, report.ChecksumRequest{}, report.ChecksumPositive), 'x')
-	area(t, s, report.ChecksumRequest{Top: 65535, Left: 65535}, &Region{Top: 9, Left: 9}, 0, 0, 0, 0)
+	area(t, s, report.ChecksumRequest{Top: 65535, Left: 65535}, &point.Region{Top: 9, Left: 9}, 0, 0, 0, 0)
 }
 
 func TestChecksumTrimRows(t *testing.T) {

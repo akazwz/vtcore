@@ -42,6 +42,9 @@ type Storage struct {
 	images     map[uint32]*Image
 	placements map[PlacementKey]Placement
 
+	// loading is the image that comes in chunks, or nil.
+	loading *LoadingImage
+
 	// Limits are the ways of transmission that are allowed.
 	Limits Limits
 
