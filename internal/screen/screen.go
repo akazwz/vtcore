@@ -119,6 +119,9 @@ type Options struct {
 
 	// KittyImageLimits are the ways in which images can be sent.
 	KittyImageLimits graphics.Limits
+
+	// DecodePNG decodes PNG. If it is nil, PNG is not supported.
+	DecodePNG graphics.PNGDecoder
 }
 
 // DefaultKittyImageLimit is the default limit of the source as a library.
@@ -148,6 +151,7 @@ func New(o Options) *Screen {
 	}
 	s.KittyImages.SetLimit(s.Pages, limit)
 	s.KittyImages.Limits = o.KittyImageLimits
+	s.KittyImages.DecodePNG = o.DecodePNG
 	return s
 }
 

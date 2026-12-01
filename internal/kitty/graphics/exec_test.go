@@ -598,6 +598,7 @@ func TestExecComposeCurrent(t *testing.T) {
 	g := tm.images[1].Generation
 	tm.ok("a=c,i=1,r=1,c=1,w=1,h=1,x=1")
 	expect(t, tm.images[1].Generation > g)
+	tm.data(1, 255, 255, 255, 255, 255, 255, 255, 255)
 }
 
 // zig: terminal/kitty/graphics_exec.zig: kittygfx animation: compose errors
@@ -693,6 +694,8 @@ func TestExecQuiet(t *testing.T) {
 		r := tm.fails(s, m)
 		is(t, string(r.Append(nil)), "")
 	}
+	tm.none("f=24,s=1,v=3,i=1,m=1;/wAA", "m=1;/wAA")
+	tm.ok("m=0;/wAA")
 	// The last setting is kept.
 	tm.none("f=24,s=1,v=3,i=1,m=1;/wAA", "m=1,q=2;/wAA", "m=0;/w==")
 	expect(t, tm.loading == nil)
@@ -799,6 +802,9 @@ func TestExecFrameNumbers(t *testing.T) {
 	is(t, tm.ok("a=f,i=1,f=24,s=1,v=1,r=3;AAD/").Frame, 3)
 	is(t, tm.ok("a=f,i=1,f=24,s=1,v=1,r=2;////").Frame, 2)
 	tm.frame(0, 255, 255, 255, 255)
+	is(t, tm.ok("a=f,i=1,f=24,s=1,v=1,r=5;AAD/").Frame, 4)
+	tm.none("a=d,d=f,i=1,r=4")
+	is(t, tm.fails("a=f,I=9,f=42;AAAA", "EINVAL: unsupported format").ID, 1)
 	// An error has the number of the command.
 	is(t, tm.fails("a=f,i=1,f=42,r=7;AAAA", "EINVAL: unsupported format").Frame, 7)
 	is(t, tm.fails("a=f,i=1,f=24,s=1,v=1;AA==", "ENODATA: insufficient data").Frame, 0)
@@ -957,6 +963,10 @@ func TestExecDisplayFields(t *testing.T) {
 	is(t, p, Placement{
 		SourceX: 1, SourceY: 2, SourceWidth: 3, SourceHeight: 4, OffsetX: 5, OffsetY: 6, Columns: 7, Rows: 8, Z: -9,
 	})
+	tm.size.Width, tm.size.Height = 5, 5
+	tm.ok("a=p,I=7,p=3,X=9,Y=9,C=1")
+	is(t, tm.placed(1, 3).OffsetX, 0)
+	is(t, tm.placed(1, 3).OffsetY, 0)
 	// Offsets are kept as they are without a size of a cell.
 	tm.size.Width, tm.size.Height = 0, 0
 	tm.ok("a=p,I=7,p=4,X=99,Y=98,C=1")

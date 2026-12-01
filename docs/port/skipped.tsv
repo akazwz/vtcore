@@ -48,3 +48,4 @@ simd/index_of.zig	indexOf	用标准库 bytes.IndexByte，没有自己的实现
 terminal/dcs.zig	tmux enter and implicit exit	tmux 控制模式不移植
 terminal/kitty/graphics_image.zig	(anonymous 1)	空测试，只引用子文件以触发其测试
 terminal/sys.zig	randomSecure: override is preferred over the Io	测的是替换随机数来源的全局变量。Go 用 crypto/rand，没有这个变量
+terminal/kitty/graphics.zig	(anonymous 1)	空测试，只引用子文件以触发其测试

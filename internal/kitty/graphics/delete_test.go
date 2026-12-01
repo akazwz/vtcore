@@ -604,6 +604,12 @@ func TestDeleteMore(t *testing.T) {
 			t.Fatal(d)
 		}
 	}
+	expect(t, tm.del(Delete{What: DeleteRow, Y: 26}))
+	tm.counts(2, 0)
+	tm, _ = large(t)
+	expect(t, tm.del(Delete{What: DeleteColumn, X: 1}))
+	tm.placed(1, 2)
+	tm, _ = large(t)
 	expect(t, tm.del(Delete{What: DeleteColumn, X: 75}))
 	tm.placed(1, 1)
 	expect(t, tm.del(Delete{What: DeleteRow, Y: 1, Data: true}))
@@ -628,6 +634,19 @@ func TestDeleteZ(t *testing.T) {
 	tm.counts(1, 2)
 	tm.placed(1, 1)
 	tm.placed(1, 4)
+}
+
+func TestClearScreenOrphans(t *testing.T) {
+	tm, _ := three(t, 1)
+	tm.place(2, 1, Placement{Relative: &Relative{Parent: external(1, 1)}})
+	tm.ClearScreen(tm.View())
+	tm.counts(0, 0)
+}
+
+func TestDeleteImage1(t *testing.T) {
+	tm, _ := three(t, 1, 2)
+	expect(t, tm.del(inRange(1, 1, true)))
+	tm.counts(2, 1)
 }
 
 func TestDeleteNewest(t *testing.T) {
@@ -738,8 +757,10 @@ func TestDeleteFramesPending(t *testing.T) {
 }
 
 func TestDeleteFramesNothing(t *testing.T) {
-	tm, _ := animated(t, 1, 0)
+	tm, _ := animated(t, 2, 0)
+	tm.images[1].Number = 0
 	expect(t, !tm.del(Delete{What: DeleteFrames}))
+	tm, _ = animated(t, 1, 0)
 	expect(t, !tm.del(Delete{What: DeleteFrames, Identifiers: Identifiers{ImageID: 9}, Data: true}))
 	expect(t, !tm.del(Delete{What: DeleteFrames, Identifiers: Identifiers{ImageID: 1}}))
 	expect(t, tm.del(Delete{What: DeleteFrames, Identifiers: Identifiers{ImageID: 1}, Data: true}))
@@ -790,12 +811,18 @@ func TestMarginsMore(t *testing.T) {
 
 	// Placements relative to a deleted one are deleted.
 	tm = marginTerm(t, 10, 10, Placement{}, 0, 1)
-	tm.place(1, 2, Placement{Relative: &Relative{Parent: external(1, 1)}})
+	tm.add(Image{ID: 2})
+	tm.place(2, 2, Placement{Relative: &Relative{Parent: external(1, 1)}})
 	tm.place(1, 3, Placement{})
 	tm.margins(2, 5)
 	expect(t, tm.changes(func() { tm.scrollUp(1) }))
-	tm.counts(1, 1)
+	tm.counts(2, 1)
 	tm.placed(1, 3)
+
+	// Clipping is a change.
+	tm = marginTerm(t, 10, 20, Placement{}, 0, 1)
+	tm.margins(2, 5)
+	expect(t, tm.changes(func() { tm.scrollUp(1) }))
 
 	// Garbage and the history are not touched.
 	tm = marginTerm(t, 10, 10, Placement{}, 0, 1)
@@ -865,6 +892,9 @@ func TestClip(t *testing.T) {
 }
 
 func TestSizes(t *testing.T) {
+	x, y := Placement{OffsetX: 5, OffsetY: 6}.CellOffset(Geometry{Cols: 10, Rows: 10, Width: 9, Height: 9})
+	is(t, x, 0)
+	is(t, y, 0)
 	tm := newTermPx(t, 10, 10, 100, 200)
 	gridOf(t, tm, Placement{}, 10, 20, 1, 1)
 	gridOf(t, tm, Placement{}, 11, 21, 2, 2)
