@@ -450,3 +450,21 @@ func TestAnimationTickTimes(t *testing.T) {
 	s.idleTick(151)
 	expectEq(t, a.Loop, 1)
 }
+
+// An image without a width or a height is not drawn, whatever the other is.
+func TestRenderNoPixels(t *testing.T) {
+	for _, img := range []Image{{}, {Width: 5}, {Height: 5}} {
+		p, err := VirtualRun{Width: 1, Height: 1}.Render(Placement{}, &img, 10, 10)
+		noErr(t, err)
+		expectEq(t, p, RenderPlacement{})
+	}
+}
+
+// The response has the ID of an image that is found by its number.
+func TestComposeNumber(t *testing.T) {
+	tm := newTerm(t, 5, 5)
+	tm.ok("a=t,f=24,s=1,v=1,I=7;/wAA")
+	r := tm.fails("a=c,I=7,r=2,c=1", "ENOENT: source frame not found")
+	expectEq(t, r.ID, 1)
+	expectEq(t, r.ImageNumber, 7)
+}

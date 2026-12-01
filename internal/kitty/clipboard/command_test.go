@@ -211,3 +211,15 @@ func TestGeneratePassword(t *testing.T) {
 }
 
 func encode(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) }
+
+// The source does not test the limit of passwords.
+func TestGrantsLength(t *testing.T) {
+	var g Grants
+	long := strings.Repeat("a", maxPasswordLen)
+	g.Grant(long, DirectionRead, false)
+	g.Grant(long+"a", DirectionRead, false)
+	g.Grant("", DirectionRead, false)
+	eq(t, g.Use(long, DirectionRead), true)
+	eq(t, g.Use(long+"a", DirectionRead), false)
+	eq(t, len(g.entries), 1)
+}

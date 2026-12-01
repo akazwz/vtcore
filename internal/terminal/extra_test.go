@@ -1,9 +1,11 @@
 package terminal
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/akazwz/vtcore/internal/ansi"
+	"github.com/akazwz/vtcore/internal/formatter"
 	"github.com/akazwz/vtcore/internal/mode"
 	"github.com/akazwz/vtcore/internal/page"
 	"github.com/akazwz/vtcore/internal/point"
@@ -153,4 +155,81 @@ func TestResetState(t *testing.T) {
 	expectEq(t, tm.Region, point.Region{Bottom: 3, Right: 9})
 	expect(t, tm.Cursor.IsDefault)
 	expect(t, tm.Modes.Get(mode.Wraparound))
+}
+
+// Input ends with the line, and the next one is not input.
+func TestInputEndsWithLine(t *testing.T) {
+	h := newHost(t, 10, 5)
+	h.feed("\x1b]133;I\x07\n")
+	expect(t, !h.tm.cursor().SemanticContentClearEOL)
+	h.feed("\n\x1b]133;B\x07\n")
+	h.content(page.SemanticInput)
+}
+
+// The row below the region, which lost the row before it, is drawn again.
+func TestLinesDirtyBelowRegion(t *testing.T) {
+	for _, op := range []func(*Terminal){
+		func(tm *Terminal) { tm.InsertLines(1) },
+		func(tm *Terminal) { tm.DeleteLines(1) },
+	} {
+		h := newHost(t, 5, 5)
+		h.feed("\r\nabcdefgh\x1b[1;2r\x1b[1;1H")
+		h.tm.Screen().Pages.ClearDirty()
+		expect(t, activeRow(h.tm, 2).WrapContinuation())
+		op(h.tm)
+		expect(t, !activeRow(h.tm, 2).WrapContinuation())
+		expect(t, activeRow(h.tm, 2).Dirty())
+		expect(t, !activeRow(h.tm, 3).Dirty())
+	}
+}
+
+// There is no room for a wide character in one column.
+func TestPrintSliceOneColumn(t *testing.T) {
+	a, b := newTerm(t, 1, 3), newTerm(t, 1, 3)
+	cps := []uint32{0x4E00, 0x4E8C, 'a', 0x4E09, 'b'}
+	a.put(cps...)
+	noErr(t, b.PrintSlice(cps))
+	sameCursor(t, a, b)
+	sameRows(t, a, b)
+}
+
+// DECCOLM also erases protected cells, unless they are ISO ones.
+func TestDeccolmProtected(t *testing.T) {
+	for _, c := range []struct{ protect, want string }{{"\x1b[1\"q", ""}, {"\x1bV", "x"}} {
+		h := newHost(t, 10, 2)
+		h.feed("\x1b[?40h" + c.protect + "x\x1b[?3h")
+		h.text(c.want)
+	}
+}
+
+// Nothing is written for what is the default.
+func TestFormatTerminalDefaults(t *testing.T) {
+	f := NewFormatter(newTerm(t, 10, 4), formatter.Default(formatter.VT))
+	f.Extra = Extra{Modes: true, Region: true, Pwd: true, Keyboard: true}
+	expectEq(t, string(f.Append(nil)), "")
+
+	h := newHost(t, 10, 4)
+	h.feed("\x1b[1;3r\x1b]7;x\x07")
+	f = NewFormatter(h.tm, formatter.Default(formatter.VT))
+	f.Extra = Extra{Region: true}
+	expectEq(t, string(f.Append(nil)), "\x1b[1;3r")
+	f.Extra = ExtraAll
+	f.Extra.Palette = false
+	out := string(f.Append(nil))
+	expect(t, strings.Contains(out, "\x1b]7;x\x1b\\"))
+}
+
+func TestTerminfoNameShort(t *testing.T) {
+	h := newPTY(t, 10, 2)
+	h.h.TerminfoName = "x"
+	h.asks("\x1bP+q544E\x1b\\", "\x1bP1+r544E=78\x1b\\")
+}
+
+// Nothing is tracked after an operation.
+func TestLinesPins(t *testing.T) {
+	tm := newTerm(t, 5, 5)
+	n := len(tm.Screen().Pages.TrackedPins())
+	tm.InsertLines(2)
+	tm.DeleteLines(2)
+	expectEq(t, len(tm.Screen().Pages.TrackedPins()), n)
 }
