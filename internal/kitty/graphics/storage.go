@@ -45,6 +45,9 @@ type Storage struct {
 	// Limits are the ways of transmission that are allowed.
 	Limits Limits
 
+	// DecodePNG decodes PNG. If it is nil, PNG is not supported.
+	DecodePNG PNGDecoder
+
 	totalBytes, limit int
 }
 
@@ -90,10 +93,10 @@ func (s *Storage) Placements() map[PlacementKey]Placement { return s.placements 
 // Reset removes everything. It keeps the limits, and the counter of [Dirty],
 // so that consumers see a change.
 func (s *Storage) Reset(l *pagelist.List) {
-	dirty, limits, limit := s.dirty, s.Limits, s.limit
+	old := *s
 	s.clearPlacements(l)
 	*s = *NewStorage()
-	s.dirty, s.Limits, s.limit = dirty, limits, limit
+	s.dirty, s.Limits, s.DecodePNG, s.limit = old.dirty, old.Limits, old.DecodePNG, old.limit
 	s.MarkDirty()
 }
 
@@ -117,10 +120,10 @@ func (s *Storage) markImageChanged(i *Image) {
 // are too many. 0 disables images.
 func (s *Storage) SetLimit(l *pagelist.List, limit int) {
 	if limit == 0 {
-		limits := s.Limits
+		old := *s
 		s.clearPlacements(l)
 		*s = *NewStorage()
-		s.Limits = limits
+		s.Limits, s.DecodePNG = old.Limits, old.DecodePNG
 		s.MarkMutated()
 	}
 	if limit < s.totalBytes {
