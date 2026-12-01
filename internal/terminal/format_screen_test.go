@@ -2,7 +2,7 @@
 // Copyright (c) 2024 Mitchell Hashimoto, Ghostty contributors. MIT License, see
 // third_party/ghostty/LICENSE.
 
-package screen
+package terminal
 
 import (
 	"strings"
@@ -11,11 +11,12 @@ import (
 	"github.com/akazwz/vtcore/internal/formatter"
 	"github.com/akazwz/vtcore/internal/pagelist"
 	"github.com/akazwz/vtcore/internal/point"
+	"github.com/akazwz/vtcore/internal/screen"
 )
 
-// zig-pending: terminal/formatter.zig: PageList plain single line
+// zig: terminal/formatter.zig: PageList plain single line
 func TestFormatPageListPlainSingleLine(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("hello, world")
 	var pinMap formatter.PinMap
 	f := formatter.NewList(term.Pages, formatter.Default(formatter.Plain))
@@ -32,9 +33,9 @@ func TestFormatPageListPlainSingleLine(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: PageList plain spanning two pages
+// zig: terminal/formatter.zig: PageList plain spanning two pages
 func TestFormatPageListPlainSpanningTwoPages(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	pages := term.Pages
 	firstPageRows := pages.First().Capacity().Rows
 
@@ -92,9 +93,9 @@ func TestFormatPageListPlainSpanningTwoPages(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: PageList soft-wrapped line spanning two pages without unwrap
+// zig: terminal/formatter.zig: PageList soft-wrapped line spanning two pages without unwrap
 func TestFormatPageListSoftWrappedLineSpanningTwoPagesWithoutUnwrap(t *testing.T) {
-	term := newTerm(t, 10, 3, 10000)
+	term := newFed(t, 10, 3, 10000)
 	pages := term.Pages
 	firstPageRows := pages.First().Capacity().Rows
 
@@ -143,9 +144,9 @@ func TestFormatPageListSoftWrappedLineSpanningTwoPagesWithoutUnwrap(t *testing.T
 	}
 }
 
-// zig-pending: terminal/formatter.zig: PageList soft-wrapped line spanning two pages with unwrap
+// zig: terminal/formatter.zig: PageList soft-wrapped line spanning two pages with unwrap
 func TestFormatPageListSoftWrappedLineSpanningTwoPagesWithUnwrap(t *testing.T) {
-	term := newTerm(t, 10, 3, 10000)
+	term := newFed(t, 10, 3, 10000)
 	pages := term.Pages
 	firstPageRows := pages.First().Capacity().Rows
 
@@ -191,10 +192,10 @@ func TestFormatPageListSoftWrappedLineSpanningTwoPagesWithUnwrap(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: PageList selection ending on spacer head
+// zig: terminal/formatter.zig: PageList selection ending on spacer head
 func TestFormatPageListSelectionEndingOnSpacerHead(t *testing.T) {
 	for _, acrossPages := range []bool{false, true} {
-		term := newTerm(t, 3, 3, 10000)
+		term := newFed(t, 3, 3, 10000)
 		firstNode := term.Pages.First()
 		y := 0
 		if acrossPages {
@@ -240,9 +241,9 @@ func TestFormatPageListSelectionEndingOnSpacerHead(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: PageList VT spanning two pages
+// zig: terminal/formatter.zig: PageList VT spanning two pages
 func TestFormatPageListVTSpanningTwoPages(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	pages := term.Pages
 	firstPageRows := pages.First().Capacity().Rows
 
@@ -292,9 +293,9 @@ func TestFormatPageListVTSpanningTwoPages(t *testing.T) {
 	expect(t, lastCount > 0)
 }
 
-// zig-pending: terminal/formatter.zig: PageList plain with x offset on single page
+// zig: terminal/formatter.zig: PageList plain with x offset on single page
 func TestFormatPageListPlainWithXOffsetOnSinglePage(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("hello world\r\ntest case\r\nfoo bar")
 	pages := term.Pages
 	node := pages.First()
@@ -321,9 +322,9 @@ func TestFormatPageListPlainWithXOffsetOnSinglePage(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: PageList plain with x offset spanning two pages
+// zig: terminal/formatter.zig: PageList plain with x offset spanning two pages
 func TestFormatPageListPlainWithXOffsetSpanningTwoPages(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	pages := term.Pages
 	firstPageRows := pages.First().Capacity().Rows
 
@@ -374,9 +375,9 @@ func TestFormatPageListPlainWithXOffsetSpanningTwoPages(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: PageList plain with start_x only
+// zig: terminal/formatter.zig: PageList plain with start_x only
 func TestFormatPageListPlainWithStartXOnly(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("hello world")
 	pages := term.Pages
 	node := pages.First()
@@ -397,9 +398,9 @@ func TestFormatPageListPlainWithStartXOnly(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: PageList plain with end_x only
+// zig: terminal/formatter.zig: PageList plain with end_x only
 func TestFormatPageListPlainWithEndXOnly(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("hello world\r\ntest")
 	pages := term.Pages
 	node := pages.First()
@@ -432,9 +433,9 @@ func TestFormatPageListPlainWithEndXOnly(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: PageList VT without trim keeps trailing blank rows
+// zig: terminal/formatter.zig: PageList VT without trim keeps trailing blank rows
 func TestFormatPageListVTWithoutTrimKeepsTrailingBlankRows(t *testing.T) {
-	term := newTerm(t, 10, 6, 10000)
+	term := newFed(t, 10, 6, 10000)
 	term.feed("one\r\ntwo")
 	pages := term.Pages
 	var pinMap formatter.PinMap
@@ -465,18 +466,18 @@ func TestFormatPageListVTWithoutTrimKeepsTrailingBlankRows(t *testing.T) {
 	expectEq(t, string(plainFormatter.Append(nil)), "one\ntwo")
 }
 
-// zig-pending: terminal/formatter.zig: PageList VT without trim keeps a blank screen
+// zig: terminal/formatter.zig: PageList VT without trim keeps a blank screen
 func TestFormatPageListVTWithoutTrimKeepsABlankScreen(t *testing.T) {
-	term := newTerm(t, 10, 4, 10000)
+	term := newFed(t, 10, 4, 10000)
 	f := formatter.NewList(term.Pages, formatter.Default(formatter.VT))
 	f.Options.Trim = false
 	out := string(f.Append(nil))
 	expectEq(t, out, "\r\n\r\n\r\n")
 }
 
-// zig-pending: terminal/formatter.zig: PageList VT without trim keeps trailing blank rows across pages
+// zig: terminal/formatter.zig: PageList VT without trim keeps trailing blank rows across pages
 func TestFormatPageListVTWithoutTrimKeepsTrailingBlankRowsAcrossPages(t *testing.T) {
-	term := newTerm(t, 10, 3, 10000)
+	term := newFed(t, 10, 3, 10000)
 
 	// Text on the last row of the first page, then two blank rows on
 	// the next one.
@@ -506,9 +507,9 @@ func TestFormatPageListVTWithoutTrimKeepsTrailingBlankRowsAcrossPages(t *testing
 	expectEq(t, second.X, 0)
 }
 
-// zig-pending: terminal/formatter.zig: PageList plain rectangle basic
+// zig: terminal/formatter.zig: PageList plain rectangle basic
 func TestFormatPageListPlainRectangleBasic(t *testing.T) {
-	term := newTerm(t, 30, 5, 10000)
+	term := newFed(t, 30, 5, 10000)
 	term.feed("Lorem ipsum dolor\r\n")
 	term.feed("sit amet, consectetur\r\n")
 	term.feed("adipiscing elit, sed do\r\n")
@@ -527,9 +528,9 @@ func TestFormatPageListPlainRectangleBasic(t *testing.T) {
 	expectEq(t, output, expected)
 }
 
-// zig-pending: terminal/formatter.zig: PageList plain rectangle with EOL
+// zig: terminal/formatter.zig: PageList plain rectangle with EOL
 func TestFormatPageListPlainRectangleWithEOL(t *testing.T) {
-	term := newTerm(t, 30, 5, 10000)
+	term := newFed(t, 30, 5, 10000)
 	term.feed("Lorem ipsum dolor\r\n")
 	term.feed("sit amet, consectetur\r\n")
 	term.feed("adipiscing elit, sed do\r\n")
@@ -550,9 +551,9 @@ func TestFormatPageListPlainRectangleWithEOL(t *testing.T) {
 	expectEq(t, output, expected)
 }
 
-// zig-pending: terminal/formatter.zig: PageList plain rectangle more complex with breaks
+// zig: terminal/formatter.zig: PageList plain rectangle more complex with breaks
 func TestFormatPageListPlainRectangleMoreComplexWithBreaks(t *testing.T) {
-	term := newTerm(t, 30, 8, 10000)
+	term := newFed(t, 30, 8, 10000)
 	term.feed("Lorem ipsum dolor\r\n")
 	term.feed("sit amet, consectetur\r\n")
 	term.feed("adipiscing elit, sed do\r\n")
@@ -577,12 +578,12 @@ func TestFormatPageListPlainRectangleMoreComplexWithBreaks(t *testing.T) {
 	expectEq(t, output, expected)
 }
 
-// zig-pending: terminal/formatter.zig: Screen plain single line
+// zig: terminal/formatter.zig: Screen plain single line
 func TestFormatScreenPlainSingleLine(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("hello, world")
 	var pinMap formatter.PinMap
-	f := NewFormatter(term, formatter.Default(formatter.Plain))
+	f := screen.NewFormatter(term.Screen, formatter.Default(formatter.Plain))
 	f.PinMap = &pinMap
 	out := string(f.Append(nil))
 	output := out
@@ -596,12 +597,12 @@ func TestFormatScreenPlainSingleLine(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: Screen plain multiline
+// zig: terminal/formatter.zig: Screen plain multiline
 func TestFormatScreenPlainMultiline(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("hello\r\nworld")
 	var pinMap formatter.PinMap
-	f := NewFormatter(term, formatter.Default(formatter.Plain))
+	f := screen.NewFormatter(term.Screen, formatter.Default(formatter.Plain))
 	f.PinMap = &pinMap
 	out := string(f.Append(nil))
 	output := out
@@ -630,13 +631,13 @@ func TestFormatScreenPlainMultiline(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: Screen plain with selection
+// zig: terminal/formatter.zig: Screen plain with selection
 func TestFormatScreenPlainWithSelection(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("line1\r\nline2\r\nline3")
 	var pinMap formatter.PinMap
-	f := NewFormatter(term, formatter.Default(formatter.Plain))
-	f.Selection = ptr(NewSelection(must(term.Pages.Pin(point.Active.At(0, 1))), must(term.Pages.Pin(point.Active.At(4, 1))), false))
+	f := screen.NewFormatter(term.Screen, formatter.Default(formatter.Plain))
+	f.Selection = ptr(screen.NewSelection(must(term.Pages.Pin(point.Active.At(0, 1))), must(term.Pages.Pin(point.Active.At(4, 1))), false))
 	f.PinMap = &pinMap
 	out := string(f.Append(nil))
 	output := out
@@ -654,21 +655,21 @@ func TestFormatScreenPlainWithSelection(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: Screen vt with cursor position
+// zig: terminal/formatter.zig: Screen vt with cursor position
 func TestFormatScreenVtWithCursorPosition(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 
 	// Position cursor at a specific location
 	term.feed("hello\r\nworld")
 	var pinMap formatter.PinMap
-	f := NewFormatter(term, formatter.Default(formatter.VT))
+	f := screen.NewFormatter(term.Screen, formatter.Default(formatter.VT))
 	f.Extra.Cursor = true
 	f.PinMap = &pinMap
 	out := string(f.Append(nil))
 	output := out
 
 	// Create a second terminal and apply the output
-	t2 := newTerm(t, 80, 24, 10000)
+	t2 := newFed(t, 80, 24, 10000)
 	t2.feed(output)
 
 	// Verify cursor positions match
@@ -691,21 +692,21 @@ func TestFormatScreenVtWithCursorPosition(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: Screen vt with style
+// zig: terminal/formatter.zig: Screen vt with style
 func TestFormatScreenVtWithStyle(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 
 	// Set some style attributes
 	term.feed("\x1b[1;31mhello")
 	var pinMap formatter.PinMap
-	f := NewFormatter(term, formatter.Default(formatter.VT))
+	f := screen.NewFormatter(term.Screen, formatter.Default(formatter.VT))
 	f.Extra.Style = true
 	f.PinMap = &pinMap
 	out := string(f.Append(nil))
 	output := out
 
 	// Create a second terminal and apply the output
-	t2 := newTerm(t, 80, 24, 10000)
+	t2 := newFed(t, 80, 24, 10000)
 	t2.feed(output)
 
 	// Verify styles match
@@ -719,21 +720,21 @@ func TestFormatScreenVtWithStyle(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: Screen vt with hyperlink
+// zig: terminal/formatter.zig: Screen vt with hyperlink
 func TestFormatScreenVtWithHyperlink(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 
 	// Set a hyperlink
 	term.feed("\x1b]8;;http://example.com\x1b\\hello")
 	var pinMap formatter.PinMap
-	f := NewFormatter(term, formatter.Default(formatter.VT))
+	f := screen.NewFormatter(term.Screen, formatter.Default(formatter.VT))
 	f.Extra.Hyperlink = true
 	f.PinMap = &pinMap
 	out := string(f.Append(nil))
 	output := out
 
 	// Create a second terminal and apply the output
-	t2 := newTerm(t, 80, 24, 10000)
+	t2 := newFed(t, 80, 24, 10000)
 	t2.feed(output)
 
 	// Verify hyperlinks match
@@ -754,21 +755,21 @@ func TestFormatScreenVtWithHyperlink(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: Screen vt with protection
+// zig: terminal/formatter.zig: Screen vt with protection
 func TestFormatScreenVtWithProtection(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 
 	// Enable protection mode
 	term.feed("\x1b[1\"qhello")
 	var pinMap formatter.PinMap
-	f := NewFormatter(term, formatter.Default(formatter.VT))
+	f := screen.NewFormatter(term.Screen, formatter.Default(formatter.VT))
 	f.Extra.Protection = true
 	f.PinMap = &pinMap
 	out := string(f.Append(nil))
 	output := out
 
 	// Create a second terminal and apply the output
-	t2 := newTerm(t, 80, 24, 10000)
+	t2 := newFed(t, 80, 24, 10000)
 	t2.feed(output)
 
 	// Verify protection state matches
@@ -782,21 +783,21 @@ func TestFormatScreenVtWithProtection(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: Screen vt with kitty keyboard
+// zig: terminal/formatter.zig: Screen vt with kitty keyboard
 func TestFormatScreenVtWithKittyKeyboard(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 
 	// Set kitty keyboard flags (disambiguate + report_events = 3)
 	term.feed("\x1b[=3;1uhello")
 	var pinMap formatter.PinMap
-	f := NewFormatter(term, formatter.Default(formatter.VT))
+	f := screen.NewFormatter(term.Screen, formatter.Default(formatter.VT))
 	f.Extra.KittyKeyboard = true
 	f.PinMap = &pinMap
 	out := string(f.Append(nil))
 	output := out
 
 	// Create a second terminal and apply the output
-	t2 := newTerm(t, 80, 24, 10000)
+	t2 := newFed(t, 80, 24, 10000)
 	t2.feed(output)
 
 	// Verify kitty keyboard state matches
@@ -812,21 +813,21 @@ func TestFormatScreenVtWithKittyKeyboard(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: Screen vt with charsets
+// zig: terminal/formatter.zig: Screen vt with charsets
 func TestFormatScreenVtWithCharsets(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 
 	// Set G0 to DEC special and shift to G1
 	term.feed("\x1b(0\x0ehello")
 	var pinMap formatter.PinMap
-	f := NewFormatter(term, formatter.Default(formatter.VT))
+	f := screen.NewFormatter(term.Screen, formatter.Default(formatter.VT))
 	f.Extra.Charsets = true
 	f.PinMap = &pinMap
 	out := string(f.Append(nil))
 	output := out
 
 	// Create a second terminal and apply the output
-	t2 := newTerm(t, 80, 24, 10000)
+	t2 := newFed(t, 80, 24, 10000)
 	t2.feed(output)
 
 	// Verify charset state matches

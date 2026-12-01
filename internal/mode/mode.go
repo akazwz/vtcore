@@ -67,6 +67,15 @@ const (
 	count
 )
 
+// All yields all modes.
+func All(yield func(Mode) bool) {
+	for m := range count {
+		if !yield(m) {
+			return
+		}
+	}
+}
+
 type entry struct {
 	value uint16
 	flags uint8

@@ -81,7 +81,7 @@ terminal/device_attributes.zig	ported	internal/report/attributes.go
 terminal/device_status.zig	ported	internal/report/status.go	
 terminal/focus.zig	ported	internal/report/focus.go	
 terminal/size_report.zig	ported	internal/report/size.go	
-terminal/xt_checksum.zig	ported	internal/report/checksum.go, internal/screen/checksum.go	测试用控制码解释器代替 Terminal
+terminal/xt_checksum.zig	ported	internal/report/checksum.go, internal/screen/checksum.go	
 terminal/stream.zig	ported	internal/stream/{handler,stream,dispatch,boundary}.go, internal/parser/fast.go	动作改为接口的方法，没有日志
 terminal/stream_continuation.zig	ported	internal/stream/continuation.go	
 simd/vt.zig	ported	internal/stream/decode.go	没有 SIMD 版
@@ -127,3 +127,5 @@ terminal/kitty/dnd_drag.zig	ported	internal/kitty/dnd/drag.go
 terminal/kitty/dnd_embed.zig	ported	internal/kitty/dnd/state.go	
 terminal/kitty/dnd_test.zig	ported	internal/kitty/dnd/{drop,drag}_test.go	只有测试
 input/paste.zig	ported	internal/paste/paste.go	没有原地修改的版本
+terminal/formatter.zig	ported	internal/formatter/{page,list}.go, internal/screen/formatter.go, internal/terminal/formatter.go	没有单独的快速路径
+terminal/kitty/graphics_storage.zig	ported	internal/kitty/graphics/{storage,delete,placement}.go	测试在真正的终端上跑

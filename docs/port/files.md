@@ -73,7 +73,7 @@
 | terminal/device_status.zig | 80 | 4 | 3 | 已移植 | internal/report/status.go |  | terminal/lib |
 | terminal/dnd.zig | 130 | 1 | 1 | 已移植 | internal/dnd/dnd.go | 类型列表是切片 |  |
 | terminal/focus.zig | 16 | 2 | 2 | 已移植 | internal/report/focus.go |  | terminal/lib |
-| terminal/formatter.zig | 1523 | 127 | 0 | 未开始 |  |  | terminal/PageList, terminal/Screen, terminal/Selection, terminal/Terminal, terminal/charsets, terminal/color, terminal/hyperlink, terminal/kitty, terminal/lib, terminal/modes, terminal/page, terminal/point, terminal/size, terminal/style |
+| terminal/formatter.zig | 1523 | 127 | 127 | 已移植 | internal/formatter/{page,list}.go, internal/screen/formatter.go, internal/terminal/formatter.go | 没有单独的快速路径 | terminal/PageList, terminal/Screen, terminal/Selection, terminal/Terminal, terminal/charsets, terminal/color, terminal/hyperlink, terminal/kitty, terminal/lib, terminal/modes, terminal/page, terminal/point, terminal/size, terminal/style |
 | terminal/fraction.zig | 46 | 1 | 1 | 已移植 | internal/color/fraction.go |  |  |
 | terminal/hash_map.zig | 701 | 27 | 25 | 已移植 | internal/page/hashmap.go | 键是格子下标，只有页用到的操作 | terminal/size |
 | terminal/highlight.zig | 138 | 0 | 0 | 已移植 | internal/pagelist/highlight.go | 三种范围都由 pin 组成，放在 pagelist | terminal/PageList, terminal/Screen, terminal/size |
@@ -99,7 +99,7 @@
 | terminal/kitty/graphics_image.zig | 602 | 40 | 39 | 已移植 | internal/kitty/graphics/{image,load,system_*}.go | 不含只给调试用的 debugDump、withoutData；PNG 由调用方解码 | terminal/PageList, terminal/kitty/graphics_animation, terminal/kitty/graphics_command, terminal/kitty/windows, terminal/sys |
 | terminal/kitty/graphics_pixel.zig | 90 | 6 | 6 | 已移植 | internal/kitty/graphics/pixel.go | 混合公式取自 Wuffs | terminal/kitty/graphics_command |
 | terminal/kitty/graphics_render.zig | 14 | 0 | 0 | 已移植 | internal/kitty/graphics/unicode.go |  | terminal/main |
-| terminal/kitty/graphics_storage.zig | 1406 | 76 | 0 | 未开始 |  |  | terminal/PageList, terminal/Screen, terminal/kitty/graphics_animation, terminal/kitty/graphics_command, terminal/kitty/graphics_image, terminal/kitty/graphics_pixel, terminal/main, terminal/point, terminal/size |
+| terminal/kitty/graphics_storage.zig | 1406 | 76 | 76 | 已移植 | internal/kitty/graphics/{storage,delete,placement}.go | 测试在真正的终端上跑 | terminal/PageList, terminal/Screen, terminal/kitty/graphics_animation, terminal/kitty/graphics_command, terminal/kitty/graphics_image, terminal/kitty/graphics_pixel, terminal/main, terminal/point, terminal/size |
 | terminal/kitty/graphics_unicode.zig | 610 | 6 | 6 | 已移植 | internal/kitty/graphics/{unicode,diacritics}.go |  | terminal/main |
 | terminal/kitty/key.zig | 64 | 5 | 5 | 已移植 | internal/kitty/key.go |  |  |
 | terminal/kitty/windows.zig | 58 | 6 | 6 | 已移植 | internal/kitty/graphics/windows.go |  |  |
@@ -177,7 +177,7 @@
 | terminal/tmux/viewer.zig | 1068 | 19 | 0 | 不移植 |  | tmux 控制模式 | terminal/Screen, terminal/ScreenSet, terminal/Terminal, terminal/cursor, terminal/size, terminal/stream_terminal, terminal/tmux/control, terminal/tmux/layout, terminal/tmux/output |
 | terminal/tmux.zig | 7 | 1 | 0 | 不移植 |  | tmux 控制模式 | terminal/tmux/control, terminal/tmux/layout, terminal/tmux/output, terminal/tmux/viewer |
 | terminal/x11_color.zig | 51 | 2 | 2 | 已移植 | internal/color/x11.go |  | terminal/color |
-| terminal/xt_checksum.zig | 125 | 12 | 12 | 已移植 | internal/report/checksum.go, internal/screen/checksum.go | 测试用控制码解释器代替 Terminal | terminal/PageList, terminal/Screen, terminal/Selection, terminal/Terminal, terminal/page, terminal/point, terminal/style |
+| terminal/xt_checksum.zig | 125 | 12 | 12 | 已移植 | internal/report/checksum.go, internal/screen/checksum.go |  | terminal/PageList, terminal/Screen, terminal/Selection, terminal/Terminal, terminal/page, terminal/point, terminal/style |
 | unicode/grapheme.zig | 150 | 8 | 8 | 已移植 | internal/unicode/grapheme.go |  | unicode/props_table |
 | unicode/lut.zig | 132 | 0 | 0 | 已移植 | internal/unicode/{props,gen/main}.go |  |  |
 | unicode/main.zig | 13 | 2 | 1 | 已移植 | internal/unicode/props.go |  | unicode/grapheme, unicode/lut, unicode/props, unicode/props_table, unicode/utf8 |

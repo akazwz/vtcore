@@ -118,7 +118,7 @@ func (s storageTest) animate(a Animation, place bool) (*Image, *Animation) {
 	return i, &a
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: add placement with zero placement id
+// zig: terminal/kitty/graphics_storage.zig: storage: add placement with zero placement id
 func TestAddPlacementWithZeroID(t *testing.T) {
 	s := newStorageTest(t, 100)
 	s.add(Image{ID: 1, Width: 50, Height: 50})
@@ -134,7 +134,7 @@ func TestAddPlacementWithZeroID(t *testing.T) {
 	expect(t, has(s.Placements(), internal(1, 1)))
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: replacing placement releases tracked pin
+// zig: terminal/kitty/graphics_storage.zig: storage: replacing placement releases tracked pin
 func TestReplacingPlacementReleasesPin(t *testing.T) {
 	s := newStorageTest(t, 3)
 	s.add(Image{ID: 1})
@@ -149,7 +149,7 @@ func TestReplacingPlacementReleasesPin(t *testing.T) {
 	expectEq(t, s.Placements()[external(1, 1)].Pin, p.Pin)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: adding placement reclaims garbage placements
+// zig: terminal/kitty/graphics_storage.zig: storage: adding placement reclaims garbage placements
 func TestAddingPlacementReclaimsGarbage(t *testing.T) {
 	s := newStorageTest(t, 3)
 	s.add(Image{ID: 1})
@@ -166,7 +166,7 @@ func TestAddingPlacementReclaimsGarbage(t *testing.T) {
 	expectEq(t, s.Placements()[internal(1, 1)].Pin, p.Pin)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: placement count limit permits replacement
+// zig: terminal/kitty/graphics_storage.zig: storage: placement count limit permits replacement
 func TestPlacementCountLimit(t *testing.T) {
 	s := newStorageTest(t, 3)
 	s.add(Image{ID: 1})
@@ -178,7 +178,7 @@ func TestPlacementCountLimit(t *testing.T) {
 	expectEq(t, len(s.Placements()), 1)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: generation stamps on image add and replace
+// zig: terminal/kitty/graphics_storage.zig: storage: generation stamps on image add and replace
 func TestGenerationOfImages(t *testing.T) {
 	s := newStorageTest(t, 3)
 
@@ -208,7 +208,7 @@ func TestGenerationOfImages(t *testing.T) {
 	expectEq(t, s.ImageByID(2).Generation, gen2)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: generation bumps when setLimit evicts or disables
+// zig: terminal/kitty/graphics_storage.zig: storage: generation bumps when setLimit evicts or disables
 func TestGenerationOfSetLimit(t *testing.T) {
 	s := newStorageTest(t, 3)
 	s.add(Image{ID: 1, Width: 1, Height: 1, Data: Complete([]byte("1234"))})
@@ -229,7 +229,7 @@ func TestGenerationOfSetLimit(t *testing.T) {
 	expect(t, s.Generation() > genEvict)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: imageByNumber returns most recently transmitted
+// zig: terminal/kitty/graphics_storage.zig: storage: imageByNumber returns most recently transmitted
 func TestImageByNumber(t *testing.T) {
 	s := newStorageTest(t, 3)
 
@@ -249,14 +249,14 @@ func TestImageByNumber(t *testing.T) {
 	expectEq(t, s.Image(0, 7).ID, 1)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: nextGeneration is unique and monotonic
+// zig: terminal/kitty/graphics_storage.zig: storage: nextGeneration is unique and monotonic
 func TestNextGeneration(t *testing.T) {
 	a, b := generation.Add(1), generation.Add(1)
 	expect(t, b > a)
 	expect(t, a > 0)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: evicts images in priority order
+// zig: terminal/kitty/graphics_storage.zig: storage: evicts images in priority order
 func TestEvictOrder(t *testing.T) {
 	s := newStorageTest(t, 3)
 	s.limit = 192
@@ -277,7 +277,7 @@ func TestEvictOrder(t *testing.T) {
 	expect(t, !has(s.Images(), 3))
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: eviction releases placement pins
+// zig: terminal/kitty/graphics_storage.zig: storage: eviction releases placement pins
 func TestEvictReleasesPins(t *testing.T) {
 	s := newStorageTest(t, 3)
 	s.limit = 128
@@ -302,7 +302,7 @@ func TestEvictReleasesPins(t *testing.T) {
 	expectEq(t, s.pins(), tracked+1)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: pending image completes once and preserves age
+// zig: terminal/kitty/graphics_storage.zig: storage: pending image completes once and preserves age
 func TestPendingImage(t *testing.T) {
 	s := newStorageTest(t, 3)
 	s.limit = 16
@@ -328,7 +328,7 @@ func TestPendingImage(t *testing.T) {
 	expect(t, !p.Complete(s.Storage, bytes.Repeat([]byte("!"), 16)))
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: pending completion survives a change of displayed frame
+// zig: terminal/kitty/graphics_storage.zig: storage: pending completion survives a change of displayed frame
 func TestPendingImageAfterFrame(t *testing.T) {
 	s := newStorageTest(t, 3)
 	p := s.addPending(Image{ID: 1, Width: 1, Height: 1, Format: RGBA, Data: PendingData(4)})
@@ -343,7 +343,7 @@ func TestPendingImageAfterFrame(t *testing.T) {
 	expect(t, p.Complete(s.Storage, []byte("rgba")))
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: pending images share exact eviction ordering
+// zig: terminal/kitty/graphics_storage.zig: storage: pending images share exact eviction ordering
 func TestPendingImagesEvictOrder(t *testing.T) {
 	s := newStorageTest(t, 3)
 	s.limit = 192
@@ -360,7 +360,7 @@ func TestPendingImagesEvictOrder(t *testing.T) {
 	expectEq(t, s.TotalBytes(), 128)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: nextImageId implicit skips in-use ids and zero
+// zig: terminal/kitty/graphics_storage.zig: storage: nextImageId implicit skips in-use ids and zero
 func TestNextImageIDImplicit(t *testing.T) {
 	s := newStorageTest(t, 3)
 
@@ -376,7 +376,7 @@ func TestNextImageIDImplicit(t *testing.T) {
 	expectEq(t, s.NextImageID(true), 1)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: resolveChain accumulates offsets to the pin root
+// zig: terminal/kitty/graphics_storage.zig: storage: resolveChain accumulates offsets to the pin root
 func TestResolveChainOffsets(t *testing.T) {
 	s := newStorageTest(t, 5)
 	s.add(Image{ID: 1})
@@ -391,7 +391,7 @@ func TestResolveChainOffsets(t *testing.T) {
 	expectEq(t, chain.V, 5)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: resolveChain finds virtual roots
+// zig: terminal/kitty/graphics_storage.zig: storage: resolveChain finds virtual roots
 func TestResolveChainVirtual(t *testing.T) {
 	s := newStorageTest(t, 5)
 	s.add(Image{ID: 1})
@@ -405,7 +405,7 @@ func TestResolveChainVirtual(t *testing.T) {
 	expectEq(t, chain.V, 0)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: eviction removes orphaned relative placements
+// zig: terminal/kitty/graphics_storage.zig: storage: eviction removes orphaned relative placements
 func TestEvictRemovesOrphans(t *testing.T) {
 	s := newStorageTest(t, 5)
 	s.limit = 8
@@ -426,7 +426,7 @@ func TestEvictRemovesOrphans(t *testing.T) {
 	expect(t, s.ImageByID(2) != nil)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: placeholderTarget lookup
+// zig: terminal/kitty/graphics_storage.zig: storage: placeholderTarget lookup
 func TestPlaceholderTarget(t *testing.T) {
 	s := newStorageTest(t, 5)
 	s.add(Image{ID: 1})
@@ -459,7 +459,7 @@ func TestPlaceholderTarget(t *testing.T) {
 	expectEq(t, must(target(1, 0)), external(1, 3))
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: animation tick advances and schedules
+// zig: terminal/kitty/graphics_storage.zig: storage: animation tick advances and schedules
 func TestAnimationTick(t *testing.T) {
 	s := newStorageTest(t, 10)
 	i, a := s.animate(Animation{State: Running}, false)
@@ -491,7 +491,7 @@ func TestAnimationTick(t *testing.T) {
 	expectEq(t, a.Loop, 1)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: animation tick loading state parks on last frame
+// zig: terminal/kitty/graphics_storage.zig: storage: animation tick loading state parks on last frame
 func TestAnimationTickLoading(t *testing.T) {
 	s := newStorageTest(t, 10)
 	_, a := s.animate(Animation{State: Loading}, true)
@@ -512,7 +512,7 @@ func TestAnimationTickLoading(t *testing.T) {
 	expectEq(t, a.Current, 2)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: animation tick exhausts loop budget
+// zig: terminal/kitty/graphics_storage.zig: storage: animation tick exhausts loop budget
 func TestAnimationTickLoops(t *testing.T) {
 	s := newStorageTest(t, 10)
 	_, a := s.animate(Animation{State: Running, RootGap: 10, MaxLoops: 1}, true)
@@ -528,7 +528,7 @@ func TestAnimationTickLoops(t *testing.T) {
 	s.idleTick(500)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: animation tick ignores ineligible animations
+// zig: terminal/kitty/graphics_storage.zig: storage: animation tick ignores ineligible animations
 func TestAnimationTickIneligible(t *testing.T) {
 	s := newStorageTest(t, 10)
 	_, a := s.animate(Animation{}, true)
@@ -545,7 +545,7 @@ func TestAnimationTickIneligible(t *testing.T) {
 	expectEq(t, a.Current, 0)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: animation tick skips the walk while idle
+// zig: terminal/kitty/graphics_storage.zig: storage: animation tick skips the walk while idle
 func TestAnimationTickIdle(t *testing.T) {
 	s := newStorageTest(t, 10)
 	_, a := s.animate(Animation{}, true)
@@ -569,7 +569,7 @@ func TestAnimationTickIdle(t *testing.T) {
 	expect(t, !s.idle)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: animation tick re-anchors a restarted clock
+// zig: terminal/kitty/graphics_storage.zig: storage: animation tick re-anchors a restarted clock
 func TestAnimationTickClock(t *testing.T) {
 	s := newStorageTest(t, 10)
 	_, a := s.animate(Animation{State: Running, Current: 1, Shown: true, ShownAt: 1000}, true)

@@ -2,7 +2,7 @@
 // Copyright (c) 2024 Mitchell Hashimoto, Ghostty contributors. MIT License, see
 // third_party/ghostty/LICENSE.
 
-package screen
+package terminal
 
 import (
 	"slices"
@@ -14,9 +14,9 @@ import (
 	"github.com/akazwz/vtcore/internal/point"
 )
 
-// zig-pending: terminal/formatter.zig: Page plain single line
+// zig: terminal/formatter.zig: Page plain single line
 func TestFormatPagePlainSingleLine(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("hello, world")
 
 	// Verify we have only a single page
@@ -46,9 +46,9 @@ func TestFormatPagePlainSingleLine(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: Page plain single line soft-wrapped unwrapped
+// zig: terminal/formatter.zig: Page plain single line soft-wrapped unwrapped
 func TestFormatPagePlainSingleLineSoftWrappedUnwrapped(t *testing.T) {
-	term := newTerm(t, 3, 5, 10000)
+	term := newFed(t, 3, 5, 10000)
 	term.feed("hello!")
 
 	// Verify we have only a single page
@@ -81,9 +81,9 @@ func TestFormatPagePlainSingleLineSoftWrappedUnwrapped(t *testing.T) {
 	expectEq(t, pointMap[5], point.Coordinate{X: 2, Y: 1})
 }
 
-// zig-pending: terminal/formatter.zig: Page plain single wide char
+// zig: terminal/formatter.zig: Page plain single wide char
 func TestFormatPagePlainSingleWideChar(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("1A⚡")
 
 	// Verify we have only a single page
@@ -150,9 +150,9 @@ func TestFormatPagePlainSingleWideChar(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: Page plain single wide char soft-wrapped unwrapped
+// zig: terminal/formatter.zig: Page plain single wide char soft-wrapped unwrapped
 func TestFormatPagePlainSingleWideCharSoftWrappedUnwrapped(t *testing.T) {
-	term := newTerm(t, 3, 24, 10000)
+	term := newFed(t, 3, 24, 10000)
 	term.feed("1A⚡")
 
 	// Verify we have only a single page
@@ -221,9 +221,9 @@ func TestFormatPagePlainSingleWideCharSoftWrappedUnwrapped(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: Page plain multiline
+// zig: terminal/formatter.zig: Page plain multiline
 func TestFormatPagePlainMultiline(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("hello\r\nworld")
 
 	// Verify we have only a single page
@@ -255,9 +255,9 @@ func TestFormatPagePlainMultiline(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: Page plain multiline rectangle
+// zig: terminal/formatter.zig: Page plain multiline rectangle
 func TestFormatPagePlainMultilineRectangle(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("hello\r\nworld")
 
 	// Verify we have only a single page
@@ -292,9 +292,9 @@ func TestFormatPagePlainMultilineRectangle(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: Page plain multi blank lines
+// zig: terminal/formatter.zig: Page plain multi blank lines
 func TestFormatPagePlainMultiBlankLines(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("hello\r\n\r\n\r\nworld")
 
 	// Verify we have only a single page
@@ -328,9 +328,9 @@ func TestFormatPagePlainMultiBlankLines(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: Page plain trailing blank lines
+// zig: terminal/formatter.zig: Page plain trailing blank lines
 func TestFormatPagePlainTrailingBlankLines(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("hello\r\nworld\r\n\r\n")
 
 	// Verify we have only a single page
@@ -364,9 +364,9 @@ func TestFormatPagePlainTrailingBlankLines(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: Page plain trailing whitespace
+// zig: terminal/formatter.zig: Page plain trailing whitespace
 func TestFormatPagePlainTrailingWhitespace(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("hello   \r\nworld   ")
 
 	// Verify we have only a single page
@@ -400,9 +400,9 @@ func TestFormatPagePlainTrailingWhitespace(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: Page plain trailing whitespace no trim
+// zig: terminal/formatter.zig: Page plain trailing whitespace no trim
 func TestFormatPagePlainTrailingWhitespaceNoTrim(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("hello   \r\nworld  ")
 
 	// Verify we have only a single page
@@ -436,9 +436,9 @@ func TestFormatPagePlainTrailingWhitespaceNoTrim(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: Page plain with prior trailing state rows
+// zig: terminal/formatter.zig: Page plain with prior trailing state rows
 func TestFormatPagePlainWithPriorTrailingStateRows(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("hello")
 	pages := term.Pages
 	expect(t, pages.First() != nil)
@@ -463,9 +463,9 @@ func TestFormatPagePlainWithPriorTrailingStateRows(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: Page plain with prior trailing state cells no wrapped line
+// zig: terminal/formatter.zig: Page plain with prior trailing state cells no wrapped line
 func TestFormatPagePlainWithPriorTrailingStateCellsNoWrappedLine(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("hello")
 	pages := term.Pages
 	expect(t, pages.First() != nil)
@@ -490,9 +490,9 @@ func TestFormatPagePlainWithPriorTrailingStateCellsNoWrappedLine(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: Page plain with prior trailing state cells with wrap continuation
+// zig: terminal/formatter.zig: Page plain with prior trailing state cells with wrap continuation
 func TestFormatPagePlainWithPriorTrailingStateCellsWithWrapContinuation(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("world")
 	pages := term.Pages
 	expect(t, pages.First() != nil)
@@ -526,9 +526,9 @@ func TestFormatPagePlainWithPriorTrailingStateCellsWithWrapContinuation(t *testi
 	}
 }
 
-// zig-pending: terminal/formatter.zig: Page plain soft-wrapped without unwrap
+// zig: terminal/formatter.zig: Page plain soft-wrapped without unwrap
 func TestFormatPagePlainSoftWrappedWithoutUnwrap(t *testing.T) {
-	term := newTerm(t, 10, 24, 10000)
+	term := newFed(t, 10, 24, 10000)
 	term.feed("hello world test")
 	pages := term.Pages
 	expect(t, pages.First() != nil)
@@ -556,9 +556,9 @@ func TestFormatPagePlainSoftWrappedWithoutUnwrap(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: Page plain soft-wrapped with unwrap
+// zig: terminal/formatter.zig: Page plain soft-wrapped with unwrap
 func TestFormatPagePlainSoftWrappedWithUnwrap(t *testing.T) {
-	term := newTerm(t, 10, 24, 10000)
+	term := newFed(t, 10, 24, 10000)
 	term.feed("hello world test")
 	pages := term.Pages
 	expect(t, pages.First() != nil)
@@ -585,9 +585,9 @@ func TestFormatPagePlainSoftWrappedWithUnwrap(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: Page plain soft-wrapped 3 lines without unwrap
+// zig: terminal/formatter.zig: Page plain soft-wrapped 3 lines without unwrap
 func TestFormatPagePlainSoftWrapped3LinesWithoutUnwrap(t *testing.T) {
-	term := newTerm(t, 10, 24, 10000)
+	term := newFed(t, 10, 24, 10000)
 	term.feed("hello world this is a test")
 	pages := term.Pages
 	expect(t, pages.First() != nil)
@@ -619,9 +619,9 @@ func TestFormatPagePlainSoftWrapped3LinesWithoutUnwrap(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: Page plain soft-wrapped 3 lines with unwrap
+// zig: terminal/formatter.zig: Page plain soft-wrapped 3 lines with unwrap
 func TestFormatPagePlainSoftWrapped3LinesWithUnwrap(t *testing.T) {
-	term := newTerm(t, 10, 24, 10000)
+	term := newFed(t, 10, 24, 10000)
 	term.feed("hello world this is a test")
 	pages := term.Pages
 	expect(t, pages.First() != nil)
@@ -651,9 +651,9 @@ func TestFormatPagePlainSoftWrapped3LinesWithUnwrap(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: Page plain start_y subset
+// zig: terminal/formatter.zig: Page plain start_y subset
 func TestFormatPagePlainStartYSubset(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("hello\r\nworld\r\ntest")
 	pages := term.Pages
 	pg := pages.Last().Page()
@@ -678,9 +678,9 @@ func TestFormatPagePlainStartYSubset(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: Page plain end_y subset
+// zig: terminal/formatter.zig: Page plain end_y subset
 func TestFormatPagePlainEndYSubset(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("hello\r\nworld\r\ntest")
 	pages := term.Pages
 	pg := pages.Last().Page()
@@ -705,9 +705,9 @@ func TestFormatPagePlainEndYSubset(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: Page plain start_y and end_y range
+// zig: terminal/formatter.zig: Page plain start_y and end_y range
 func TestFormatPagePlainStartYAndEndYRange(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("hello\r\nworld\r\ntest\r\nfoo")
 	pages := term.Pages
 	pg := pages.Last().Page()
@@ -733,9 +733,9 @@ func TestFormatPagePlainStartYAndEndYRange(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: Page plain start_y out of bounds
+// zig: terminal/formatter.zig: Page plain start_y out of bounds
 func TestFormatPagePlainStartYOutOfBounds(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("hello")
 	pages := term.Pages
 	pg := pages.Last().Page()
@@ -753,9 +753,9 @@ func TestFormatPagePlainStartYOutOfBounds(t *testing.T) {
 	expectEq(t, len(pointMap), 0)
 }
 
-// zig-pending: terminal/formatter.zig: Page plain end_y greater than rows
+// zig: terminal/formatter.zig: Page plain end_y greater than rows
 func TestFormatPagePlainEndYGreaterThanRows(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("hello")
 	pages := term.Pages
 	pg := pages.Last().Page()
@@ -778,9 +778,9 @@ func TestFormatPagePlainEndYGreaterThanRows(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: Page plain end_y less than start_y
+// zig: terminal/formatter.zig: Page plain end_y less than start_y
 func TestFormatPagePlainEndYLessThanStartY(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("hello")
 	pages := term.Pages
 	pg := pages.Last().Page()
@@ -799,9 +799,9 @@ func TestFormatPagePlainEndYLessThanStartY(t *testing.T) {
 	expectEq(t, len(pointMap), 0)
 }
 
-// zig-pending: terminal/formatter.zig: Page plain start_x on first row only
+// zig: terminal/formatter.zig: Page plain start_x on first row only
 func TestFormatPagePlainStartXOnFirstRowOnly(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("hello world")
 	pages := term.Pages
 	pg := pages.Last().Page()
@@ -822,9 +822,9 @@ func TestFormatPagePlainStartXOnFirstRowOnly(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: Page plain end_x on last row only
+// zig: terminal/formatter.zig: Page plain end_x on last row only
 func TestFormatPagePlainEndXOnLastRowOnly(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("first line\r\nsecond line\r\nthird line")
 	pages := term.Pages
 	pg := pages.Last().Page()
@@ -854,9 +854,9 @@ func TestFormatPagePlainEndXOnLastRowOnly(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: Page plain start_x and end_x multiline
+// zig: terminal/formatter.zig: Page plain start_x and end_x multiline
 func TestFormatPagePlainStartXAndEndXMultiline(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("hello world\r\ntest case\r\nfoo bar")
 	pages := term.Pages
 	pg := pages.Last().Page()
@@ -891,9 +891,9 @@ func TestFormatPagePlainStartXAndEndXMultiline(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: Page plain start_x out of bounds
+// zig: terminal/formatter.zig: Page plain start_x out of bounds
 func TestFormatPagePlainStartXOutOfBounds(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("hello")
 	pages := term.Pages
 	pg := pages.Last().Page()
@@ -911,9 +911,9 @@ func TestFormatPagePlainStartXOutOfBounds(t *testing.T) {
 	expectEq(t, len(pointMap), 0)
 }
 
-// zig-pending: terminal/formatter.zig: Page plain end_x greater than cols
+// zig: terminal/formatter.zig: Page plain end_x greater than cols
 func TestFormatPagePlainEndXGreaterThanCols(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("hello")
 	pages := term.Pages
 	pg := pages.Last().Page()
@@ -934,9 +934,9 @@ func TestFormatPagePlainEndXGreaterThanCols(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: Page plain end_x less than start_x single row
+// zig: terminal/formatter.zig: Page plain end_x less than start_x single row
 func TestFormatPagePlainEndXLessThanStartXSingleRow(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("hello")
 	pages := term.Pages
 	pg := pages.Last().Page()
@@ -956,9 +956,9 @@ func TestFormatPagePlainEndXLessThanStartXSingleRow(t *testing.T) {
 	expectEq(t, len(pointMap), 0)
 }
 
-// zig-pending: terminal/formatter.zig: Page plain start_y non-zero ignores trailing state
+// zig: terminal/formatter.zig: Page plain start_y non-zero ignores trailing state
 func TestFormatPagePlainStartYNonZeroIgnoresTrailingState(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("hello\r\nworld")
 	pages := term.Pages
 	pg := pages.Last().Page()
@@ -982,9 +982,9 @@ func TestFormatPagePlainStartYNonZeroIgnoresTrailingState(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: Page plain start_x non-zero ignores trailing state
+// zig: terminal/formatter.zig: Page plain start_x non-zero ignores trailing state
 func TestFormatPagePlainStartXNonZeroIgnoresTrailingState(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("hello world")
 	pages := term.Pages
 	pg := pages.Last().Page()
@@ -1008,9 +1008,9 @@ func TestFormatPagePlainStartXNonZeroIgnoresTrailingState(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: Page plain start_y and start_x zero uses trailing state
+// zig: terminal/formatter.zig: Page plain start_y and start_x zero uses trailing state
 func TestFormatPagePlainStartYAndStartXZeroUsesTrailingState(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("hello")
 	pages := term.Pages
 	pg := pages.Last().Page()
@@ -1037,9 +1037,9 @@ func TestFormatPagePlainStartYAndStartXZeroUsesTrailingState(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: Page plain single line with styling
+// zig: terminal/formatter.zig: Page plain single line with styling
 func TestFormatPagePlainSingleLineWithStyling(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("hello, \x1b[1mworld\x1b[0m")
 
 	// Verify we have only a single page
@@ -1067,9 +1067,9 @@ func TestFormatPagePlainSingleLineWithStyling(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: Page VT single line plain text
+// zig: terminal/formatter.zig: Page VT single line plain text
 func TestFormatPageVTSingleLinePlainText(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("hello")
 	pages := term.Pages
 	pg := pages.Last().Page()
@@ -1087,9 +1087,9 @@ func TestFormatPageVTSingleLinePlainText(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: Page VT single line with bold
+// zig: terminal/formatter.zig: Page VT single line with bold
 func TestFormatPageVTSingleLineWithBold(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("\x1b[1mhello\x1b[0m")
 	pages := term.Pages
 	pg := pages.Last().Page()
@@ -1115,9 +1115,9 @@ func TestFormatPageVTSingleLineWithBold(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: Page VT multiple styles
+// zig: terminal/formatter.zig: Page VT multiple styles
 func TestFormatPageVTMultipleStyles(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("\x1b[1mhello \x1b[3mworld\x1b[0m")
 	pages := term.Pages
 	pg := pages.Last().Page()
@@ -1132,9 +1132,9 @@ func TestFormatPageVTMultipleStyles(t *testing.T) {
 	expectEq(t, len(pointMap), len(output))
 }
 
-// zig-pending: terminal/formatter.zig: Page VT with foreground color
+// zig: terminal/formatter.zig: Page VT with foreground color
 func TestFormatPageVTWithForegroundColor(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("\x1b[31mred\x1b[0m")
 	pages := term.Pages
 	pg := pages.Last().Page()
@@ -1160,9 +1160,9 @@ func TestFormatPageVTWithForegroundColor(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: Page VT with background and foreground colors
+// zig: terminal/formatter.zig: Page VT with background and foreground colors
 func TestFormatPageVTWithBackgroundAndForegroundColors(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("hello")
 	pages := term.Pages
 	pg := pages.Last().Page()
@@ -1174,9 +1174,9 @@ func TestFormatPageVTWithBackgroundAndForegroundColors(t *testing.T) {
 	expectEq(t, output, "\x1b]10;rgb:ab/cd/ef\x1b\\\x1b]11;rgb:12/34/56\x1b\\hello")
 }
 
-// zig-pending: terminal/formatter.zig: Page VT multi-line with styles
+// zig: terminal/formatter.zig: Page VT multi-line with styles
 func TestFormatPageVTMultiLineWithStyles(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("\x1b[1mfirst\x1b[0m\r\n\x1b[3msecond\x1b[0m")
 	pages := term.Pages
 	pg := pages.Last().Page()
@@ -1194,9 +1194,9 @@ func TestFormatPageVTMultiLineWithStyles(t *testing.T) {
 	expectEq(t, len(pointMap), len(output))
 }
 
-// zig-pending: terminal/formatter.zig: Page VT duplicate style not emitted twice
+// zig: terminal/formatter.zig: Page VT duplicate style not emitted twice
 func TestFormatPageVTDuplicateStyleNotEmittedTwice(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("\x1b[1mhel\x1b[1mlo\x1b[0m")
 	pages := term.Pages
 	pg := pages.Last().Page()
@@ -1211,9 +1211,9 @@ func TestFormatPageVTDuplicateStyleNotEmittedTwice(t *testing.T) {
 	expectEq(t, len(pointMap), len(output))
 }
 
-// zig-pending: terminal/formatter.zig: Page VT with hyperlinks
+// zig: terminal/formatter.zig: Page VT with hyperlinks
 func TestFormatPageVTWithHyperlinks(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("\x1b]8;;https://example.com\x1b\\link text\x1b]8;;\x1b\\ normal")
 	pages := term.Pages
 	pg := pages.Last().Page()
@@ -1226,9 +1226,9 @@ func TestFormatPageVTWithHyperlinks(t *testing.T) {
 	expectEq(t, len(pointMap), len(output))
 }
 
-// zig-pending: terminal/formatter.zig: Page VT with explicit hyperlink id
+// zig: terminal/formatter.zig: Page VT with explicit hyperlink id
 func TestFormatPageVTWithExplicitHyperlinkId(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("\x1b]8;id=a;https://example.com\x1b\\one\x1b]8;;\x1b\\")
 	pages := term.Pages
 	pg := pages.Last().Page()
@@ -1237,9 +1237,9 @@ func TestFormatPageVTWithExplicitHyperlinkId(t *testing.T) {
 	expectEq(t, out, "\x1b]8;id=a;https://example.com\x1b\\one\x1b]8;;\x1b\\")
 }
 
-// zig-pending: terminal/formatter.zig: Page VT with hyperlink across rows
+// zig: terminal/formatter.zig: Page VT with hyperlink across rows
 func TestFormatPageVTWithHyperlinkAcrossRows(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 
 	// The hyperlink stays open across the line break.
 	term.feed("\x1b]8;;https://example.com\x1b\\ab\r\ncd\x1b]8;;\x1b\\")
@@ -1250,9 +1250,9 @@ func TestFormatPageVTWithHyperlinkAcrossRows(t *testing.T) {
 	expectEq(t, out, "\x1b]8;;https://example.com\x1b\\ab\r\ncd\x1b]8;;\x1b\\")
 }
 
-// zig-pending: terminal/formatter.zig: Page VT steps over blank cells in a hyperlink
+// zig: terminal/formatter.zig: Page VT steps over blank cells in a hyperlink
 func TestFormatPageVTStepsOverBlankCellsInAHyperlink(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 
 	// The cells skipped by the cursor movement are blank and have no
 	// hyperlink. Stepping over them doesn't write them, so the
@@ -1265,9 +1265,9 @@ func TestFormatPageVTStepsOverBlankCellsInAHyperlink(t *testing.T) {
 	expectEq(t, out, "\x1b]8;;https://example.com\x1b\\ab\x1b[2Ccd\x1b]8;;\x1b\\")
 }
 
-// zig-pending: terminal/formatter.zig: Page VT unwrap closes a hyperlink before blank cells
+// zig: terminal/formatter.zig: Page VT unwrap closes a hyperlink before blank cells
 func TestFormatPageVTUnwrapClosesAHyperlinkBeforeBlankCells(t *testing.T) {
-	term := newTerm(t, 10, 5, 10000)
+	term := newFed(t, 10, 5, 10000)
 
 	// The blanks before the wrapped wide character carry over to the
 	// next row, so they are written as spaces, which must not have the
@@ -1281,9 +1281,9 @@ func TestFormatPageVTUnwrapClosesAHyperlinkBeforeBlankCells(t *testing.T) {
 	expectEq(t, out, "\x1b]8;;https://example.com\x1b\\abc\x1b]8;;\x1b\\"+"      "+"\x1b]8;;https://example.com\x1b\\中\x1b]8;;\x1b\\")
 }
 
-// zig-pending: terminal/formatter.zig: Page VT switches between hyperlinks without closing
+// zig: terminal/formatter.zig: Page VT switches between hyperlinks without closing
 func TestFormatPageVTSwitchesBetweenHyperlinksWithoutClosing(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 
 	// Opening a hyperlink replaces the open one, so no close is needed
 	// between two hyperlinks.
@@ -1308,9 +1308,9 @@ func TestFormatPageVTSwitchesBetweenHyperlinksWithoutClosing(t *testing.T) {
 	expectSlice(t, pointMap, expected)
 }
 
-// zig-pending: terminal/formatter.zig: Page VT closes a hyperlink on a row without hyperlinks
+// zig: terminal/formatter.zig: Page VT closes a hyperlink on a row without hyperlinks
 func TestFormatPageVTClosesAHyperlinkOnARowWithoutHyperlinks(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 
 	// The hyperlink is still open at the end of the first row, and the
 	// second row has none.
@@ -1322,9 +1322,9 @@ func TestFormatPageVTClosesAHyperlinkOnARowWithoutHyperlinks(t *testing.T) {
 	expectEq(t, out, "\x1b]8;;https://example.com\x1b\\ab\r\n\x1b]8;;\x1b\\cd")
 }
 
-// zig-pending: terminal/formatter.zig: Page html with multiple styles
+// zig: terminal/formatter.zig: Page html with multiple styles
 func TestFormatPageHtmlWithMultipleStyles(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 
 	// Set bold, then italic, then reset
 	term.feed("\x1b[1mbold\x1b[3mitalic\x1b[0mnormal")
@@ -1336,9 +1336,9 @@ func TestFormatPageHtmlWithMultipleStyles(t *testing.T) {
 	expectEq(t, output, "<div style=\"font-family: monospace; white-space: pre;\">"+"<div style=\"display: inline;font-weight: bold;\">bold</div>"+"<div style=\"display: inline;font-weight: bold;font-style: italic;\">italic</div>"+"normal"+"</div>")
 }
 
-// zig-pending: terminal/formatter.zig: Page html plain text
+// zig: terminal/formatter.zig: Page html plain text
 func TestFormatPageHtmlPlainText(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("hello, world")
 	pages := term.Pages
 	pg := pages.Last().Page()
@@ -1350,9 +1350,9 @@ func TestFormatPageHtmlPlainText(t *testing.T) {
 	expectEq(t, output, "<div style=\"font-family: monospace; white-space: pre;\">hello, world</div>")
 }
 
-// zig-pending: terminal/formatter.zig: Page html with colors
+// zig: terminal/formatter.zig: Page html with colors
 func TestFormatPageHtmlWithColors(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 
 	// Set red foreground, blue background
 	term.feed("\x1b[31;44mcolored")
@@ -1364,9 +1364,9 @@ func TestFormatPageHtmlWithColors(t *testing.T) {
 	expectEq(t, output, "<div style=\"font-family: monospace; white-space: pre;\">"+"<div style=\"display: inline;color: var(--vt-palette-1);background-color: var(--vt-palette-4);\">colored</div>"+"</div>")
 }
 
-// zig-pending: terminal/formatter.zig: Page html with background and foreground colors
+// zig: terminal/formatter.zig: Page html with background and foreground colors
 func TestFormatPageHtmlWithBackgroundAndForegroundColors(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("hello")
 	pages := term.Pages
 	pg := pages.Last().Page()
@@ -1376,9 +1376,9 @@ func TestFormatPageHtmlWithBackgroundAndForegroundColors(t *testing.T) {
 	expectEq(t, output, "<div style=\"font-family: monospace; white-space: pre;background-color: #123456;color: #abcdef;\">hello</div>")
 }
 
-// zig-pending: terminal/formatter.zig: Page html with escaping
+// zig: terminal/formatter.zig: Page html with escaping
 func TestFormatPageHtmlWithEscaping(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("<tag>&\"'text")
 	pages := term.Pages
 	pg := pages.Last().Page()
@@ -1449,9 +1449,9 @@ func TestFormatPageHtmlWithEscaping(t *testing.T) {
 	expectEq(t, pointMap[offset+30], point.Coordinate{X: 11, Y: 0})
 }
 
-// zig-pending: terminal/formatter.zig: Page html with unicode as numeric entities
+// zig: terminal/formatter.zig: Page html with unicode as numeric entities
 func TestFormatPageHtmlWithUnicodeAsNumericEntities(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 
 	// Box drawing characters that caused issue #9426
 	term.feed("╰─ ❯")
@@ -1466,9 +1466,9 @@ func TestFormatPageHtmlWithUnicodeAsNumericEntities(t *testing.T) {
 	expectEq(t, output, "<div style=\"font-family: monospace; white-space: pre;\">&#9584;&#9472; &#10095;</div>")
 }
 
-// zig-pending: terminal/formatter.zig: Page html trailing blank lines
+// zig: terminal/formatter.zig: Page html trailing blank lines
 func TestFormatPageHtmlTrailingBlankLines(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("hello\r\nworld\r\n\r\n")
 	pages := term.Pages
 	expect(t, pages.First() != nil)
@@ -1483,9 +1483,9 @@ func TestFormatPageHtmlTrailingBlankLines(t *testing.T) {
 	expectEq(t, output, "<div style=\"font-family: monospace; white-space: pre;\">hello\nworld</div>")
 }
 
-// zig-pending: terminal/formatter.zig: Page html ascii characters unchanged
+// zig: terminal/formatter.zig: Page html ascii characters unchanged
 func TestFormatPageHtmlAsciiCharactersUnchanged(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("hello world")
 	pages := term.Pages
 	pg := pages.Last().Page()
@@ -1497,9 +1497,9 @@ func TestFormatPageHtmlAsciiCharactersUnchanged(t *testing.T) {
 	expectEq(t, output, "<div style=\"font-family: monospace; white-space: pre;\">hello world</div>")
 }
 
-// zig-pending: terminal/formatter.zig: Page html mixed ascii and unicode
+// zig: terminal/formatter.zig: Page html mixed ascii and unicode
 func TestFormatPageHtmlMixedAsciiAndUnicode(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("test ╰─❯ ok")
 	pages := term.Pages
 	pg := pages.Last().Page()
@@ -1511,9 +1511,9 @@ func TestFormatPageHtmlMixedAsciiAndUnicode(t *testing.T) {
 	expectEq(t, output, "<div style=\"font-family: monospace; white-space: pre;\">test &#9584;&#9472;&#10095; ok</div>")
 }
 
-// zig-pending: terminal/formatter.zig: Page VT with palette option emits RGB
+// zig: terminal/formatter.zig: Page VT with palette option emits RGB
 func TestFormatPageVTWithPaletteOptionEmitsRGB(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 
 	// Set a custom palette color and use it
 	palette := *color.Default
@@ -1538,9 +1538,9 @@ func TestFormatPageVTWithPaletteOptionEmitsRGB(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: Page html with palette option emits RGB
+// zig: terminal/formatter.zig: Page html with palette option emits RGB
 func TestFormatPageHtmlWithPaletteOptionEmitsRGB(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 
 	// Set a custom palette color and use it
 	palette := *color.Default
@@ -1569,9 +1569,9 @@ func TestFormatPageHtmlWithPaletteOptionEmitsRGB(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: Page VT style reset properly closes styles
+// zig: terminal/formatter.zig: Page VT style reset properly closes styles
 func TestFormatPageVTStyleResetProperlyClosesStyles(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 
 	// Set bold, then reset with SGR 0
 	term.feed("\x1b[1mbold\x1b[0mnormal")
@@ -1585,9 +1585,9 @@ func TestFormatPageVTStyleResetProperlyClosesStyles(t *testing.T) {
 	expectEq(t, output, "\x1b[0m\x1b[1mbold\x1b[0mnormal")
 }
 
-// zig-pending: terminal/formatter.zig: Page codepoint_map single replacement
+// zig: terminal/formatter.zig: Page codepoint_map single replacement
 func TestFormatPageCodepointMapSingleReplacement(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("hello world")
 	opts := formatter.Default(formatter.Plain)
 	opts.CodepointMap = []formatter.CodepointMap{{First: 'o', Last: 'o', Codepoint: 'x'}}
@@ -1604,9 +1604,9 @@ func TestFormatPageCodepointMapSingleReplacement(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: Page codepoint_map conflicting replacement prefers last
+// zig: terminal/formatter.zig: Page codepoint_map conflicting replacement prefers last
 func TestFormatPageCodepointMapConflicting(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("hello")
 	opts := formatter.Default(formatter.Plain)
 	opts.CodepointMap = []formatter.CodepointMap{{First: 'o', Last: 'o', Codepoint: 'x'}, {First: 'o', Last: 'o', Codepoint: 'y'}}
@@ -1615,9 +1615,9 @@ func TestFormatPageCodepointMapConflicting(t *testing.T) {
 	expectEq(t, out, "helly")
 }
 
-// zig-pending: terminal/formatter.zig: Page codepoint_map replace with string
+// zig: terminal/formatter.zig: Page codepoint_map replace with string
 func TestFormatPageCodepointMapString(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("hello")
 	opts := formatter.Default(formatter.Plain)
 	opts.CodepointMap = []formatter.CodepointMap{{First: 'o', Last: 'o', Text: "XYZ"}}
@@ -1634,9 +1634,9 @@ func TestFormatPageCodepointMapString(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: Page codepoint_map range replacement
+// zig: terminal/formatter.zig: Page codepoint_map range replacement
 func TestFormatPageCodepointMapRange(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("abcdefg")
 	opts := formatter.Default(formatter.Plain)
 	opts.CodepointMap = []formatter.CodepointMap{{First: 'b', Last: 'e', Codepoint: 'X'}}
@@ -1645,9 +1645,9 @@ func TestFormatPageCodepointMapRange(t *testing.T) {
 	expectEq(t, out, "aXXXXfg")
 }
 
-// zig-pending: terminal/formatter.zig: Page codepoint_map multiple ranges
+// zig: terminal/formatter.zig: Page codepoint_map multiple ranges
 func TestFormatPageCodepointMapMultiple(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("hello world")
 	opts := formatter.Default(formatter.Plain)
 	opts.CodepointMap = []formatter.CodepointMap{{First: 'a', Last: 'm', Codepoint: 'A'}, {First: 'n', Last: 'z', Codepoint: 'Z'}}
@@ -1656,9 +1656,9 @@ func TestFormatPageCodepointMapMultiple(t *testing.T) {
 	expectEq(t, out, "AAAAZ ZZZAA")
 }
 
-// zig-pending: terminal/formatter.zig: Page codepoint_map unicode replacement
+// zig: terminal/formatter.zig: Page codepoint_map unicode replacement
 func TestFormatPageCodepointMapUnicode(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("hello ⚡ world")
 	opts := formatter.Default(formatter.Plain)
 	opts.CodepointMap = []formatter.CodepointMap{{First: '⚡', Last: '⚡', Text: "🔥"}}
@@ -1675,9 +1675,9 @@ func TestFormatPageCodepointMapUnicode(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: Page codepoint_map with styled formats
+// zig: terminal/formatter.zig: Page codepoint_map with styled formats
 func TestFormatPageCodepointMapStyled(t *testing.T) {
-	term := newTerm(t, 10, 24, 10000)
+	term := newFed(t, 10, 24, 10000)
 	term.feed("\x1b[31mred text\x1b[0m")
 	opts := formatter.Default(formatter.VT)
 	opts.CodepointMap = []formatter.CodepointMap{{First: 'e', Last: 'e', Codepoint: 'X'}}
@@ -1686,9 +1686,9 @@ func TestFormatPageCodepointMapStyled(t *testing.T) {
 	expectEq(t, out, "\x1b[0m\x1b[38;5;1mrXd tXxt\x1b[0m")
 }
 
-// zig-pending: terminal/formatter.zig: Page codepoint_map empty map
+// zig: terminal/formatter.zig: Page codepoint_map empty map
 func TestFormatPageCodepointMapEmpty(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("hello world")
 	opts := formatter.Default(formatter.Plain)
 	opts.CodepointMap = []formatter.CodepointMap{}
@@ -1697,9 +1697,9 @@ func TestFormatPageCodepointMapEmpty(t *testing.T) {
 	expectEq(t, out, "hello world")
 }
 
-// zig-pending: terminal/formatter.zig: Page VT background color on trailing blank cells
+// zig: terminal/formatter.zig: Page VT background color on trailing blank cells
 func TestFormatPageVTBackgroundColorOnTrailingBlankCells(t *testing.T) {
-	term := newTerm(t, 20, 5, 10000)
+	term := newFed(t, 20, 5, 10000)
 
 	// Simulate a TUI row: "CPU:" with text, then trailing cells with red background
 	// to end of line (no text after the colored region).
@@ -1718,9 +1718,9 @@ func TestFormatPageVTBackgroundColorOnTrailingBlankCells(t *testing.T) {
 	expect(t, strings.Contains(line1, "\x1b[41m") || strings.Contains(line1, "\x1b[48;5;1m"))
 }
 
-// zig-pending: terminal/formatter.zig: Page VT steps over a gap
+// zig: terminal/formatter.zig: Page VT steps over a gap
 func TestFormatPageVTStepsOverAGap(t *testing.T) {
-	term := newTerm(t, 20, 5, 10000)
+	term := newFed(t, 20, 5, 10000)
 
 	// The gap after the red text is empty and has no background.
 	term.feed("\x1b[41mred\x1b[0m\x1b[10Gplain")
@@ -1741,9 +1741,9 @@ func TestFormatPageVTStepsOverAGap(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: Page VT erases cells that only have a background
+// zig: terminal/formatter.zig: Page VT erases cells that only have a background
 func TestFormatPageVTErasesCellsThatOnlyHaveABackground(t *testing.T) {
-	term := newTerm(t, 10, 5, 10000)
+	term := newFed(t, 10, 5, 10000)
 
 	// Erasing to the end of the row with a background set.
 	term.feed("CPU:\x1b[41m\x1b[K\x1b[0m")
@@ -1758,9 +1758,9 @@ func TestFormatPageVTErasesCellsThatOnlyHaveABackground(t *testing.T) {
 	expectEq(t, len(pointMap), len(output))
 }
 
-// zig-pending: terminal/formatter.zig: Page VT keeps rows that only have a background
+// zig: terminal/formatter.zig: Page VT keeps rows that only have a background
 func TestFormatPageVTKeepsRowsThatOnlyHaveABackground(t *testing.T) {
-	term := newTerm(t, 5, 2, 10000)
+	term := newFed(t, 5, 2, 10000)
 
 	// Erasing the screen with a background set paints every cell.
 	term.feed("\x1b[44m\x1b[2J\x1b[Hab\x1b[0m")
@@ -1771,9 +1771,9 @@ func TestFormatPageVTKeepsRowsThatOnlyHaveABackground(t *testing.T) {
 	expectEq(t, out, "\x1b[0m\x1b[48;5;4mab\x1b[3X\x1b[3C\x1b[0m\r\n"+"\x1b[0m\x1b[48;5;4m\x1b[5X\x1b[5C\x1b[0m")
 }
 
-// zig-pending: terminal/formatter.zig: Page VT unwrap writes blanks before a wrapped wide character
+// zig: terminal/formatter.zig: Page VT unwrap writes blanks before a wrapped wide character
 func TestFormatPageVTUnwrapWritesBlanksBeforeAWrappedWideCharacter(t *testing.T) {
-	term := newTerm(t, 10, 5, 10000)
+	term := newFed(t, 10, 5, 10000)
 
 	// The wide character doesn't fit in the last column, so it wraps,
 	// and the blanks before it carry over to the next row.
@@ -1789,9 +1789,9 @@ func TestFormatPageVTUnwrapWritesBlanksBeforeAWrappedWideCharacter(t *testing.T)
 	expectEq(t, out, "\x1b[0m\x1b[48;5;1mabc\x1b[0m      中")
 }
 
-// zig-pending: terminal/formatter.zig: Page HTML with hyperlinks
+// zig: terminal/formatter.zig: Page HTML with hyperlinks
 func TestFormatPageHTMLWithHyperlinks(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 
 	// Start a hyperlink, write some text, end it
 	term.feed("\x1b]8;;https://example.com\x1b\\link text\x1b]8;;\x1b\\ normal")
@@ -1803,7 +1803,7 @@ func TestFormatPageHTMLWithHyperlinks(t *testing.T) {
 	expectEq(t, output, "<div style=\"font-family: monospace; white-space: pre;\">"+"<a href=\"https://example.com\">link text</a> normal"+"</div>")
 }
 
-// zig-pending: terminal/formatter.zig: Page HTML hyperlink href is only written for allowed URIs
+// zig: terminal/formatter.zig: Page HTML hyperlink href is only written for allowed URIs
 func TestFormatPageHTMLHyperlinkHrefIsOnlyWrittenForAllowedURIs(t *testing.T) {
 	const no = `<a href="#">`
 	for _, c := range []struct{ uri, open string }{
@@ -1842,7 +1842,7 @@ func TestFormatPageHTMLHyperlinkHrefIsOnlyWrittenForAllowedURIs(t *testing.T) {
 		{"file:home/user/a.txt", no},
 		{"http", no},
 	} {
-		term := newTerm(t, 80, 24, 10000)
+		term := newFed(t, 80, 24, 10000)
 		term.feed("\x1b]8;;" + c.uri + "\x1b\\link\x1b]8;;\x1b\\ normal")
 		f := formatter.NewPage(term.Pages.Last().Page(), formatter.Default(formatter.HTML))
 		var pointMap []point.Coordinate
@@ -1854,9 +1854,9 @@ func TestFormatPageHTMLHyperlinkHrefIsOnlyWrittenForAllowedURIs(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/formatter.zig: Page HTML hyperlink href percent-encodes bytes outside printable ASCII
+// zig: terminal/formatter.zig: Page HTML hyperlink href percent-encodes bytes outside printable ASCII
 func TestFormatPageHTMLHyperlinkHrefPercentEncodesBytesOutsidePrintableASCII(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 
 	// UTF-8, a space, an invalid byte, DEL, then HTML special characters.
 	term.feed("\x1b]8;;https://example.com/caf\xC3\xA9 a\xFF\x7F?a=\"1\"&b=<2>\x1b\\link\x1b]8;;\x1b\\")
@@ -1868,9 +1868,9 @@ func TestFormatPageHTMLHyperlinkHrefPercentEncodesBytesOutsidePrintableASCII(t *
 	expectEq(t, output, "<div style=\"font-family: monospace; white-space: pre;\">"+"<a href=\"https://example.com/caf%C3%A9%20a%FF%7F?a=&quot;1&quot;&amp;b=&lt;2&gt;\">link</a>"+"</div>")
 }
 
-// zig-pending: terminal/formatter.zig: Page HTML with multiple hyperlinks
+// zig: terminal/formatter.zig: Page HTML with multiple hyperlinks
 func TestFormatPageHTMLWithMultipleHyperlinks(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 
 	// Two different hyperlinks
 	term.feed("\x1b]8;;https://first.com\x1b\\first\x1b]8;;\x1b\\ ")
@@ -1883,9 +1883,9 @@ func TestFormatPageHTMLWithMultipleHyperlinks(t *testing.T) {
 	expectEq(t, output, "<div style=\"font-family: monospace; white-space: pre;\">"+"<a href=\"https://first.com\">first</a>"+" "+"<a href=\"https://second.com\">second</a>"+"</div>")
 }
 
-// zig-pending: terminal/formatter.zig: Page HTML with hyperlink escaping
+// zig: terminal/formatter.zig: Page HTML with hyperlink escaping
 func TestFormatPageHTMLWithHyperlinkEscaping(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 
 	// URL with special characters that need escaping
 	term.feed("\x1b]8;;https://example.com?a=1&b=2\x1b\\link\x1b]8;;\x1b\\")
@@ -1897,9 +1897,9 @@ func TestFormatPageHTMLWithHyperlinkEscaping(t *testing.T) {
 	expectEq(t, output, "<div style=\"font-family: monospace; white-space: pre;\">"+"<a href=\"https://example.com?a=1&amp;b=2\">link</a>"+"</div>")
 }
 
-// zig-pending: terminal/formatter.zig: Page HTML with styled hyperlink
+// zig: terminal/formatter.zig: Page HTML with styled hyperlink
 func TestFormatPageHTMLWithStyledHyperlink(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 
 	// Bold hyperlink
 	term.feed("\x1b]8;;https://example.com\x1b\\\x1b[1mbold link\x1b[0m\x1b]8;;\x1b\\")
@@ -1911,9 +1911,9 @@ func TestFormatPageHTMLWithStyledHyperlink(t *testing.T) {
 	expectEq(t, output, "<div style=\"font-family: monospace; white-space: pre;\">"+"<div style=\"display: inline;font-weight: bold;\">"+"<a href=\"https://example.com\">bold link</div></a>"+"</div>")
 }
 
-// zig-pending: terminal/formatter.zig: Page HTML hyperlink closes style before anchor
+// zig: terminal/formatter.zig: Page HTML hyperlink closes style before anchor
 func TestFormatPageHTMLHyperlinkClosesStyleBeforeAnchor(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 
 	// Styled hyperlink followed by plain text
 	term.feed("\x1b]8;;https://example.com\x1b\\\x1b[1mbold\x1b[0m plain")
@@ -1925,9 +1925,9 @@ func TestFormatPageHTMLHyperlinkClosesStyleBeforeAnchor(t *testing.T) {
 	expectEq(t, output, "<div style=\"font-family: monospace; white-space: pre;\">"+"<div style=\"display: inline;font-weight: bold;\">"+"<a href=\"https://example.com\">bold</div> plain</a>"+"</div>")
 }
 
-// zig-pending: terminal/formatter.zig: Page HTML hyperlink point map maps closing to previous cell
+// zig: terminal/formatter.zig: Page HTML hyperlink point map maps closing to previous cell
 func TestFormatPageHTMLHyperlinkPointMapMapsClosingToPreviousCell(t *testing.T) {
-	term := newTerm(t, 80, 24, 10000)
+	term := newFed(t, 80, 24, 10000)
 	term.feed("\x1b]8;;https://example.com\x1b\\link\x1b]8;;\x1b\\ normal")
 	pages := term.Pages
 	pg := pages.Last().Page()

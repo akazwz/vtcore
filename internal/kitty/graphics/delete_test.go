@@ -27,7 +27,7 @@ func (t *term) after(images, placements, pins int) {
 	expectEq(t.t, t.pins(), pins+placements)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: delete all visible placements and matching images
+// zig: terminal/kitty/graphics_storage.zig: storage: delete all visible placements and matching images
 func TestDeleteAllAndImages(t *testing.T) {
 	tm, pins := three(t, 1, 2)
 	expect(t, tm.del(Delete{Data: true}))
@@ -35,7 +35,7 @@ func TestDeleteAllAndImages(t *testing.T) {
 	expect(t, has(tm.images, 3))
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: delete all placements and images preserves limit
+// zig: terminal/kitty/graphics_storage.zig: storage: delete all placements and images preserves limit
 func TestDeleteAllKeepsLimit(t *testing.T) {
 	tm, pins := three(t, 1, 2)
 	tm.limit = 5000
@@ -45,7 +45,7 @@ func TestDeleteAllKeepsLimit(t *testing.T) {
 	expectEq(t, tm.limit, 5000)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: delete all visible placements preserves scrollback
+// zig: terminal/kitty/graphics_storage.zig: storage: delete all visible placements preserves scrollback
 func TestDeleteAllKeepsScrollback(t *testing.T) {
 	tm := newTermPx(t, 2, 2, 2, 2)
 	tm.add(Image{ID: 1, Width: 1, Height: 1})
@@ -60,7 +60,7 @@ func TestDeleteAllKeepsScrollback(t *testing.T) {
 
 func okOf[T any](_ T, ok bool) bool { return ok }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: delete all includes placements spanning into active area
+// zig: terminal/kitty/graphics_storage.zig: storage: delete all includes placements spanning into active area
 func TestDeleteAllSpanning(t *testing.T) {
 	tm := newTermPx(t, 2, 2, 2, 2)
 	tm.add(Image{ID: 1, Width: 1, Height: 2})
@@ -74,7 +74,7 @@ func TestDeleteAllSpanning(t *testing.T) {
 	tm.counts(0, 0)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: delete all placements
+// zig: terminal/kitty/graphics_storage.zig: storage: delete all placements
 func TestDeleteAll(t *testing.T) {
 	tm, pins := three(t, 1, 2)
 	expect(t, tm.del(Delete{}))
@@ -85,21 +85,21 @@ func byID(image, placement uint32, data bool) Delete {
 	return Delete{What: DeleteByID, Identifiers: Identifiers{ImageID: image, PlacementID: placement}, Data: data}
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: delete all placements by image id
+// zig: terminal/kitty/graphics_storage.zig: storage: delete all placements by image id
 func TestDeleteImagePlacements(t *testing.T) {
 	tm, pins := three(t, 1, 2)
 	expect(t, tm.del(byID(2, 0, false)))
 	tm.after(3, 1, pins)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: delete all placements by image id and unused images
+// zig: terminal/kitty/graphics_storage.zig: storage: delete all placements by image id and unused images
 func TestDeleteImage(t *testing.T) {
 	tm, pins := three(t, 1, 2)
 	expect(t, tm.del(byID(2, 0, true)))
 	tm.after(2, 1, pins)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: delete placement by specific id
+// zig: terminal/kitty/graphics_storage.zig: storage: delete placement by specific id
 func TestDeletePlacement(t *testing.T) {
 	tm, pins := three(t, 1, 2)
 	tm.place(1, 2, tm.at(1, 1))
@@ -108,7 +108,7 @@ func TestDeletePlacement(t *testing.T) {
 	expect(t, !has(tm.placements, external(1, 2)))
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: uppercase id delete preserves image when placement does not match
+// zig: terminal/kitty/graphics_storage.zig: storage: uppercase id delete preserves image when placement does not match
 func TestDeletePlacementNoMatch(t *testing.T) {
 	tm := newTerm(t, 3, 3)
 	tm.add(Image{ID: 1})
@@ -116,7 +116,7 @@ func TestDeletePlacementNoMatch(t *testing.T) {
 	tm.counts(1, 0)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: uppercase id delete frees image after placement matches
+// zig: terminal/kitty/graphics_storage.zig: storage: uppercase id delete frees image after placement matches
 func TestDeleteLastPlacement(t *testing.T) {
 	tm := newTerm(t, 3, 3)
 	pins := tm.pins()
@@ -126,7 +126,7 @@ func TestDeleteLastPlacement(t *testing.T) {
 	tm.after(0, 0, pins)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: uppercase id delete without placement frees unplaced image
+// zig: terminal/kitty/graphics_storage.zig: storage: uppercase id delete without placement frees unplaced image
 func TestDeleteUnplaced(t *testing.T) {
 	tm := newTerm(t, 3, 3)
 	tm.add(Image{ID: 1})
@@ -146,7 +146,7 @@ func large(t *testing.T) (*term, int) {
 	return tm, pins
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: delete intersecting cursor
+// zig: terminal/kitty/graphics_storage.zig: storage: delete intersecting cursor
 func TestDeleteCursor(t *testing.T) {
 	tm, pins := large(t)
 	tm.x, tm.y = 12, 12
@@ -164,7 +164,7 @@ func sideBySide(t *testing.T) *term {
 	return tm
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: delete intersecting cursor checks interior row column
+// zig: terminal/kitty/graphics_storage.zig: storage: delete intersecting cursor checks interior row column
 func TestDeleteCursorInterior(t *testing.T) {
 	tm := sideBySide(t)
 	tm.x, tm.y = 21, 5
@@ -173,7 +173,7 @@ func TestDeleteCursorInterior(t *testing.T) {
 	tm.placed(1, 1)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: delete intersecting cell checks interior row column
+// zig: terminal/kitty/graphics_storage.zig: storage: delete intersecting cell checks interior row column
 func TestDeleteCellInterior(t *testing.T) {
 	tm := sideBySide(t)
 	expect(t, tm.del(Delete{What: DeleteAtCell, X: 22, Y: 6}))
@@ -181,7 +181,7 @@ func TestDeleteCellInterior(t *testing.T) {
 	tm.placed(1, 1)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: delete intersecting cursor plus unused
+// zig: terminal/kitty/graphics_storage.zig: storage: delete intersecting cursor plus unused
 func TestDeleteCursorUnused(t *testing.T) {
 	tm, pins := large(t)
 	tm.x, tm.y = 12, 12
@@ -190,7 +190,7 @@ func TestDeleteCursorUnused(t *testing.T) {
 	tm.placed(1, 2)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: delete intersecting cursor hits multiple
+// zig: terminal/kitty/graphics_storage.zig: storage: delete intersecting cursor hits multiple
 func TestDeleteCursorMultiple(t *testing.T) {
 	tm, pins := large(t)
 	tm.x, tm.y = 26, 26
@@ -198,7 +198,7 @@ func TestDeleteCursorMultiple(t *testing.T) {
 	tm.after(1, 0, pins)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: delete by column
+// zig: terminal/kitty/graphics_storage.zig: storage: delete by column
 func TestDeleteColumn(t *testing.T) {
 	tm, pins := large(t)
 	expect(t, tm.del(Delete{What: DeleteColumn, X: 60}))
@@ -206,7 +206,7 @@ func TestDeleteColumn(t *testing.T) {
 	tm.placed(1, 1)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: delete by column 1x1
+// zig: terminal/kitty/graphics_storage.zig: storage: delete by column 1x1
 func TestDeleteColumn1x1(t *testing.T) {
 	tm := newTermPx(t, 100, 100, 100, 100)
 	tm.add(Image{ID: 1, Width: 1, Height: 1})
@@ -219,7 +219,7 @@ func TestDeleteColumn1x1(t *testing.T) {
 	tm.placed(1, 3)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: delete by row
+// zig: terminal/kitty/graphics_storage.zig: storage: delete by row
 func TestDeleteRow(t *testing.T) {
 	tm, pins := large(t)
 	expect(t, tm.del(Delete{What: DeleteRow, Y: 60}))
@@ -227,7 +227,7 @@ func TestDeleteRow(t *testing.T) {
 	tm.placed(1, 1)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: delete by row 1x1
+// zig: terminal/kitty/graphics_storage.zig: storage: delete by row 1x1
 func TestDeleteRow1x1(t *testing.T) {
 	tm := newTermPx(t, 100, 100, 100, 100)
 	tm.add(Image{ID: 1, Width: 1, Height: 1})
@@ -244,21 +244,21 @@ func inRange(first, last uint32, data bool) Delete {
 	return Delete{What: DeleteRange, X: first, Y: last, Data: data}
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: delete images by range 1
+// zig: terminal/kitty/graphics_storage.zig: storage: delete images by range 1
 func TestDeleteImages1(t *testing.T) {
 	tm, pins := three(t, 1, 2)
 	expect(t, tm.del(inRange(1, 2, false)))
 	tm.after(3, 0, pins)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: delete images by range 2
+// zig: terminal/kitty/graphics_storage.zig: storage: delete images by range 2
 func TestDeleteImages2(t *testing.T) {
 	tm, pins := three(t, 1, 2)
 	expect(t, tm.del(inRange(1, 2, true)))
 	tm.after(1, 0, pins)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: delete images by range 3
+// zig: terminal/kitty/graphics_storage.zig: storage: delete images by range 3
 func TestDeleteImages3(t *testing.T) {
 	tm, pins := three(t, 1, 2, 3)
 	expect(t, tm.del(inRange(2, 2, false)))
@@ -267,7 +267,7 @@ func TestDeleteImages3(t *testing.T) {
 	tm.placed(3, 1)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: delete images by range 4
+// zig: terminal/kitty/graphics_storage.zig: storage: delete images by range 4
 func TestDeleteImages4(t *testing.T) {
 	tm, pins := three(t, 1, 2, 3)
 	expect(t, tm.del(inRange(2, 2, true)))
@@ -276,7 +276,7 @@ func TestDeleteImages4(t *testing.T) {
 	tm.placed(3, 1)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: uppercase range deletes unplaced image data
+// zig: terminal/kitty/graphics_storage.zig: storage: uppercase range deletes unplaced image data
 func TestDeleteImagesUnplaced(t *testing.T) {
 	tm, _ := three(t)
 	expect(t, tm.del(inRange(0, 2, true)))
@@ -284,7 +284,7 @@ func TestDeleteImagesUnplaced(t *testing.T) {
 	expect(t, has(tm.images, 3))
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: delete images by empty range
+// zig: terminal/kitty/graphics_storage.zig: storage: delete images by empty range
 func TestDeleteImagesEmpty(t *testing.T) {
 	tm := newTerm(t, 3, 3)
 	pins := tm.pins()
@@ -298,9 +298,7 @@ func TestDeleteImagesEmpty(t *testing.T) {
 	tm.after(2, 2, pins)
 }
 
-// The terminal erases the display with ClearScreen.
-//
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: erase display preserves scrollback and reclaims unplaced images
+// zig: terminal/kitty/graphics_storage.zig: storage: erase display preserves scrollback and reclaims unplaced images
 func TestClearScreen(t *testing.T) {
 	tm := newTermPx(t, 2, 2, 2, 2)
 	tm.add(Image{ID: 1, Width: 1, Height: 1})
@@ -309,16 +307,14 @@ func TestClearScreen(t *testing.T) {
 	tm.add(Image{ID: 2, Width: 1, Height: 1})
 	tm.place(2, 1, tm.at(0, 0))
 	tm.add(Image{ID: 3, Width: 1, Height: 1})
-	expect(t, tm.changes(func() { tm.ClearScreen(tm.View()) }))
+	expect(t, tm.changes(func() { tm.clear() }))
 	tm.counts(1, 1)
 	tm.placed(1, 1)
 	expect(t, has(tm.images, 1))
-	expect(t, !tm.changes(func() { tm.ClearScreen(tm.View()) }))
+	expect(t, !tm.changes(func() { tm.clear() }))
 }
 
-// The terminal erases the scrollback with EraseHistory.
-//
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: erase scrollback removes placements in history
+// zig: terminal/kitty/graphics_storage.zig: storage: erase scrollback removes placements in history
 func TestEraseScrollback(t *testing.T) {
 	tm := newTermPx(t, 2, 2, 2, 2)
 	tm.add(Image{ID: 1, Width: 1, Height: 1})
@@ -326,13 +322,12 @@ func TestEraseScrollback(t *testing.T) {
 	tm.scrollUp(1)
 	tm.add(Image{ID: 2, Width: 1, Height: 1})
 	tm.place(2, 1, tm.at(0, 0))
-	tm.EraseHistory(tm.l, nil)
-	tm.l.EraseHistory(nil)
+	tm.real.EraseHistory(nil)
 	tm.counts(2, 1)
 	tm.placed(2, 1)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: partial history erase keeps later history placements
+// zig: terminal/kitty/graphics_storage.zig: storage: partial history erase keeps later history placements
 func TestErasePartialHistory(t *testing.T) {
 	tm := newTermPx(t, 2, 2, 2, 2)
 	for i := range 2 {
@@ -342,8 +337,7 @@ func TestErasePartialHistory(t *testing.T) {
 	}
 	tm.scrollUp(2)
 	bottom := point.History.At(0, 0)
-	tm.EraseHistory(tm.l, &bottom)
-	tm.l.EraseHistory(&bottom)
+	tm.real.EraseHistory(&bottom)
 	tm.counts(2, 1)
 	expectEq(t, tm.where(point.History, 2, 1), point.History.At(0, 0))
 }
@@ -362,7 +356,7 @@ func gridOf(t *testing.T, tm *term, p Placement, w, h uint32, cols, rows uint32)
 	expectEq(t, r, rows)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: cell offsets stay within explicit destination rectangle
+// zig: terminal/kitty/graphics_storage.zig: storage: cell offsets stay within explicit destination rectangle
 func TestCellOffsets(t *testing.T) {
 	tm := newTermPx(t, 5, 5, 50, 100)
 	p := Placement{OffsetX: 3, OffsetY: 4, Columns: 2, Rows: 1}
@@ -372,7 +366,7 @@ func TestCellOffsets(t *testing.T) {
 
 const big = math.MaxUint32
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: cell offsets clamp to cell bounds
+// zig: terminal/kitty/graphics_storage.zig: storage: cell offsets clamp to cell bounds
 func TestCellOffsetsClamp(t *testing.T) {
 	tm := newTermPx(t, 5, 5, 50, 100)
 	p := Placement{OffsetX: big, OffsetY: big, Columns: 1, Rows: 1}
@@ -382,26 +376,26 @@ func TestCellOffsetsClamp(t *testing.T) {
 	sizeOf(t, tm, p, 1, 1, 1, 1)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: aspect ratio calculation when only columns or rows specified
+// zig: terminal/kitty/graphics_storage.zig: storage: aspect ratio calculation when only columns or rows specified
 func TestAspectRatio(t *testing.T) {
 	tm := newTermPx(t, 100, 100, 1000, 2000)
 	sizeOf(t, tm, Placement{Columns: 10}, 16, 9, 100, 56)
 	sizeOf(t, tm, Placement{Rows: 5}, 16, 9, 178, 100)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: default source rectangle is intersected before sizing
+// zig: terminal/kitty/graphics_storage.zig: storage: default source rectangle is intersected before sizing
 func TestSourceRectDefault(t *testing.T) {
 	sizeOf(t, newTerm(t, 5, 5), Placement{SourceX: 3, SourceY: 1}, 4, 3, 1, 2)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: explicit source rectangle is intersected before sizing
+// zig: terminal/kitty/graphics_storage.zig: storage: explicit source rectangle is intersected before sizing
 func TestSourceRectExplicit(t *testing.T) {
 	tm := newTermPx(t, 10, 10, 100, 100)
 	p := Placement{SourceX: 8, SourceY: 7, SourceWidth: 8, SourceHeight: 8, Columns: 2}
 	sizeOf(t, tm, p, 10, 10, 20, 30)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: placement geometry handles untrusted dimensions
+// zig: terminal/kitty/graphics_storage.zig: storage: placement geometry handles untrusted dimensions
 func TestGeometryUntrusted(t *testing.T) {
 	tm := newTermPx(t, 2, 2, big, big)
 	sizeOf(t, tm, Placement{Columns: 3, Rows: 3}, 1, 1, big, big)
@@ -426,7 +420,7 @@ func TestGeometryUntrusted(t *testing.T) {
 	expect(t, !okOf(p.Rect(img, tm.size)))
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: generation bumps on placement and delete
+// zig: terminal/kitty/graphics_storage.zig: storage: generation bumps on placement and delete
 func TestGenerationPlacement(t *testing.T) {
 	tm := newTerm(t, 3, 3)
 	tm.add(Image{ID: 1})
@@ -438,7 +432,7 @@ func TestGenerationPlacement(t *testing.T) {
 	expect(t, tm.images[1].Generation < g)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: no-op delete does not mark a mutation
+// zig: terminal/kitty/graphics_storage.zig: storage: no-op delete does not mark a mutation
 func TestDeleteNothing(t *testing.T) {
 	tm := newTerm(t, 3, 3)
 	expect(t, !tm.del(Delete{Data: true}))
@@ -452,7 +446,7 @@ func TestDeleteNothing(t *testing.T) {
 	expect(t, tm.generation > g)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: nextImageId number matches Kitty get_free_client_id
+// zig: terminal/kitty/graphics_storage.zig: storage: nextImageId number matches Kitty get_free_client_id
 func TestNextImageIDNumber(t *testing.T) {
 	tm := newTerm(t, 3, 3)
 	expectEq(t, tm.NextImageID(false), 1)
@@ -484,7 +478,7 @@ func (t *term) source(y, height uint32) {
 	expectEq(t.t, p.SourceHeight, height)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: scroll margins placement inside region scrolls and clips at top
+// zig: terminal/kitty/graphics_storage.zig: storage: scroll margins placement inside region scrolls and clips at top
 func TestMarginsTop(t *testing.T) {
 	tm := marginTerm(t, 10, 20, Placement{}, 0, 2)
 	tm.margins(2, 5)
@@ -498,7 +492,7 @@ func TestMarginsTop(t *testing.T) {
 	tm.counts(1, 0)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: scroll margins placement straddling region does not move
+// zig: terminal/kitty/graphics_storage.zig: storage: scroll margins placement straddling region does not move
 func TestMarginsStraddling(t *testing.T) {
 	tm := marginTerm(t, 10, 30, Placement{}, 0, 0)
 	tm.margins(1, 2)
@@ -508,7 +502,7 @@ func TestMarginsStraddling(t *testing.T) {
 	tm.source(0, 0)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: scroll margins placement below region does not move
+// zig: terminal/kitty/graphics_storage.zig: storage: scroll margins placement below region does not move
 func TestMarginsBelow(t *testing.T) {
 	tm := marginTerm(t, 10, 10, Placement{}, 0, 5)
 	tm.margins(1, 4)
@@ -518,7 +512,7 @@ func TestMarginsBelow(t *testing.T) {
 	tm.isAt(1, 1, 0, 5)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: scroll margins reverse index clips at bottom
+// zig: terminal/kitty/graphics_storage.zig: storage: scroll margins reverse index clips at bottom
 func TestMarginsReverse(t *testing.T) {
 	tm := marginTerm(t, 10, 20, Placement{}, 0, 3)
 	tm.margins(2, 5)
@@ -530,7 +524,7 @@ func TestMarginsReverse(t *testing.T) {
 	tm.counts(1, 0)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: scroll margins scaled placement clips proportionally
+// zig: terminal/kitty/graphics_storage.zig: storage: scroll margins scaled placement clips proportionally
 func TestMarginsScaled(t *testing.T) {
 	tm := marginTerm(t, 10, 40, Placement{Columns: 1, Rows: 2}, 0, 1)
 	tm.margins(2, 3)
@@ -542,7 +536,7 @@ func TestMarginsScaled(t *testing.T) {
 	expectEq(t, tm.placed(1, 1).Columns, 1)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: scroll margins left/right margins respect columns
+// zig: terminal/kitty/graphics_storage.zig: storage: scroll margins left/right margins respect columns
 func TestMarginsColumns(t *testing.T) {
 	tm := marginTerm(t, 10, 10, Placement{}, 0, 2)
 	tm.place(1, 2, tm.at(2, 2))
@@ -552,7 +546,7 @@ func TestMarginsColumns(t *testing.T) {
 	tm.isAt(1, 2, 2, 1)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: scroll without margins moves placement into scrollback
+// zig: terminal/kitty/graphics_storage.zig: storage: scroll without margins moves placement into scrollback
 func TestNoMargins(t *testing.T) {
 	tm := marginTerm(t, 10, 20, Placement{}, 0, 0)
 	tm.y = 5
@@ -561,7 +555,7 @@ func TestNoMargins(t *testing.T) {
 	expectEq(t, tm.where(point.Screen, 1, 1), point.Screen.At(0, 0))
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: scroll margins large scroll deletes inside placement
+// zig: terminal/kitty/graphics_storage.zig: storage: scroll margins large scroll deletes inside placement
 func TestMarginsLargeScroll(t *testing.T) {
 	tm := marginTerm(t, 10, 10, Placement{}, 0, 2)
 	tm.margins(2, 5)
@@ -569,7 +563,7 @@ func TestMarginsLargeScroll(t *testing.T) {
 	tm.counts(1, 0)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: scroll margins straddling placement pin inside region restored
+// zig: terminal/kitty/graphics_storage.zig: storage: scroll margins straddling placement pin inside region restored
 func TestMarginsStraddlingInside(t *testing.T) {
 	tm := marginTerm(t, 10, 20, Placement{}, 0, 4)
 	tm.margins(2, 5)
@@ -579,7 +573,7 @@ func TestMarginsStraddlingInside(t *testing.T) {
 	tm.source(0, 0)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: scroll margins multi-line scroll up with scrollback
+// zig: terminal/kitty/graphics_storage.zig: storage: scroll margins multi-line scroll up with scrollback
 func TestMarginsScrollback(t *testing.T) {
 	tm := marginTerm(t, 10, 10, Placement{}, 0, 2)
 	tm.margins(1, 4)
@@ -587,6 +581,17 @@ func TestMarginsScrollback(t *testing.T) {
 	tm.isAt(1, 1, 0, 0)
 	tm.scrollUp(2)
 	tm.counts(1, 0)
+}
+
+// zig: terminal/kitty/graphics_storage.zig: storage: scroll margins insert/delete lines do not move placements
+func TestMarginsLines(t *testing.T) {
+	tm := marginTerm(t, 10, 10, Placement{}, 0, 2)
+	tm.margins(2, 5)
+	for _, op := range []Op{OpDeleteLines, OpInsertLines} {
+		tm.x, tm.y = 0, 1
+		tm.op(op, 1)
+		tm.isAt(1, 1, 0, 2)
+	}
 }
 
 // The rest is not from Ghostty.
@@ -639,7 +644,7 @@ func TestDeleteZ(t *testing.T) {
 func TestClearScreenOrphans(t *testing.T) {
 	tm, _ := three(t, 1)
 	tm.place(2, 1, Placement{Relative: &Relative{Parent: external(1, 1)}})
-	tm.ClearScreen(tm.View())
+	tm.clear()
 	tm.counts(0, 0)
 }
 
@@ -914,7 +919,7 @@ func TestSizes(t *testing.T) {
 	is(t, okOf(Placement{Columns: 1, Rows: 1}.Rect(&Image{}, tm.size)), false)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: stale pending completion loses to delete replacement and eviction
+// zig: terminal/kitty/graphics_storage.zig: storage: stale pending completion loses to delete replacement and eviction
 func TestPendingStale(t *testing.T) {
 	tm := newTerm(t, 3, 3)
 	tm.limit = 8
@@ -933,7 +938,7 @@ func TestPendingStale(t *testing.T) {
 	expect(t, !evicted.Complete(tm.Storage, []byte("late")))
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: replacement reuses pending reservation and removes placements
+// zig: terminal/kitty/graphics_storage.zig: storage: replacement reuses pending reservation and removes placements
 func TestPendingReplaced(t *testing.T) {
 	tm := newTerm(t, 3, 3)
 	tm.limit = 12
@@ -956,7 +961,7 @@ func TestPendingReplaced(t *testing.T) {
 	tm.counts(0, 0)
 }
 
-// zig-pending: terminal/kitty/graphics_storage.zig: storage: pending animation frames
+// zig: terminal/kitty/graphics_storage.zig: storage: pending animation frames
 func TestPendingAnimationFrames(t *testing.T) {
 	tm := newTerm(t, 3, 3)
 	p := tm.addPending(Image{ID: 1, Width: 1, Height: 1, Format: RGBA, Data: PendingData(4)})
