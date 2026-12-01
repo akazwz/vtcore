@@ -175,8 +175,9 @@ func (t *Terminal) Write(p []byte) (int, error) {
 }
 
 // Resize changes the size. Wrapped lines are wrapped again, except on the
-// alternate screen. A program that wants it gets the new size as a reply. The
-// error is [ErrInvalidSize], and then nothing changes.
+// alternate screen. A program that wants it gets the new size as a reply, if the
+// size of a cell is known. The error is [ErrInvalidSize], and then nothing
+// changes.
 func (t *Terminal) Resize(s Size) error {
 	defer t.begin()()
 	if s.CellWidth < 0 || s.CellHeight < 0 {

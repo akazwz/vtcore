@@ -113,6 +113,12 @@ func TestReply(t *testing.T) {
 	eq(t, tm.Resize(Size{100, 30, 8, 16}), nil)
 	eq(t, out, "\x1b[48;30;100;480;800t")
 	eq(t, tm.Size(), Size{100, 30, 8, 16})
+	out = ""
+	for _, s := range []Size{{100, 30, 0, 16}, {100, 30, 8, 0}, {100, 30, 0, 0}} {
+		eq(t, tm.Resize(s), nil)
+	}
+	eq(t, out, "")
+	eq(t, tm.Resize(Size{100, 30, 8, 16}), nil)
 	eq(t, tm.Resize(Size{Cols: 0, Rows: 1}), ErrInvalidSize)
 	eq(t, tm.Size(), Size{100, 30, 8, 16})
 }

@@ -648,3 +648,31 @@ func TestDragEvents(t *testing.T) {
 		h.out = nil
 	}
 }
+
+// Leading zeros count as digits, a new list resets the limit of the data, and a
+// drag leaves only once.
+func TestMore(t *testing.T) {
+	if _, ok := ParseMetadata("i=00000000001"); ok {
+		t.Fatal("11 digits")
+	}
+	eq(t, parse(t, "i=0000000001").ClientID, uint32(1))
+
+	h := newHarness(t)
+	h.limits.PresentBytes = 8
+	h.do("t=o:x=1", "", EventOffers)
+	h.do("t=o:o=1", "a")
+	h.do("t=p:x=0", "ZGF0YQ==")
+	h.do("t=o:o=1:m=1", "a ")
+	h.do("t=o", "b")
+	h.do("t=p:x=1", "ZGF0YQ==")
+	h.sent()
+
+	h = newHarness(t)
+	h.do("t=a", "", EventRegistration)
+	h.state.Drop.DragMove(&h.out, motion("a"))
+	h.out = nil
+	h.state.Drop.DragLeave(&h.out)
+	h.sent("\x1b]72;t=m:x=-1:y=-1\x1b\\")
+	h.state.Drop.DragLeave(&h.out)
+	h.sent()
+}

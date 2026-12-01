@@ -36,21 +36,18 @@ git checkout FETCH_HEAD
 | 2 | Unicode：宽度、字素簇，含表的生成 | 完成 |
 | 3 | 页内存：offset、hash map、ref counted set、bitmap allocator、style、hyperlink、page | 完成 |
 | 4 | PageList、point（连同它用到的 compress）、Tabstops、highlight、Selection、Screen、ScreenSet，以及 Screen 必需的 ansi、charsets、Kitty 键盘状态、Kitty 图片的存储、formatter 的前三层 | 完成 |
-| 5 | modes、csi、设备报告、stream（连同 stream_continuation）、DCS、APC、Kitty 图片；Kitty 剪贴板、拖放 | 剪贴板（OSC 5522）和拖放（OSC 72）未开始，其余完成 |
-| 6 | Terminal、stream_terminal | 未开始 |
-| 7 | snapshot、render、formatter 里的 TerminalFormatter（compress 随 PageList 完成） | 未开始 |
-| 8 | search、SelectionGesture、input（按键、鼠标、粘贴编码） | 未开始 |
+| 5 | modes、csi、设备报告、stream（连同 stream_continuation）、DCS、APC、Kitty 图片；Kitty 剪贴板、拖放 | 完成 |
+| 6 | Terminal、stream_terminal，连同粘贴和 TerminalFormatter；根包的公开接口 | 完成 |
+| 7 | snapshot、render（compress 随 PageList 完成） | 未开始 |
+| 8 | search、SelectionGesture、input（按键、鼠标编码） | 未开始 |
 
 `dcs.zig` 依赖 tmux 控制模式的入口，只去掉这一支。`apc/glyph` 依赖 `font/opentype/glyf.zig` 的解码，已列进对账范围并移植；`font/Glyph.zig` 是绘制，只取用到的字段，登记为不移植。
 
-### 只移了一部分的文件
+`stream_terminal.zig` 直接持有剪贴板、拖放、粘贴的状态，它的测试也覆盖它们，所以三者随第 6 层移植。它还用 `terminfo` 回答 XTGETTCAP：`src/terminfo` 不在取回的范围里，用 `git show` 读出，能力表和回答搬到 `internal/terminfo`，编码成 terminfo 源文件的部分不移植，也不在对账范围。
 
-这些文件不标已移植。已有的部分是完整实现，没有占位；缺的部分没有任何声明。
+### 测试和循环引用
 
-| 来源 | 已有 | 还缺 | 为什么现在移 |
-| --- | --- | --- | --- |
-| `formatter.zig` | 页、列表、屏幕三层，`PinMap`（`internal/formatter`、`screen.Formatter`）。127 个测试里 105 个以 `zig-pending` 移植，用测试里的简易控制码解释器代替 Terminal | `TerminalFormatter` 和名字以 `Terminal` 开头的 22 个测试 | `Screen` 的取文本靠它 |
-| `kitty/graphics_storage.zig` | 全部代码（`internal/kitty/graphics/{storage,delete,placement}.go`）。76 个测试里 75 个以 `zig-pending` 移植，用测试里没有文字的终端 | “插入、删除行不移动放置”这一个测试；滚动边界、清屏、擦历史的测试要在真正的 Terminal 上重跑 | `Screen` 持有它 |
+`terminal` 引用 `screen` 和 `graphics`，它们自己的测试不能引用 `terminal`。来源里用 Terminal 的测试这样跑：formatter 和 xt_checksum 的测试放在 `internal/terminal`；图片的测试留在 `graphics`，由外部测试包 `graphics_test` 在 `init` 里提供一个真正的终端，`term` 的滚动、清屏、插入删除行、擦历史都由它执行。`screen` 自己补的测试仍用简易的控制码解释器。
 
 图片存储的方法在来源里要整个 `Screen` 或 `Terminal`，只用到它的 `pages`、尺寸、光标和滚动区。Go 里传 `*pagelist.List` 或 `graphics.View`（这几样的值），执行命令时用接口 `graphics.Terminal`，所以 `graphics` 不依赖 `screen`。
 
@@ -207,12 +204,22 @@ Kitty 图片协议有四种传输方式。命令来自不可信的终端输出�
 
 ## 公开接口
 
-现在的包都在 `internal/`。根包 `vtcore` 在第 6 层出现，按 Go 的习惯设计：
+实现都在 `internal/`，根包 `vtcore` 只有值类型、迭代器和回调。现在有：
 
-- `Terminal` 实现 `io.Writer`，不并发安全，由调用方加锁。
-- 读屏幕用迭代器和值类型，不暴露页和指针。
-- 对外的事件（标题、通知、剪贴板、状态、要写回 PTY 的回复）用一个带方法的接口或回调结构，未实现的方法有默认行为。
-- 命令里的字符串是拷贝，不引用解析器的缓冲区。
+| 内容 | 接口 |
+| --- | --- |
+| 写入 | `Terminal.Write`，`io.Writer`，任意切分，总是处理完、没有错误 |
+| 改尺寸 | `Terminal.Resize(Size)`，尺寸不合法返回 `ErrInvalidSize` 且什么都不变 |
+| 读屏幕 | `Rows(Area)` 给出 `Row`，`Row.Cells()` 给出值类型 `Cell`；`Text`、`Cursor`、`Mode`、`Palette`、标题、工作目录；视口滚动 |
+| 回复和事件 | `Events` 结构的函数字段：`Reply`、响铃、标题、工作目录、通知、改尺寸请求、暂停绘制、重置。空字段什么都不做 |
+
+- **并发**：不并发安全，读也不行；调用方用一把锁包住所有方法以及 `Rows` 的结果的使用。事件在 `Write`、`Resize` 里同步调用，这时锁已经拿着，可以读终端；再调用 `Write` 或 `Resize` 会立刻崩溃，而不是悄悄重入。
+- `Row` 只在终端改变之前有效。`Cell` 是拷贝，随时有效。
+- 图片、字形、剪贴板、拖放、粘贴、选择的公开接口还没有。没有接口就读不到图片和字形，所以根包关掉图片（上限 0）和字形协议，让程序查询时得到“不支持”，而不是假装显示了。剪贴板写入忽略，读取按来源拒绝。
+- `XTVERSION` 在根包回答 `vtcore`。`internal/terminal` 没有配置时与来源一样回答 `libghostty`。
+- `CSI 18 t` 等在像素大小未知时报告 0。
+
+内部的 `terminal.Handler` 是完整的：来源的 `Effects` 是函数字段，参数里没有处理器（闭包自己带）。剪贴板的回答在来源里是调用 `reply`，为的是内存的有效期；Go 里是回调的返回值，零值是拒绝，与来源“没有回答”相同。因此“回答两次”不存在。
 
 码点在内部用 `uint32`：来源是 21 位整数，字素和格子里也这样存。
 
@@ -258,6 +265,14 @@ Kitty 图片协议有四种传输方式。命令来自不可信的终端输出�
 | `RawHandler.Raw` 只返回是否跳过 | 来源的 `vtRaw` 还能返回错误，等于跳过 |
 | 延续没有写入失败和分配失败 | 追加到切片 |
 | DECRQSS 的值由 `dcs.Settings` 传入 | 来源传整个 Terminal |
+| 宽窄混排的快路径逐格移动样式引用 | 来源先数后加，减少加减次数。结果相同，两条路径的对照测试核对引用计数 |
+| 扫描格子、写一段格子没有 SIMD | 见“SIMD” |
+| `Terminal.resize` 只会因尺寸不合法失败 | 没有分配失败，也就没有重建备用屏、退回主屏那几步 |
+| 光标默认是否闪烁只有是和否 | 来源多一个“由程序默认”，它就是闪烁 |
+| 标题和工作目录是字符串，没有时是空串 | 来源是带结尾零的缓冲区 |
+| `TerminalFormatter` 写 OSC 7 时没有结尾的零字节 | 见“疑似来源缺陷” |
+| 粘贴的随机密码直接用 `crypto/rand` | 它不会失败 |
+| 拖放的类型列表是字符串切片，接受列表不改成用零分隔 | 来源为了不分配；查询结果相同 |
 | Kitty 图片的 `Response.Message` 为空表示 OK | 不必比较字符串 |
 | glyph 的 `Entry.Constraint` 只有用到的尺寸、对齐和边距 | 其余是绘制的默认值 |
 | 占位格的图片没有像素、网格为 0 时不画 | 来源把 NaN 转成整数，调试构建崩溃 |
@@ -295,3 +310,8 @@ Kitty 图片协议有四种传输方式。命令来自不可信的终端输出�
 | `ImageStorage.deleteAnimationFrame` | 删除的下标按“根帧之后的帧”算，却与以根帧为 0 的当前下标比较，差一：删当前帧不刷新，删它后面那一帧反而当作删了当前帧 | 删除第 2 帧及以后的帧 | `TestDeleteFrames`，Go 相同 |
 | `ImageStorage.convertImageToRgba` | 转成 RGBA 后占用变大，不检查上限 | 上限附近的 RGB 图片变成动画 | 无，Go 相同 |
 | `graphics_unicode.renderPlacement` | 浮点误差使本应为 0 的大小略大于 0，返回宽或高为 0 而不是“不画” | 恰好从图片末尾开始的格子 | `TestRenderRuns`，Go 相同 |
+| `TerminalFormatter`，`extra.pwd` | 直接写 `terminal.pwd.items`，它包含结尾的零，OSC 7 的内容后面多一个 NUL | 有工作目录时 | `TestFormatTerminalPwd`，Go 没有 |
+| `Terminal.print`，扩宽成宽字符 | 放不下又没有开自动换行时，已经先把光标左移，不打印就返回，光标停在移动后的位置 | 关闭换行、最后一列的窄字符后跟 VS16 | `TestFitzpatrickSkinToneWidensANarrowBaseLikeVS16`，Go 相同 |
+| `Handler.resize` | 报告模式 2048 只在给了像素尺寸时发；启用该模式时却由 `size` 回调决定，没有像素也会报 0 | 不知道像素大小的嵌入方 | `TestReply`，Go 相同 |
+| `Handler.windowTitle` | 按字节截到 1024，可能切开一个 UTF-8 字符 | 很长的标题 | `TestTitleChanged`，Go 相同 |
+| `kitty.dnd` 的 `resetDrop`、`unregister` | 注销后请求编号从 1 重新开始，旧请求的迟到回答可能答到新注册的请求上，与“编号从不重用”的说明不符 | 注销后马上再注册、拖放、请求 | 无，Go 相同 |
