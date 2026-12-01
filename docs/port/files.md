@@ -4,7 +4,7 @@
 
 | 来源文件 | 代码行 | 测试 | 已移植测试 | 状态 | Go 目标 | 说明 | 依赖 |
 | --- | ---: | ---: | ---: | --- | --- | --- | --- |
-| terminal/PageList.zig | 4869 | 317 | 0 | 未开始 |  |  | simd/main, terminal/color, terminal/compress, terminal/highlight, terminal/hyperlink, terminal/kitty, terminal/mem, terminal/page, terminal/point, terminal/size, terminal/style |
+| terminal/PageList.zig | 4869 | 317 | 308 | 已移植 | internal/pagelist/ | 不含只给调试用的 diagram | simd/main, terminal/color, terminal/compress, terminal/highlight, terminal/hyperlink, terminal/kitty, terminal/mem, terminal/page, terminal/point, terminal/size, terminal/style |
 | terminal/Parser.zig | 282 | 26 | 26 | 已移植 | internal/parser/parser.go | 动作改为枚举，负载从解析器读取 | terminal/osc, terminal/parse_table |
 | terminal/Screen.zig | 2208 | 232 | 0 | 未开始 |  |  | terminal/PageList, terminal/Selection, terminal/StringMap, terminal/ansi, terminal/charsets, terminal/cursor, terminal/formatter, terminal/hyperlink, terminal/kitty, terminal/lib, terminal/osc, terminal/page, terminal/point, terminal/selection_codepoints, terminal/sgr, terminal/size, terminal/style, unicode/main |
 | terminal/ScreenSet.zig | 73 | 2 | 0 | 未开始 |  |  | terminal/Screen, terminal/lib |
@@ -62,10 +62,10 @@
 | terminal/charsets.zig | 73 | 1 | 0 | 未开始 |  |  |  |
 | terminal/clipboard.zig | 105 | 1 | 0 | 未开始 |  |  |  |
 | terminal/color.zig | 541 | 29 | 26 | 已移植 | internal/color/color.go |  | terminal/fraction, terminal/lib, terminal/x11_color |
-| terminal/compress/Page.zig | 61 | 4 | 0 | 未开始 |  |  | terminal/compress/lz4, terminal/page |
-| terminal/compress/lz4.zig | 393 | 13 | 0 | 未开始 |  |  |  |
-| terminal/compress/lz4_differential.zig | 336 | 2 | 0 | 未开始 |  |  | terminal/compress/lz4 |
-| terminal/compress.zig | 2 | 1 | 0 | 未开始 |  |  | terminal/compress/Page, terminal/compress/lz4 |
+| terminal/compress/Page.zig | 61 | 4 | 4 | 已移植 | internal/page/compress.go | 压缩的是序列化的切片 | terminal/compress/lz4, terminal/page |
+| terminal/compress/lz4.zig | 393 | 13 | 12 | 已移植 | internal/lz4/lz4.go |  |  |
+| terminal/compress/lz4_differential.zig | 336 | 2 | 2 | 已移植 | internal/lz4/differential_test.go | 只有测试 | terminal/compress/lz4 |
+| terminal/compress.zig | 2 | 1 | 0 | 已移植 | internal/lz4/lz4.go, internal/page/compress.go | 只是 import 汇总 | terminal/compress/Page, terminal/compress/lz4 |
 | terminal/csi.zig | 35 | 0 | 0 | 未开始 |  |  | terminal/lib |
 | terminal/cursor.zig | 7 | 0 | 0 | 未开始 |  |  |  |
 | terminal/dcs.zig | 256 | 10 | 0 | 未开始 |  |  | terminal/main |
@@ -135,7 +135,7 @@
 | terminal/page.zig | 1704 | 67 | 67 | 已移植 | internal/page/{page,layout,cell,row}.go |  | terminal/bitmap_allocator, terminal/color, terminal/hash_map, terminal/hyperlink, terminal/kitty, terminal/size, terminal/style |
 | terminal/parse_table.zig | 214 | 4 | 4 | 已移植 | internal/parser/table.go | 启动时生成 | terminal/Parser |
 | terminal/paste.zig | 101 | 1 | 0 | 未开始 |  |  | input/paste, terminal/Terminal, terminal/clipboard, terminal/kitty/clipboard |
-| terminal/point.zig | 58 | 0 | 0 | 未开始 |  |  | terminal/lib, terminal/size |
+| terminal/point.zig | 58 | 0 | 0 | 已移植 | internal/point/point.go |  | terminal/lib, terminal/size |
 | terminal/ref_counted_set.zig | 437 | 7 | 7 | 已移植 | internal/page/refset.go |  | terminal/size |
 | terminal/render.zig | 1668 | 63 | 0 | 未开始 |  |  | terminal/PageList, terminal/Screen, terminal/ScreenSet, terminal/Selection, terminal/Terminal, terminal/color, terminal/cursor, terminal/highlight, terminal/kitty, terminal/lib, terminal/page, terminal/point, terminal/size, terminal/style |
 | terminal/search/Thread.zig | 374 | 1 | 0 | 未开始 |  |  | terminal/ScreenSet, terminal/Terminal, terminal/highlight, terminal/point, terminal/search/screen, terminal/search/terminal |

@@ -112,15 +112,23 @@ func setCapacityForCount(n int) int {
 	return int(math.Ceil(float64(n+1) / setLoadFactor))
 }
 
+// StyleCapacityForCount returns the smallest Capacity.Styles for a number of
+// styles. It can be higher than the field allows.
+func StyleCapacityForCount(n int) int { return setCapacityForCount(n) }
+
 func newSet[T any, ID uint8 | uint16, C setContext[T]](l setLayout) Set[T, ID, C] {
-	s := Set[T, ID, C]{
-		table:      make([]ID, l.tableCap),
-		items:      make([]setItem[T, ID], l.cap),
+	return recycleSet(Set[T, ID, C]{}, l)
+}
+
+// recycleSet is like newSet and reuses the memory of another set.
+func recycleSet[T any, ID uint8 | uint16, C setContext[T]](s Set[T, ID, C], l setLayout) Set[T, ID, C] {
+	return Set[T, ID, C]{
+		table:      zeroed(s.table, l.tableCap),
+		items:      zeroed(s.items, l.cap),
 		nextID:     1,
 		freeCursor: 1,
 		layout:     l,
 	}
-	return s
 }
 
 func (s *Set[T, ID, C]) clone() Set[T, ID, C] {
@@ -128,18 +136,6 @@ func (s *Set[T, ID, C]) clone() Set[T, ID, C] {
 	c.table = append([]ID(nil), s.table...)
 	c.items = append([]setItem[T, ID](nil), s.items...)
 	return c
-}
-
-func (s *Set[T, ID, C]) reset() {
-	clear(s.table)
-	clear(s.items)
-	*s = Set[T, ID, C]{
-		table:      s.table,
-		items:      s.items,
-		nextID:     1,
-		freeCursor: 1,
-		layout:     s.layout,
-	}
 }
 
 func (s *Set[T, ID, C]) emptyItem() setItem[T, ID] {

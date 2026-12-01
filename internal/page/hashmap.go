@@ -27,10 +27,15 @@ type hashMap[V any] struct {
 }
 
 func newHashMap[V any](l mapLayout) hashMap[V] {
+	return recycleHashMap(hashMap[V]{}, l)
+}
+
+// recycleHashMap is like newHashMap and reuses the memory of another map.
+func recycleHashMap[V any](m hashMap[V], l mapLayout) hashMap[V] {
 	return hashMap[V]{
-		metadata: make([]uint8, l.capacity),
-		keys:     make([]uint32, l.capacity),
-		values:   make([]V, l.capacity),
+		metadata: zeroed(m.metadata, int(l.capacity)),
+		keys:     zeroed(m.keys, int(l.capacity)),
+		values:   zeroed(m.values, int(l.capacity)),
 		maxLoad:  l.maxLoad,
 	}
 }

@@ -20,3 +20,14 @@ terminal/size.zig	getOffset bytes	只测偏移与指针的换算，Go 里用切�
 terminal/size.zig	getOffset structs	只测偏移与指针的换算，Go 里用切片下标
 terminal/hash_map.zig	OffsetHashMap basic usage	只多测从偏移得到指针，其余与 HashMap basic usage 相同
 terminal/hash_map.zig	OffsetHashMap remake map	只测从偏移重新得到指针，Go 里没有这一步
+terminal/PageList.zig	PageList Builder finish is transactional on allocation failure	测的是分配失败，Go 里没有这个状态
+terminal/PageList.zig	PageList PageAllocation allocation failure leaves list unchanged	测的是分配失败，Go 里没有这个状态
+terminal/PageList.zig	PageList incremental compression advances after allocation failure	测的是分配失败，Go 里没有这个状态
+terminal/PageList.zig	PageList incremental compression advances after decommit failure	测的是交还物理页失败。Go 里是把切片置空，不会失败
+terminal/PageList.zig	PageList deinit discards malformed compressed data	Go 里没有 deinit，由 GC 回收
+terminal/PageList.zig	PageList init error	测的是初始化各步分配失败时不泄漏，Go 里没有这个状态
+terminal/PageList.zig	PageList grow keeps the grow hint when allocation fails	测的是分配失败，Go 里没有这个状态
+terminal/PageList.zig	PageList memory pool never touches idle page memory	测的是预热的空闲项不被读写，Go 的页池没有预热的空闲项。TestPoolKeepsMemory 测 Go 的页池
+terminal/PageList.zig	PageList memory pool fast path does not allocate	测的是预热的页池不再调用分配器，Go 的页池没有预热。TestPoolKeepsMemory 测 Go 的页池
+terminal/compress.zig	(anonymous 1)	空测试，只引用子文件以触发其测试
+terminal/compress/lz4.zig	(anonymous 1)	空测试，只引用子文件以触发其测试

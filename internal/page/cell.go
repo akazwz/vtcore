@@ -253,6 +253,9 @@ var (
 	MaskCellStyle     = Mask[Cell]{cellStyleMask}
 	MaskCellTagStyle  = Mask[Cell]{cellTagMask | cellStyleMask}
 	MaskCellCodepoint = Mask[Cell]{cellCodepointMask}
+
+	// MaskCellRun covers what cells that are copied at once must share.
+	MaskCellRun = Mask[Cell]{cellTagMask | cellStyleMask | cellWideMask | cellHyperlinkBit}
 )
 
 // Pattern returns v with only the fields of the mask.

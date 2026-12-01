@@ -71,23 +71,33 @@ type Page struct {
 // New returns a page with the size of its capacity, which must have at least
 // one row.
 func New(c Capacity) *Page {
+	p := new(Page)
+	p.init(c)
+	return p
+}
+
+// Recycle makes the page equal to a new one with another capacity. It keeps
+// the memory that is large enough, so this is cheaper than New if the pages
+// are similar.
+func (p *Page) Recycle(c Capacity) { p.init(c) }
+
+func (p *Page) init(c Capacity) {
 	assert(c.Rows > 0)
 	l := NewLayout(c)
-	p := &Page{
-		rows:         make([]Row, c.Rows),
-		cells:        make([]Cell, int(c.Cols)*int(c.Rows)),
-		Styles:       StyleSet{newSet[Style, StyleID, styleContext](l.meta.styles)},
-		Hyperlinks:   newSet[HyperlinkEntry, HyperlinkID, hyperlinkContext](l.meta.hyperlinkSet),
-		strings:      newChunkAlloc[byte](l.meta.stringAlloc, stringChunk),
-		graphemes:    newChunkAlloc[uint32](l.meta.graphemeAlloc, graphemeChunkLen),
-		graphemeMap:  newHashMap[span](l.meta.graphemeMap),
-		hyperlinkMap: newHashMap[HyperlinkID](l.meta.hyperlinkMap),
+	*p = Page{
+		rows:         zeroed(p.rows, int(c.Rows)),
+		cells:        zeroed(p.cells, int(c.Cols)*int(c.Rows)),
+		Styles:       StyleSet{recycleSet(p.Styles.Set, l.meta.styles)},
+		Hyperlinks:   recycleSet(p.Hyperlinks, l.meta.hyperlinkSet),
+		strings:      recycleChunkAlloc(p.strings, l.meta.stringAlloc, stringChunk),
+		graphemes:    recycleChunkAlloc(p.graphemes, l.meta.graphemeAlloc, graphemeChunkLen),
+		graphemeMap:  recycleHashMap(p.graphemeMap, l.meta.graphemeMap),
+		hyperlinkMap: recycleHashMap(p.hyperlinkMap, l.meta.hyperlinkMap),
 		Size:         Size{c.Cols, c.Rows},
 		capacity:     c,
 		totalSize:    l.TotalSize,
 	}
 	p.initRows()
-	return p
 }
 
 func (p *Page) initRows() {
@@ -97,19 +107,7 @@ func (p *Page) initRows() {
 }
 
 // Reinit resets the page to the state after New.
-func (p *Page) Reinit() {
-	clear(p.cells)
-	p.initRows()
-	p.Styles.reset()
-	p.Hyperlinks.reset()
-	p.strings.reset()
-	p.graphemes.reset()
-	p.graphemeMap.clear()
-	p.hyperlinkMap.clear()
-	p.Dirty = false
-	p.Size = Size{p.capacity.Cols, p.capacity.Rows}
-	p.pauseChecks = 0
-}
+func (p *Page) Reinit() { p.init(p.capacity) }
 
 // Capacity returns the capacity.
 func (p *Page) Capacity() Capacity { return p.capacity }
@@ -230,6 +228,16 @@ func (p *Page) VerifyIntegrity() error {
 					return ErrBlankRowHasContent
 				}
 			}
+		}
+
+		// Most rows are plain, and then there is nothing to check.
+		var or Cell
+		for _, c := range cells {
+			or |= c
+		}
+		const special = cellTagMask | cellStyleMask | cellWideMask | cellHyperlinkBit
+		if or&special == 0 && p.graphemeMap.count() == 0 && p.hyperlinkMap.count() == 0 {
+			continue
 		}
 
 		for x, cell := range cells {
@@ -549,6 +557,57 @@ func (p *Page) cloneHyperlink(other *Page, id HyperlinkID) (HyperlinkID, error) 
 		return 0, ErrHyperlinkSetNeedsRehash
 	}
 	return 0, ErrHyperlinkSetOutOfMemory
+}
+
+// HyperlinkStringsFit reports whether the strings of a hyperlink of another
+// page can be copied to this one. The URI and the ID are allocated separately,
+// so this can be false even if there is room for their total.
+func (p *Page) HyperlinkStringsFit(other *Page, id HyperlinkID) bool {
+	e := other.Hyperlinks.Get(id)
+	uri, ok := p.strings.alloc(int(e.uri.n))
+	if !ok {
+		return false
+	}
+	defer p.strings.free(uri)
+	if e.explicit {
+		s, ok := p.strings.alloc(int(e.id.n))
+		if !ok {
+			return false
+		}
+		p.strings.free(s)
+	}
+	return true
+}
+
+// AddHyperlinkFrom copies a hyperlink of another page and takes a reference.
+// Unlike when cells are copied, this needs room for the strings even if the
+// hyperlink is already present.
+func (p *Page) AddHyperlinkFrom(other *Page, id HyperlinkID) (HyperlinkID, error) {
+	dup, ok := other.Hyperlinks.Get(id).dupe(other, p)
+	if !ok {
+		return 0, ErrStringAllocOutOfMemory
+	}
+	added, err := p.Hyperlinks.addWithID(dup, id, p.hyperlinkContext())
+	switch err {
+	case nil:
+		return added, nil
+	case ErrNeedsRehash:
+		err = ErrHyperlinkSetNeedsRehash
+	default:
+		err = ErrHyperlinkSetOutOfMemory
+	}
+	dup.free(p)
+	return 0, err
+}
+
+// GraphemesFit reports whether there is room for the n codepoints after the
+// first of a cell, not counting the entry of the cell.
+func (p *Page) GraphemesFit(n int) bool {
+	s, ok := p.graphemes.alloc(n)
+	if ok {
+		p.graphemes.free(s)
+	}
+	return ok
 }
 
 func (p *Page) hyperlinkContext() hyperlinkContext { return hyperlinkContext{page: p, src: p} }

@@ -34,10 +34,10 @@ git checkout FETCH_HEAD
 | 1 | 控制码解析：UTF-8、状态机、SGR、全部 OSC、颜色 | 完成 |
 | 2 | Unicode：宽度、字素簇，含表的生成 | 完成 |
 | 3 | 页内存：offset、hash map、ref counted set、bitmap allocator、style、hyperlink、page | 完成 |
-| 4 | PageList、point、Tabstops、Selection、Screen、ScreenSet | 未开始 |
+| 4 | PageList、point（连同它用到的 compress）完成；Tabstops、Selection、Screen、ScreenSet 未开始 | 进行中 |
 | 5 | modes、ansi、csi、charsets、设备报告、stream、DCS、APC、Kitty 协议 | 未开始 |
 | 6 | Terminal、stream_terminal、continuation | 未开始 |
-| 7 | snapshot、compress、formatter、render | 未开始 |
+| 7 | snapshot、formatter、render（compress 随 PageList 完成） | 未开始 |
 | 8 | search、SelectionGesture、input（按键、鼠标、粘贴编码） | 未开始 |
 
 `dcs.zig` 依赖 tmux 控制模式的入口，移植时只去掉这一支。`apc/glyph` 依赖 `font/Glyph.zig` 和 `font/opentype/glyf.zig` 的数据结构，到第 5 层时把需要的部分列进范围。
@@ -62,11 +62,57 @@ git checkout FETCH_HEAD
 
 - 系统页按 4096 字节取整。来源用目标平台的大小，只有 macOS arm64 是 16384。固定后各平台的容量相同；与 macOS arm64 上的官方库比对时，页的行数会不同。
 - 缓存行按 128 字节，与来源在 amd64、arm64 上的值相同。
-- Zig 的类型大小写死：样式项 32 字节、链接项 48 字节、字素表的值 16 字节。这三个是按 Zig 的对齐规则算的，没有编译来源验证，待比对工具核对。
+- Zig 的类型大小写死：样式项 32 字节、链接项 48 字节、字素表的值 16 字节。按来源要求的 Zig 0.17.0 的编译器源码推导，推导见下；没有编译来源实测。
+
+三个大小的推导。规则出自 Zig 0.17.0：整数的对齐是字节数向上取到 2 的幂，再与目标的 `cMaxIntAlignment` 取小（`lib/std/zig/target.zig` 的 `intAlignment`；amd64、arm64 都是 16，见 `lib/std/Target.zig`）；`packed struct` 的大小和对齐等于它的底层整数（`src/Type.zig`）；普通结构体的字段按对齐从大到小排，逐个对齐后放置，末尾补齐到最大对齐（`src/Sema/type_resolution.zig` 的 `resolveStructLayout`）；带标签的联合是“标签加最大的分支”补齐到最大对齐（同文件 `resolveUnionLayout`）。
+
+| 类型 | 推导 |
+| --- | --- |
+| 样式项 | `Style` 是 `packed struct(u128)`：16 字节、对齐 16。元数据 `{bucket, psl, ref}` 是三个 `u16`：6 字节、对齐 2。16 + 6 = 22，补齐到 16 的倍数：**32**，对齐 16 |
+| 字素表的值 | `Offset(u21).Slice` 是 `{offset: packed struct(u32), len: usize}`：8 + 4 = 12，补齐到 8 的倍数：**16**，对齐 8 |
+| 链接项 | `PageEntry.Id` 是联合，最大的分支是 16 字节的 `Slice`，标签 1 字节：17，补齐为 24。`uri` 是 16 字节，`PageEntry` 共 40 字节、对齐 8。40 + 6 = 46，补齐到 8 的倍数：**48**，对齐 8 |
+
+样式的散列 `std.hash.int(u64)` 已与 Zig 0.17.0 的 `lib/std/hash.zig` 核对：就是 mx3 的混合函数，常数和移位一致。标准库自带的向量 `int(1) = 0x71894DE00D9981F` 写进了测试。
 
 完整性检查 `VerifyIntegrity` 在测试里每次修改后都跑（`page.SlowChecks`），正式构建关闭，与来源的调试构建相同。
 
-跟踪的位置（pin）在来源里是指针。Go 里是指向 pin 结构的指针，由 PageList 登记，页移动时统一更新。
+## 位置：节点加坐标
+
+来源里有三种裸指针：`Pin` 里的节点指针、`Screen.Cursor` 缓存的行和格子指针、以及“指针加序号”的外部引用。Go 里：
+
+| 来源 | Go |
+| --- | --- |
+| 节点 `*List.Node` | `*pagelist.Node`，堆对象，由 GC 管理。节点从链表移除后清空它的页和前后指针，再用它的页会立刻崩溃，不会读到别的页 |
+| `Pin`（节点、y、x） | 值类型 `pagelist.Pin{Node, Y, X, Garbage}`，未登记的只在链表不变时有效 |
+| 跟踪的 `*Pin` | `*Pin`，由 `List` 登记。登记表按加入顺序遍历，移除时用最后一个补位，与来源的 `AutoArrayHashMap` 一样 |
+| 行指针、格子指针 | 不保存。任何跨越 `List` 调用的地方只存 `Pin` 或“节点加 y、x”，用时现取 `node.Page().Row(y)` 和 `Cell(row, x)`。`Screen` 的光标也这样：只存一个跟踪的 `*Pin` |
+| 外部引用（搜索等） | 节点指针加 `Serial`，用 `NodeIsValid` 核对。页的坐标含义变了就换新的序号，`Reset` 推进 epoch |
+
+理由：一页的存储会被换掉（增加容量、压紧、压缩后恢复、重用），Go 里旧的行指针不会悬空，但会写到没人看的旧切片上，**丢失写入且不报错**，比来源崩溃更难发现。所以禁止保存，而不是“记得刷新”。取行和格子只是两次切片下标；热路径可以在**不调用 `List` 的一段代码内**持有 `*Page`、`*Row`。
+
+页移动只有几种，全部在 `List` 里统一改登记的 pin，分散的代码不自己改：
+
+- 整页换成另一页（增加容量、压紧）：`movePins(旧, 新)`。
+- 一段行移到另一页（拆页、加宽时回填和分页）：`moveRowPins(旧, 起, 止, 新, 新的起点)`。
+- 行上移、整页删除、裁剪历史、重排：各自的规则照来源（是否标 `Garbage`、x 是否清零都不同），写在对应函数里。
+
+`SlowChecks` 打开时，每次公开的修改之后检查全部登记的 pin 都落在链表内的有效行列上。
+
+节点可以重用（裁剪历史时把第一页变成最后一页），因此指针相等不代表同一页，必须连同序号比较，这与来源相同。
+
+## 页压缩
+
+来源压缩整块 `Page.memory`，保留虚拟地址，用 `madvise` 丢掉物理页，恢复时原地解码。Go 没有“保留地址、丢掉内容”的操作，换成：
+
+- **压缩什么**：一页的全部切片（行、格子、样式表和项、链接表和项、字符串和字素及其位图、两个哈希表的元数据、键、值），按固定顺序写成小端字节，再用 LZ4 块格式压缩（`internal/lz4`，逐函数移植）。`Page` 结构本身（大小、容量、脏标记、各集合的计数）不压缩，留在节点里，所以行数、列数、容量不用恢复就能读。
+- **怎样释放**：编码成功且更小之后，把那些切片置空，由 GC 回收；物理内存何时还给系统由 Go 运行时的 scavenger 决定，不主动调用 `debug.FreeOSMemory`。编码只保留恰好大小的一份拷贝。
+- **怎样恢复**：`Node.Page()` 发现是压缩状态就按容量重新分配切片、解码、丢掉编码。`*Page` 的地址不变，只有切片换了。不恢复而只读内容用 `PagePreservingState`，它解码到一个独立的页。
+- **临时缓冲**：原始字节、输出和 16 KiB 散列表放在 `sync.Pool`，GC 时释放；解码同样借用它。来源从页池借缓冲。
+- **不划算就不压**：编码加上一个切片头要严格小于序列化后的原始字节数，与来源的判定相同，只是结构开销换成 Go 的切片头。
+- **恢复失败**：只可能是程序错误，与来源一样崩溃。
+- **不存在的失败**：`unsupported`（平台不能回收）、`decommit` 失败、分配失败在 Go 里都没有；`Compress` 只返回“还有”和“完成”。
+
+页池：来源有定长的页池并预热 4 个。Go 里“池”只保留两层含义：一是**记账**，布局不超过标准大小的页都按一个标准项计入 `pageSize`，其余按实际布局，裁剪、上限、压紧的判定因此与来源一致；二是**重用存储**，预计马上会再要一页时（行数上限裁剪、重排、字节上限裁剪）把旧页的切片按新容量清零重用，最多留 4 页。来源交还系统的情形（`reclaim`）在 Go 里直接丢给 GC。没有预热，也没有“只占地址不占内存”的空闲项，所以 `MemoryUsage` 不含 `virtual_bytes`。
 
 ## 编译期计算换成什么
 
@@ -119,6 +165,25 @@ git checkout FETCH_HEAD
 | 颜色的幂、立方根用 `float64` 计算再转 `float32`，并阻止乘加合并 | 各平台结果一致；与来源可能差最后一位，待比对 |
 | OSC 52 等命令结束后释放超过 64 KiB 的缓冲区 | 来源由分配器释放 |
 | 位图分配器找 64 块以上的空位时，到末尾还不够就返回“没有” | 来源在最后一个字为空且还差块时会读到位图之外（`findFreeChunks`，调试构建崩溃，发布构建读到后面的数据）。用例 `TestFindFreeChunksPastEnd` |
-| 字素表、链接表和链接集合用别的散列函数 | 来源在 WebAssembly 上也不用 Wyhash；顺序不可见。样式的散列照来源 |
+| 字素表、链接表和链接集合用别的散列函数 | 来源在 WebAssembly 上也不用 Wyhash；顺序不可见。样式的散列照来源，已核对 |
+| 压缩的是按切片序列化的字节，不是整块内存 | 见“页压缩”。编码长度与来源不同，只影响内存统计 |
+| `pagelist` 只能在 64 位平台编译 | 一页最大 4 GiB，按 `int` 计算。来源在 wasm32 上也能用 |
+| 没有 `PageList.diagram` | 来源里只有注释掉的调试代码用它 |
 | 系统页大小固定为 4096 | 见“内存布局” |
+| 增加容量、压紧、拆页、重排里 pin 的归属比较节点，不比较页 | 来源在拆页和重排拆行时取 `node.page()` 比较，会顺带把无关的压缩页解压。结果相同，不解压 |
+| 缩小列数和行数不再分两处设上限 | 来源的 `resizeWithoutReflow` 在不重排时自己设，重排时由外层设；Go 统一由 `Resize` 设 |
+| 没有 `Builder.deinit`、`PageList.deinit`、`MemoryPool` 共享 | 由 GC 回收 |
+| `highlight.Untracked` 暂以 `pagelist.Highlight` 出现 | 只有 `SemanticHighlight` 的返回值用到；`highlight.zig` 移植时决定归属 |
 | 引用计数超过 65535 时崩溃 | 来源的调试构建也崩溃，发布构建未定义 |
+
+## 疑似来源缺陷
+
+移植时发现、没有改的行为。Go 与来源一致，有的用例固定了现在的行为。升级来源或比对时再看。
+
+| 位置 | 现象 | 触发条件 | 用例 |
+| --- | --- | --- | --- |
+| `PageList.eraseRow` | 无条件 `fixupViewport(1)`：被删的行在视口所钉的行或其下方时，缓存的视口偏移也减 1，与实际不符（调试构建断言失败） | 视口钉在历史里、偏移已缓存，再删视口处或下方的行。来源目前只在没有历史时调用它，视口总是活动区 | `TestEraseRowBelowViewport` |
+| `Pin.isBetween` | 首尾在同一页、被测的 pin 与尾同行但不同于首行时，不比较列，超出尾列也算在内 | 多行范围的最后一行 | `TestPinBetween` |
+| `Pin.isBetween` | 首尾在不同页时，与首同行的 pin 一律算不在内 | 跨页范围的第一行 | `TestPinBetween` |
+| `PromptIterator.nextLeftUp` | 提示的开头已被裁掉、一直是续行直到屏幕顶或上限时，返回起点所在的行，不是最上面的续行；没有提示行时返回的却是最上面的续行 | 向上跳转、历史顶端是续行 | `TestPromptIteratorLimits` |
+| `PageList.split`、重排的 `moveLastRowToNewPage` | 比较 pin 归属时调用 `node.page()`，把所有跟踪 pin 所在的压缩页解压 | 有 pin 在压缩页里 | 无，Go 不解压 |

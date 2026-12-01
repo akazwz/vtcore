@@ -85,9 +85,15 @@ type chunkAlloc[T any] struct {
 }
 
 func newChunkAlloc[T any](l bitmapLayout, chunkLen int) chunkAlloc[T] {
+	return recycleChunkAlloc(chunkAlloc[T]{}, l, chunkLen)
+}
+
+// recycleChunkAlloc is like newChunkAlloc and reuses the memory of another
+// allocator.
+func recycleChunkAlloc[T any](a chunkAlloc[T], l bitmapLayout, chunkLen int) chunkAlloc[T] {
 	return chunkAlloc[T]{
-		bitmapAlloc: bitmapAlloc{bitmap: make([]uint64, l.bitmapCount)},
-		buf:         make([]T, l.bitmapCount*bitmapBits*chunkLen),
+		bitmapAlloc: bitmapAlloc{bitmap: zeroed(a.bitmap, l.bitmapCount)},
+		buf:         zeroed(a.buf, l.bitmapCount*bitmapBits*chunkLen),
 		chunkLen:    chunkLen,
 	}
 }
@@ -138,12 +144,6 @@ func (a *chunkAlloc[T]) clone() chunkAlloc[T] {
 	c.bitmap = append([]uint64(nil), a.bitmap...)
 	c.buf = append([]T(nil), a.buf...)
 	return c
-}
-
-func (a *chunkAlloc[T]) reset() {
-	clear(a.bitmap)
-	clear(a.buf)
-	a.searchStart = 0
 }
 
 // bytesRequired returns the bytes used to allocate n elements of elemSize

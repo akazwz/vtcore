@@ -3,6 +3,7 @@ package page
 import (
 	"math"
 	"math/rand/v2"
+	"slices"
 	"testing"
 
 	"github.com/akazwz/vtcore/internal/color"
@@ -1289,4 +1290,42 @@ func TestCloneFromRange(t *testing.T) {
 	}
 	panics(t, func() { _ = c.CloneFrom(p, 8, 11) })
 	panics(t, func() { _ = newPage(10, 2).CloneFrom(p, 0, 3) })
+}
+
+// The test vector of std.hash.int in Zig 0.17.0.
+func TestStyleHashVector(t *testing.T) {
+	// The low half of the style is 1, and the high half 0.
+	eq(t, Style{Fg: 1}.hash(), 0x71894DE00D9981F)
+}
+
+func TestRecycle(t *testing.T) {
+	used := New(StdCapacity)
+	for y := range int(used.Size.Rows) {
+		row, cell := used.RowAndCell(y%int(used.Size.Cols), y)
+		*cell = NewCell('A')
+		row.SetDirty(true)
+		if y == 3 {
+			noErr(t, used.AppendGrapheme(row, 3, 0x301))
+		}
+	}
+	id := must[StyleID](t)(used.Styles.Add(Style{Flags: Bold}))
+	used.Styles.Release(id)
+	must[HyperlinkID](t)(used.InsertHyperlink(Hyperlink{URI: "x"}))
+	used.Dirty = true
+
+	for _, c := range []Capacity{
+		StdCapacity,
+		{Cols: 1, Rows: 1},
+		func() Capacity { c := StdCapacity; c.Styles *= 2; c.StringBytes *= 4; return c }(),
+	} {
+		p := used.Clone()
+		p.Recycle(c)
+		want := New(c)
+		ok(t, slices.Equal(p.raw(), want.raw()))
+		eq(t, p.Size, want.Size)
+		eq(t, p.Capacity(), want.Capacity())
+		eq(t, p.TotalSize(), want.TotalSize())
+		eq(t, p.Dirty, false)
+		eq(t, p.Usage(), want.Usage())
+	}
 }

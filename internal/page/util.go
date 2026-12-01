@@ -14,3 +14,14 @@ func alignForward(n, a int) int { return (n + a - 1) &^ (a - 1) }
 func alignBackward(n, a int) int { return n &^ (a - 1) }
 
 func divCeil(n, d int) int { return (n + d - 1) / d }
+
+// zeroed returns a slice of n zero values. It reuses s if it is large enough,
+// but not so large that most of it would be wasted.
+func zeroed[T any](s []T, n int) []T {
+	if cap(s) < n || cap(s) > 2*n+64 {
+		return make([]T, n)
+	}
+	s = s[:n]
+	clear(s)
+	return s
+}
