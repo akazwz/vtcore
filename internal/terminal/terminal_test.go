@@ -40,22 +40,6 @@ func TestResizeUpdatesPixelsWithoutChangingCellDimensions(t *testing.T) {
 	expectEq(t, tm.HeightPx, 90)
 }
 
-// zig: terminal/Terminal.zig: Terminal: setPwd accepts its current value
-func TestSetPwdAcceptsItsCurrentValue(t *testing.T) {
-	tm := newTerm(t, 5, 1)
-	tm.Pwd = "file:///tmp"
-	tm.Pwd = tm.Pwd
-	expectEq(t, tm.Pwd, "file:///tmp")
-}
-
-// zig: terminal/Terminal.zig: Terminal: setTitle accepts its current value
-func TestSetTitleAcceptsItsCurrentValue(t *testing.T) {
-	tm := newTerm(t, 5, 1)
-	tm.Title = "Ghostty"
-	tm.Title = tm.Title
-	expectEq(t, tm.Title, "Ghostty")
-}
-
 // zig: terminal/Terminal.zig: Terminal: enabling grapheme mode handles stored breaks
 func TestEnablingGraphemeModeHandlesStoredBreaks(t *testing.T) {
 	tm := newTerm(t, 5, 1)

@@ -76,3 +76,5 @@ input/paste.zig	encode unbracketed newlines const	测的是只读数据不能原
 input/paste.zig	encode strip unsafe bytes const	测的是只读数据不能原地修改，Go 总是写到新的切片
 input/paste.zig	encodeWriter too small	测的是写入方的缓冲区不够，Go 追加到切片
 terminal/kitty.zig	(anonymous 1)	空测试，只引用子文件以触发其测试
+terminal/Terminal.zig	Terminal: setPwd accepts its current value	测的是缓冲区与参数重叠，Go 里是字符串
+terminal/Terminal.zig	Terminal: setTitle accepts its current value	测的是缓冲区与参数重叠，Go 里是字符串

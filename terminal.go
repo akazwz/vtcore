@@ -1,0 +1,306 @@
+package vtcore
+
+import (
+	"github.com/akazwz/vtcore/internal/apc"
+	"github.com/akazwz/vtcore/internal/color"
+	"github.com/akazwz/vtcore/internal/mode"
+	"github.com/akazwz/vtcore/internal/report"
+	"github.com/akazwz/vtcore/internal/screen"
+	"github.com/akazwz/vtcore/internal/stream"
+	"github.com/akazwz/vtcore/internal/terminal"
+)
+
+// ErrInvalidSize means that a number of columns or rows is not from 1 to 65535.
+var ErrInvalidSize = terminal.ErrInvalidSize
+
+// Size is the size of a terminal.
+type Size struct {
+	// Cols and Rows must be from 1 to 65535.
+	Cols, Rows int
+
+	// CellWidth and CellHeight are the size of a cell in pixels, or 0 if it is
+	// not known.
+	CellWidth, CellHeight int
+}
+
+// Options are the options of a terminal. The zero value has no scrollback, see
+// [DefaultOptions].
+type Options struct {
+	Size Size
+
+	// ScrollbackBytes is the limit of memory for rows that scrolled out of the
+	// screen. 0 disables the scrollback, and a negative number is no limit.
+	// Other numbers are raised to a minimum of some pages.
+	ScrollbackBytes int
+
+	// ScrollbackLines is the limit of these rows, or a negative number. Only
+	// whole pages are removed, so there can be more.
+	ScrollbackLines int
+
+	// Events are called by the terminal.
+	Events Events
+}
+
+// DefaultOptions returns the default options for a number of columns and rows.
+func DefaultOptions(cols, rows int) Options {
+	return Options{
+		Size:            Size{Cols: cols, Rows: rows},
+		ScrollbackBytes: terminal.DefaultScrollbackBytes,
+		ScrollbackLines: -1,
+	}
+}
+
+// Events are functions that a terminal calls. All can be nil, and then nothing
+// happens.
+//
+// They are called during [Terminal.Write] and [Terminal.Resize], in the order of
+// the output of the program. They can read the terminal, but must not call these
+// two methods, which panic then.
+type Events struct {
+	// Reply gets what the terminal answers to the program, and must write it to
+	// its input. The slice is only valid during the call. Without it programs
+	// get no answers.
+	Reply func([]byte)
+
+	// Bell is called for BEL.
+	Bell func()
+
+	// Title and Pwd are called after the program changed them. The working
+	// directory is usually a file URL.
+	Title func(string)
+	Pwd   func(string)
+
+	// Notification is called if the program wants to show a notification.
+	Notification func(title, body string)
+
+	// ResizeRequest is called if the program wants another size. 0 keeps a
+	// dimension.
+	ResizeRequest func(cols, rows int)
+
+	// Hold is called with true if the screen should not be drawn until it is
+	// called with false. The terminal has the last complete frame when it is
+	// called with true. Use a time limit, because programs can fail to end it.
+	Hold func(bool)
+
+	// Reset is called after the program reset the terminal, also the title and
+	// the working directory.
+	Reset func()
+}
+
+// Terminal is a terminal: programs write to it, and it keeps the screen.
+//
+// It is not safe for concurrent use, also not for reading while it is written
+// to. Programs with more goroutines need a mutex around all methods, and around
+// the use of the values from [Terminal.Rows]. [Events] are called with that mutex
+// held.
+type Terminal struct {
+	terminal *terminal.Terminal
+	handler  *terminal.Handler
+	stream   *stream.Stream
+	size     Size
+	busy     bool
+}
+
+// New returns a terminal. The error is [ErrInvalidSize].
+func New(o Options) (*Terminal, error) {
+	to := terminal.DefaultOptions(o.Size.Cols, o.Size.Rows)
+	to.MaxScrollbackBytes, to.MaxScrollbackLines = limit(o.ScrollbackBytes), limit(o.ScrollbackLines)
+	// Images and glyphs can not be read yet, so programs must not use them.
+	to.KittyImageLimit = new(int)
+	inner, err := terminal.New(to)
+	if err != nil {
+		return nil, err
+	}
+	t := &Terminal{terminal: inner, handler: terminal.NewHandler(inner)}
+	if err := t.Resize(o.Size); err != nil {
+		return nil, err
+	}
+
+	t.handler.APC.Disabled[apc.Glyph] = true
+	e := &t.handler.Effects
+	e.XTVersion = func() string { return "vtcore" }
+	e.WritePTY = o.Events.Reply
+	e.Bell = o.Events.Bell
+	e.DesktopNotification = o.Events.Notification
+	e.RenderHold = o.Events.Hold
+	e.Reset = o.Events.Reset
+	e.DeviceAttributes = report.DefaultAttributes
+	e.Size = t.reportedSize
+	if f := o.Events.Title; f != nil {
+		e.TitleChanged = func() { f(inner.Title) }
+	}
+	if f := o.Events.Pwd; f != nil {
+		e.PwdChanged = func() { f(inner.Pwd) }
+	}
+	if f := o.Events.ResizeRequest; f != nil {
+		e.ResizeWindow = func(rows, cols uint16) { f(int(cols), int(rows)) }
+	}
+	t.stream = stream.New(t.handler, stream.Options{})
+	return t, nil
+}
+
+func limit(n int) *int {
+	if n < 0 {
+		return nil
+	}
+	return &n
+}
+
+// reportedSize has no pixels if the size of a cell is not known.
+func (t *Terminal) reportedSize() (report.Size, bool) {
+	s := t.Size()
+	return report.Size{
+		Columns:    uint16(s.Cols),
+		Rows:       uint16(s.Rows),
+		CellWidth:  uint32(s.CellWidth),
+		CellHeight: uint32(s.CellHeight),
+	}, true
+}
+
+// begin is called by methods that call events. It returns a function for the end.
+func (t *Terminal) begin() func() {
+	if t.busy {
+		panic("vtcore: terminal changed by an event")
+	}
+	t.busy = true
+	return func() { t.busy = false }
+}
+
+// Write handles output of a program. It can be split anywhere. It always handles
+// all of it, and returns no error.
+func (t *Terminal) Write(p []byte) (int, error) {
+	defer t.begin()()
+	t.stream.NextSlice(p)
+	return len(p), nil
+}
+
+// Resize changes the size. Wrapped lines are wrapped again, except on the
+// alternate screen. A program that wants it gets the new size as a reply. The
+// error is [ErrInvalidSize], and then nothing changes.
+func (t *Terminal) Resize(s Size) error {
+	defer t.begin()()
+	if s.CellWidth < 0 || s.CellHeight < 0 {
+		return ErrInvalidSize
+	}
+	r := terminal.Resize{Cols: s.Cols, Rows: s.Rows}
+	if s.CellWidth > 0 && s.CellHeight > 0 {
+		r.Cell = &terminal.CellSize{Width: uint32(s.CellWidth), Height: uint32(s.CellHeight)}
+	}
+	old := t.size
+	t.size = s
+	if err := t.handler.Resize(r); err != nil {
+		t.size = old
+		return err
+	}
+	return nil
+}
+
+// Size returns the size. Programs can change the number of columns, if they
+// allow it themselves.
+func (t *Terminal) Size() Size {
+	s := t.size
+	s.Cols, s.Rows = t.terminal.Cols, t.terminal.Rows
+	return s
+}
+
+// Title returns the title that the program set.
+func (t *Terminal) Title() string { return t.terminal.Title }
+
+// Pwd returns the working directory that the program reported, usually as a file
+// URL.
+func (t *Terminal) Pwd() string { return t.terminal.Pwd }
+
+// AltScreen reports whether the alternate screen is active.
+func (t *Terminal) AltScreen() bool { return t.terminal.Screens.ActiveKey() == screen.Alternate }
+
+// Mode reports whether a mode is set. ansi is true for modes without a question
+// mark. ok is false if the mode is not known.
+func (t *Terminal) Mode(number int, ansi bool) (set, ok bool) {
+	if number < 0 || number > 0xFFFF {
+		return false, false
+	}
+	m, ok := mode.FromInt(uint16(number), ansi)
+	return ok && t.terminal.Modes.Get(m), ok
+}
+
+// CursorShape is the shape of a cursor.
+type CursorShape uint8
+
+// Shapes.
+const (
+	CursorBlock CursorShape = iota
+	CursorBar
+	CursorUnderline
+)
+
+// Cursor is the state of the cursor.
+type Cursor struct {
+	// X and Y are the position in the active area.
+	X, Y int
+
+	// PendingWrap is set after the last column was written. The next character
+	// is in the next row.
+	PendingWrap bool
+
+	Visible, Blinking bool
+	Shape             CursorShape
+
+	// Style is the style of the next character.
+	Style Style
+}
+
+// Cursor returns the cursor of the active screen.
+func (t *Terminal) Cursor() Cursor {
+	c := &t.terminal.Screen().Cursor
+	shape := CursorBlock
+	switch c.Shape {
+	case screen.CursorBar:
+		shape = CursorBar
+	case screen.CursorUnderline:
+		shape = CursorUnderline
+	}
+	return Cursor{
+		X:           c.X,
+		Y:           c.Y,
+		PendingWrap: c.PendingWrap,
+		Visible:     t.terminal.Modes.Get(mode.CursorVisible),
+		Blinking:    t.terminal.Modes.Get(mode.CursorBlinking),
+		Shape:       shape,
+		Style:       styleOf(c.Style),
+	}
+}
+
+// RGB is a color.
+type RGB struct{ R, G, B uint8 }
+
+// Palette returns the palette.
+func (t *Terminal) Palette() (p [256]RGB) {
+	for i, c := range t.terminal.Colors.Palette.Current {
+		p[i] = RGB(c)
+	}
+	return p
+}
+
+// Foreground, Background, and CursorColor return a color that the program set.
+// ok is false if there is none.
+func (t *Terminal) Foreground() (_ RGB, ok bool) { return dynamic(&t.terminal.Colors.Foreground) }
+
+// Background is like [Terminal.Foreground].
+func (t *Terminal) Background() (_ RGB, ok bool) { return dynamic(&t.terminal.Colors.Background) }
+
+// CursorColor is like [Terminal.Foreground].
+func (t *Terminal) CursorColor() (_ RGB, ok bool) { return dynamic(&t.terminal.Colors.Cursor) }
+
+func dynamic(d *color.DynamicRGB) (RGB, bool) {
+	c, ok := d.Get()
+	return RGB(c), ok
+}
+
+// ScrollTop scrolls the viewport to the oldest row.
+func (t *Terminal) ScrollTop() { t.terminal.ScrollTop() }
+
+// ScrollBottom scrolls the viewport to the active area.
+func (t *Terminal) ScrollBottom() { t.terminal.ScrollBottom() }
+
+// Scroll scrolls the viewport by a number of rows. Up is negative.
+func (t *Terminal) Scroll(rows int) { t.terminal.ScrollDelta(rows) }

@@ -1,0 +1,243 @@
+package vtcore
+
+import (
+	"iter"
+	"strings"
+
+	"github.com/akazwz/vtcore/internal/page"
+	"github.com/akazwz/vtcore/internal/pagelist"
+	"github.com/akazwz/vtcore/internal/point"
+	"github.com/akazwz/vtcore/internal/sgr"
+)
+
+// Area is a part of the rows of the active screen.
+type Area uint8
+
+const (
+	// Active are the rows that programs write to.
+	Active Area = iota
+	// Viewport are the rows that are visible. They are the same, unless the
+	// viewport was scrolled.
+	Viewport
+	// All are all rows, with the scrollback.
+	All
+	// Scrollback are the rows above the active ones.
+	Scrollback
+)
+
+var areas = [...]point.Tag{
+	Active:     point.Active,
+	Viewport:   point.Viewport,
+	All:        point.Screen,
+	Scrollback: point.History,
+}
+
+// Rows yields the rows of an area with their numbers, from 0. The terminal must
+// not change meanwhile.
+func (t *Terminal) Rows(a Area) iter.Seq2[int, Row] {
+	return func(yield func(int, Row) bool) {
+		l := t.terminal.Screen().Pages
+		it := l.RowIterator(pagelist.RightDown, areas[a].At(0, 0), nil)
+		for y := 0; ; y++ {
+			p, ok := it.Next()
+			if !ok || !yield(y, Row{p}) {
+				return
+			}
+		}
+	}
+}
+
+// Text returns the text of an area. Rows end with a newline, unless they are
+// wrapped. Blank cells at their ends, and blank rows at the end, are left out.
+func (t *Terminal) Text(a Area) string {
+	var s strings.Builder
+	newlines := 0
+	for _, r := range t.Rows(a) {
+		text := r.Text()
+		if text != "" {
+			for range newlines {
+				s.WriteByte('\n')
+			}
+			newlines = 0
+			s.WriteString(text)
+		}
+		if !r.Wrapped() {
+			newlines++
+		}
+	}
+	return s.String()
+}
+
+// Row is a row. It is only valid until the terminal changes.
+type Row struct{ pin pagelist.Pin }
+
+// Wrapped reports whether the next row continues this one.
+func (r Row) Wrapped() bool { return r.pin.Row().Wrap() }
+
+// Cells yields the cells with their columns, from 0. Cells after a wide
+// character and before a wrapped one are included, with a width of 0.
+func (r Row) Cells() iter.Seq2[int, Cell] {
+	return func(yield func(int, Cell) bool) {
+		pg := r.pin.Node.Page()
+		row := pg.Row(r.pin.Y)
+		for x, c := range pg.Cells(row) {
+			if !yield(x, newCell(pg, row, x, c)) {
+				return
+			}
+		}
+	}
+}
+
+// Text returns the text of the row. Blank cells at its end are left out, unless
+// it is wrapped.
+func (r Row) Text() string {
+	var b []byte
+	end := 0
+	for _, c := range r.Cells() {
+		if c.Width == 0 {
+			continue
+		}
+		if c.Text == "" {
+			b = append(b, ' ')
+		} else {
+			b = append(b, c.Text...)
+			end = len(b)
+		}
+	}
+	if r.Wrapped() {
+		end = len(b)
+	}
+	return string(b[:end])
+}
+
+// Cell is a cell.
+type Cell struct {
+	// Text is a character with what is combined with it. It is empty if there
+	// is none.
+	Text string
+
+	// Width is the number of columns. It is 0 for cells that a wide character
+	// uses, and 1 for empty ones.
+	Width int
+
+	Style Style
+
+	// Link is the URI of a link, and LinkID its ID, if it has one. Cells of one
+	// link can be in many rows.
+	Link, LinkID string
+}
+
+// Style is how a cell looks. The zero value is the default.
+type Style struct {
+	Fg, Bg         Color
+	Underline      Underline
+	UnderlineColor Color
+
+	Bold, Faint, Italic, Blink, Inverse, Invisible, Strikethrough, Overline bool
+}
+
+// Underline is a kind of underline.
+type Underline uint8
+
+// Kinds of underline.
+const (
+	UnderlineNone Underline = iota
+	UnderlineSingle
+	UnderlineDouble
+	UnderlineCurly
+	UnderlineDotted
+	UnderlineDashed
+)
+
+// ColorKind is the kind of a [Color].
+type ColorKind uint8
+
+const (
+	// ColorDefault is the foreground or background of the terminal.
+	ColorDefault ColorKind = iota
+	// ColorPalette is a color of the palette.
+	ColorPalette
+	// ColorRGB is a color of its own.
+	ColorRGB
+)
+
+// Color is a color of a cell.
+type Color struct {
+	Kind  ColorKind
+	Index uint8 // for ColorPalette
+	RGB   RGB   // for ColorRGB
+}
+
+func colorOf(c page.Color) Color {
+	switch c.Kind() {
+	case page.ColorPalette:
+		return Color{Kind: ColorPalette, Index: c.Palette()}
+	case page.ColorRGB:
+		return Color{Kind: ColorRGB, RGB: RGB(c.RGB())}
+	}
+	return Color{}
+}
+
+var underlines = [...]Underline{
+	sgr.UnderlineNone:   UnderlineNone,
+	sgr.UnderlineSingle: UnderlineSingle,
+	sgr.UnderlineDouble: UnderlineDouble,
+	sgr.UnderlineCurly:  UnderlineCurly,
+	sgr.UnderlineDotted: UnderlineDotted,
+	sgr.UnderlineDashed: UnderlineDashed,
+}
+
+func styleOf(s page.Style) Style {
+	has := func(f page.StyleFlags) bool { return s.Flags&f != 0 }
+	return Style{
+		Fg:             colorOf(s.Fg),
+		Bg:             colorOf(s.Bg),
+		Underline:      underlines[s.Flags.Underline()],
+		UnderlineColor: colorOf(s.Underline),
+		Bold:           has(page.Bold),
+		Faint:          has(page.Faint),
+		Italic:         has(page.Italic),
+		Blink:          has(page.Blink),
+		Inverse:        has(page.Inverse),
+		Invisible:      has(page.Invisible),
+		Strikethrough:  has(page.Strikethrough),
+		Overline:       has(page.Overline),
+	}
+}
+
+func newCell(pg *page.Page, row *page.Row, x int, c page.Cell) (out Cell) {
+	switch c.Wide() {
+	case page.Narrow:
+		out.Width = 1
+	case page.WideChar:
+		out.Width = 2
+	}
+	if cp := c.Codepoint(); cp != 0 {
+		out.Text = string(rune(cp))
+		if c.HasGrapheme() {
+			for _, cp := range pg.LookupGrapheme(row, x) {
+				out.Text += string(rune(cp))
+			}
+		}
+	}
+
+	if id := c.StyleID(); id != 0 {
+		out.Style = styleOf(*pg.Styles.Get(id))
+	}
+	// A cell without text can have a background without a style.
+	switch c.ContentTag() {
+	case page.ContentBgPalette:
+		out.Style.Bg = Color{Kind: ColorPalette, Index: c.BgPalette()}
+	case page.ContentBgRGB:
+		r, g, b := c.BgRGB()
+		out.Style.Bg = Color{Kind: ColorRGB, RGB: RGB{r, g, b}}
+	}
+
+	if c.Hyperlink() {
+		if id, ok := pg.LookupHyperlink(row, x); ok {
+			l := pg.Hyperlink(id)
+			out.Link, out.LinkID = l.URI, l.ID
+		}
+	}
+	return out
+}
