@@ -98,6 +98,19 @@ git checkout FETCH_HEAD
 
 `SlowChecks` 打开时，每次公开的修改之后检查全部登记的 pin 都落在链表内的有效行列上。
 
+### Screen 的光标
+
+来源的 `Screen.Cursor` 除了跟踪的 pin，还缓存行指针和格子指针，每次页变动后由 `cursorReload` 等重新取。Go 的 `screen.Cursor` **只存跟踪的 `*Pin` 和 x、y**，没有缓存，也就没有失效问题：
+
+- 取当前行和格：`Cursor.Row()`、`Cursor.Cell()`，从 pin 现取。一次是“节点、页、行切片、格子切片”几次读取，没有遍历。
+- 热路径（连续写格子）不逐格定位：先用 `Cursor.Page()`、`Page.Row`、`Page.Cells` 取一次，在**一段不会换页存储的代码内**持有 `*Page`、`*Row`、`[]Cell`，按列号写完一整段，再用 `CursorRight` 等一次性移动光标。这些变量不放进任何结构体，不跨函数返回保存。
+- 会换页存储、因而之后必须重新取的调用：`IncreaseCapacity`、`ManualStyleUpdate`、`SetAttribute(s)`、`StartHyperlink`、`CursorSetHyperlink`、`AppendGrapheme`、`SetGraphemes`、`CursorCopy`、`ClonePartialRowGrowCapacity`，一切可能换页的光标移动（上、下、绝对、滚动），以及 `Resize`、`Reset`、擦除。只在本行内左右移动、`ClearCells`、`SplitCellBoundary`、写格子不换存储。
+- 光标的样式编号和链接编号只在光标所在的页里有意义。页变了有两种处理，与来源相同：旧页还在时走 `changePin`（先从旧页释放，再加到新页），旧页已经没了时走 `pageReplaced`（不碰旧页，直接加到新页）。哪些操作属于哪一种写在各函数里。
+- 来源在 `splitForCapacity` 里临时把 pin 指回已移走的行，靠旧的行指针标脏。Go 没有旧指针，改为不标已不存在的那一行，只标新行。
+- 来源的 `cursorCopy` 复制光标时连对方的行指针一起复制，于是随后标脏的是对方屏幕的行，自己的旧行没有标。Go 按光标 pin 标自己的旧行（见“疑似来源缺陷”）。
+
+`SlowChecks` 打开时 `Screen.AssertIntegrity` 核对 x、y 与 pin 一致，样式和链接编号在所在页里有引用。
+
 节点可以重用（裁剪历史时把第一页变成最后一页），因此指针相等不代表同一页，必须连同序号比较，这与来源相同。
 
 ## 页压缩
@@ -173,7 +186,7 @@ git checkout FETCH_HEAD
 | 增加容量、压紧、拆页、重排里 pin 的归属比较节点，不比较页 | 来源在拆页和重排拆行时取 `node.page()` 比较，会顺带把无关的压缩页解压。结果相同，不解压 |
 | 缩小列数和行数不再分两处设上限 | 来源的 `resizeWithoutReflow` 在不重排时自己设，重排时由外层设；Go 统一由 `Resize` 设 |
 | 没有 `Builder.deinit`、`PageList.deinit`、`MemoryPool` 共享 | 由 GC 回收 |
-| `highlight.Untracked` 暂以 `pagelist.Highlight` 出现 | 只有 `SemanticHighlight` 的返回值用到；`highlight.zig` 移植时决定归属 |
+| `highlight.zig` 的三种范围放在 `pagelist` 里（`Highlight`、`TrackedHighlight`、`FlatHighlight`） | 它们只由 pin 组成，跟踪属于 `List`；`List.SemanticHighlight` 返回其中一种，单独成包会循环引用 |
 | 引用计数超过 65535 时崩溃 | 来源的调试构建也崩溃，发布构建未定义 |
 
 ## 疑似来源缺陷

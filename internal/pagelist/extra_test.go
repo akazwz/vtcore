@@ -1524,3 +1524,44 @@ func TestReflowSameStyleIDOfPages(t *testing.T) {
 		}
 	}
 }
+
+// highlight.zig has no tests.
+func TestHighlight(t *testing.T) {
+	l := newList(t, Options{Cols: 80, Rows: 24})
+	fillLastPage(l)
+	l.growRows(3)
+	expectEq(t, l.countPages(), 2)
+
+	first, last := l.First(), l.Last()
+	h := Highlight{Pin{Node: first, Y: first.Rows() - 2, X: 7}, Pin{Node: last, Y: 1, X: 3}}
+	expect(t, h.Eql(h))
+	expect(t, !h.Eql(Highlight{h.Start, h.End.Left(1)}))
+	expect(t, !h.Eql(Highlight{h.Start.Left(1), h.End}))
+
+	f := h.Flatten()
+	expectSlice(t, f.Chunks, []FlatChunk{
+		{first, first.serial, first.Rows() - 2, first.Rows()},
+		{last, last.serial, 0, 2},
+	})
+	expectEq(t, f.TopX, 7)
+	expectEq(t, f.BottomX, 3)
+	expect(t, f.StartPin().Eql(h.Start))
+	expect(t, f.EndPin().Eql(h.End))
+	expect(t, f.Highlight().Eql(h))
+
+	c := f.Clone()
+	expectSlice(t, c.Chunks, f.Chunks)
+	c.Chunks[0].Start = 0
+	expectEq(t, f.Chunks[0].Start, first.Rows()-2)
+
+	n := len(l.TrackedPins())
+	tr := h.Track(l)
+	expectEq(t, len(l.TrackedPins()), n+2)
+	expect(t, tr.Start.Eql(h.Start))
+	expect(t, tr.End.Eql(h.End))
+	l.EraseRow(point.Screen.At(0, 0))
+	expectEq(t, tr.Start.Y, h.Start.Y-1)
+	expectEq(t, tr.End.Y, h.End.Y-1)
+	tr.Untrack(l)
+	expectEq(t, len(l.TrackedPins()), n)
+}

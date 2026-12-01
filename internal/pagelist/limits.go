@@ -120,3 +120,9 @@ func (l *List) SetMaxLines(v *int) {
 	l.limits.lines.set(v)
 	l.enforce(limitLines, reclaim)
 }
+
+// Limits returns the configured limits of the scrollback. They are the highest
+// int if there is no limit.
+func (l *List) Limits() (bytes, lines int) {
+	return l.limits.bytes.explicit, l.limits.lines.explicit
+}

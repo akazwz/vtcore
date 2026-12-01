@@ -144,3 +144,7 @@ func (r *Row) Reset() {
 	assert(!r.ManagedMemory())
 	*r = *r&rowCellsMask | rowDirtyBit
 }
+
+// ResetMetadata resets the metadata except for the dirty and the blank flag. It
+// also resets the flags for managed memory.
+func (r *Row) ResetMetadata() { *r &= rowCellsMask | rowDirtyBit | rowBlankBit }

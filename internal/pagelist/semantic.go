@@ -9,9 +9,6 @@ import (
 	"github.com/akazwz/vtcore/internal/point"
 )
 
-// Highlight is a range of cells. Start is not after End.
-type Highlight struct{ Start, End Pin }
-
 // SemanticHighlight returns the range of a type of content for the prompt that
 // starts at the row of a pin. The range of input can include prompts of its
 // continuation lines. ok is false if there is none.

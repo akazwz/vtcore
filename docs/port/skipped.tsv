@@ -31,3 +31,6 @@ terminal/PageList.zig	PageList memory pool never touches idle page memory	测的
 terminal/PageList.zig	PageList memory pool fast path does not allocate	测的是预热的页池不再调用分配器，Go 的页池没有预热。TestPoolKeepsMemory 测 Go 的页池
 terminal/compress.zig	(anonymous 1)	空测试，只引用子文件以触发其测试
 terminal/compress/lz4.zig	(anonymous 1)	空测试，只引用子文件以触发其测试
+terminal/Tabstops.zig	Tabstops: resize alloc failure preserves state	测的是分配失败，Go 里没有这个状态
+terminal/Screen.zig	Screen: resize errors preserve state	测的是分配失败，Go 的 Resize 没有错误
+terminal/Screen.zig	Screen setAttributes failure restores the previous style	来源在查找样式之前注入一次失败。Go 里能发生的失败只有页已满，那时旧样式也加不回去，来源同样退到默认样式。TestSetAttributesNoRoom 测这两种结果

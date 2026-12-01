@@ -279,3 +279,56 @@ func (l *List) erasePage(n *Node, mode destroyMode) {
 	l.pages.remove(n)
 	l.destroyNode(n, mode)
 }
+
+// RotateRowsUp moves the rows of a node from top+1 to bottom up by one, with
+// their pins, and the row at top to bottom. That row becomes blank and must
+// already be cleared. The pin keep does not move. The page is dirty after it.
+//
+// This is the part of Screen.cursorScrollRegionUp that changes the list. It is
+// like [List.EraseRowBounded] within one page.
+func (l *List) RotateRowsUp(node *Node, top, bottom int, keep *Pin) {
+	pg := node.Page()
+	l.InvalidateNodeLayout(node)
+	rows := pg.Rows()[top : bottom+1]
+	rows[0].Reset()
+	rotateOnce(rows)
+	pg.Dirty = true
+
+	if l.viewport == ViewportPin && l.viewportPinRowOffset != unknownOffset {
+		p := l.viewportPin
+		if p.Node == node && p.Y >= top && p.Y <= bottom && p.Y != 0 {
+			l.viewportPinRowOffset--
+		}
+	}
+
+	for _, p := range l.tracked.pins {
+		if p.Node != node || p == keep || p.Y < top || p.Y > bottom {
+			continue
+		}
+		if p.Y == 0 {
+			p.X = 0
+		} else {
+			p.Y--
+		}
+	}
+}
+
+// RotateRowsDown moves the rows of a node from top down by one, and the last
+// row to top. Pins do not move.
+func (l *List) RotateRowsDown(node *Node, top int) {
+	l.InvalidateNodeLayout(node)
+	l.rotateRowsDown(node, top)
+}
+
+// RotateNewRowsDown is [List.RotateRowsDown] for a page that was just added.
+// Nothing can refer to its rows, so its generation stays.
+func (l *List) RotateNewRowsDown(node *Node) { l.rotateRowsDown(node, 0) }
+
+func (l *List) rotateRowsDown(node *Node, top int) {
+	pg := node.Page()
+	rows := pg.Rows()[top:]
+	last := rows[len(rows)-1]
+	copy(rows[1:], rows)
+	rows[0] = last
+	pg.Dirty = true
+}

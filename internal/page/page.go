@@ -861,6 +861,15 @@ func (p *Page) addString(b []byte) (span, bool) {
 	return s, ok
 }
 
+// StringFits reports whether there is room for a string of n bytes.
+func (p *Page) StringFits(n int) bool {
+	s, ok := p.strings.alloc(n)
+	if ok {
+		p.strings.free(s)
+	}
+	return ok
+}
+
 // InsertHyperlink adds a hyperlink and takes a reference. The strings must not
 // be empty.
 func (p *Page) InsertHyperlink(link Hyperlink) (HyperlinkID, error) {
