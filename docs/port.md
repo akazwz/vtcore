@@ -32,7 +32,7 @@ git checkout FETCH_HEAD
 | 层 | 内容 | 状态 |
 | --- | --- | --- |
 | 1 | 控制码解析：UTF-8、状态机、SGR、全部 OSC、颜色 | 完成 |
-| 2 | Unicode：宽度、字素簇，含表的生成 | 未开始 |
+| 2 | Unicode：宽度、字素簇，含表的生成 | 完成 |
 | 3 | 页内存：offset、hash map、ref counted set、bitmap allocator、style、hyperlink、page | 未开始 |
 | 4 | PageList、point、Tabstops、Selection、Screen、ScreenSet | 未开始 |
 | 5 | modes、ansi、csi、charsets、设备报告、stream、DCS、APC、Kitty 协议 | 未开始 |
@@ -67,7 +67,7 @@ git checkout FETCH_HEAD
 | 小表（状态转换表、默认调色板） | 包初始化时用普通函数算，代码和来源逐行对应 |
 | OSC 编号状态 | 由编号清单在初始化时生成前缀状态机，来源是手写枚举；测试逐个状态核对 |
 | X11 颜色 | 嵌入 `rgb.txt`，首次用到时解析 |
-| Unicode 表 | `go generate` 从 Unicode 数据生成 Go 源文件并提交，数据版本与来源构建所用版本一致 |
+| Unicode 表 | `go generate ./internal/unicode` 从 Unicode 数据生成 `tables.go` 并提交。数据是 18.0.0，与来源锁定的 uucode（`1fb73433bba5d93366c57f23ff2e9d7939746500`）自带的文件、unicode.org 的文件逐字节相同；推导规则照 uucode 的 `components.zig` 和来源的 `uucode_config.zig`。数据原文压缩后放在 `internal/unicode/ucd/`，只有生成器和测试会引用，读取时核对 SHA-256 |
 | 按类型、按选项展开的函数 | 热路径手写或代码生成，其余用普通参数 |
 
 ## SIMD
@@ -87,6 +87,8 @@ git checkout FETCH_HEAD
 - 读屏幕用迭代器和值类型，不暴露页和指针。
 - 对外的事件（标题、通知、剪贴板、状态、要写回 PTY 的回复）用一个带方法的接口或回调结构，未实现的方法有默认行为。
 - 命令里的字符串是拷贝，不引用解析器的缓冲区。
+
+码点在内部用 `uint32`：来源是 21 位整数，字素和格子里也这样存。
 
 没有显式分配器：来源里“没有分配器”“分配失败”的分支都不存在。来自不可信输入的长度上限全部保留。
 

@@ -178,21 +178,21 @@
 | terminal/tmux.zig | 7 | 1 | 0 | 不移植 |  | tmux 控制模式 | terminal/tmux/control, terminal/tmux/layout, terminal/tmux/output, terminal/tmux/viewer |
 | terminal/x11_color.zig | 51 | 2 | 2 | 已移植 | internal/color/x11.go |  | terminal/color |
 | terminal/xt_checksum.zig | 125 | 12 | 0 | 未开始 |  |  | terminal/PageList, terminal/Screen, terminal/Selection, terminal/Terminal, terminal/page, terminal/point, terminal/style |
-| unicode/grapheme.zig | 150 | 8 | 0 | 未开始 |  |  | unicode/props_table |
-| unicode/lut.zig | 132 | 0 | 0 | 未开始 |  |  |  |
-| unicode/main.zig | 13 | 2 | 0 | 未开始 |  |  | unicode/grapheme, unicode/lut, unicode/props, unicode/props_table, unicode/utf8 |
-| unicode/props.zig | 33 | 0 | 0 | 未开始 |  |  |  |
-| unicode/props_table.zig | 11 | 0 | 0 | 未开始 |  |  | unicode/lut, unicode/props |
-| unicode/props_uucode.zig | 46 | 1 | 0 | 未开始 |  |  | unicode/lut, unicode/props |
-| unicode/symbols_table.zig | 10 | 0 | 0 | 未开始 |  |  | unicode/lut |
-| unicode/symbols_uucode.zig | 30 | 1 | 0 | 未开始 |  |  | unicode/lut |
-| unicode/utf8.zig | 17 | 1 | 0 | 未开始 |  |  | simd/main |
+| unicode/grapheme.zig | 150 | 8 | 8 | 已移植 | internal/unicode/grapheme.go |  | unicode/props_table |
+| unicode/lut.zig | 132 | 0 | 0 | 已移植 | internal/unicode/{props,gen/main}.go |  |  |
+| unicode/main.zig | 13 | 2 | 1 | 已移植 | internal/unicode/props.go |  | unicode/grapheme, unicode/lut, unicode/props, unicode/props_table, unicode/utf8 |
+| unicode/props.zig | 33 | 0 | 0 | 已移植 | internal/unicode/props.go |  |  |
+| unicode/props_table.zig | 11 | 0 | 0 | 已移植 | internal/unicode/tables.go | 提交生成结果 | unicode/lut, unicode/props |
+| unicode/props_uucode.zig | 46 | 1 | 1 | 已移植 | internal/unicode/{ucd/ucd,gen/main}.go |  | unicode/lut, unicode/props |
+| unicode/symbols_table.zig | 10 | 0 | 0 | 不移植 |  | 只有绘制用到 | unicode/lut |
+| unicode/symbols_uucode.zig | 30 | 1 | 0 | 不移植 |  | 只有绘制用到 | unicode/lut |
+| unicode/utf8.zig | 17 | 1 | 1 | 已移植 | internal/unicode/utf8.go |  | simd/main |
 | simd/base64.zig | 155 | 8 | 0 | 未开始 |  |  | simd/base64_scalar |
 | simd/base64_scalar.zig | 124 | 0 | 0 | 未开始 |  |  |  |
-| simd/codepoint_width.zig | 9 | 1 | 0 | 未开始 |  |  |  |
+| simd/codepoint_width.zig | 9 | 1 | 1 | 已移植 | internal/unicode/props.go | 查表，没有 SIMD 版 |  |
 | simd/index_of.zig | 17 | 1 | 0 | 未开始 |  |  |  |
 | simd/main.zig | 11 | 1 | 0 | 未开始 |  |  | simd/base64, simd/codepoint_width, simd/index_of, simd/utf8_count, simd/vt |
-| simd/utf8_count.zig | 13 | 1 | 0 | 未开始 |  |  |  |
+| simd/utf8_count.zig | 13 | 1 | 1 | 已移植 | internal/unicode/utf8.go | 用标准库，没有 SIMD 版 |  |
 | simd/vt.zig | 116 | 21 | 0 | 未开始 |  |  | simd/index_of |
 | lib/parse_int.zig | 36 | 1 | 1 | 已移植 | internal/num/num.go |  |  |
 | os/string_encoding.zig | 101 | 18 | 18 | 已移植 | internal/osc/encoding.go | urlPercentEncode 由 OSC 8 的输出端用到，随 formatter 移植 |  |

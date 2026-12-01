@@ -39,3 +39,14 @@ terminal/main.zig	excluded		Zig 包入口
 terminal/lib.zig	excluded		C 与 Zig 双目标的类型工具
 terminal/build_options.zig	excluded		Zig 构建选项
 terminal/mem.zig	excluded		Zig 内存工具，Go 由运行时负责
+unicode/grapheme.zig	ported	internal/unicode/grapheme.go	
+unicode/lut.zig	ported	internal/unicode/{props,gen/main}.go	
+unicode/main.zig	ported	internal/unicode/props.go	
+unicode/props.zig	ported	internal/unicode/props.go	
+unicode/props_table.zig	ported	internal/unicode/tables.go	提交生成结果
+unicode/props_uucode.zig	ported	internal/unicode/{ucd/ucd,gen/main}.go	
+unicode/utf8.zig	ported	internal/unicode/utf8.go	
+unicode/symbols_table.zig	excluded		只有绘制用到
+unicode/symbols_uucode.zig	excluded		只有绘制用到
+simd/codepoint_width.zig	ported	internal/unicode/props.go	查表，没有 SIMD 版
+simd/utf8_count.zig	ported	internal/unicode/utf8.go	用标准库，没有 SIMD 版

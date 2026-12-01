@@ -12,3 +12,4 @@ terminal/osc/parsers/unknown.zig	OSC unknown: fixed tier does not allocate	Go �
 terminal/osc/parsers/unknown.zig	OSC unknown: large limit without allocator uses fixed buffer	Go 没有显式分配器，不存在这个状态
 terminal/osc/parsers/unknown.zig	OSC unknown: allocation failure falls back to fixed buffer	Go 没有显式分配器，不存在这个状态
 terminal/osc/parsers/unknown.zig	OSC unknown: allocation failure while growing truncates	Go 没有显式分配器，不存在这个状态
+unicode/main.zig	(anonymous 1)	空测试，只引用子文件以触发其测试
