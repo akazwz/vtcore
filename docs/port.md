@@ -36,12 +36,12 @@ git checkout FETCH_HEAD
 | 2 | Unicode：宽度、字素簇，含表的生成 | 完成 |
 | 3 | 页内存：offset、hash map、ref counted set、bitmap allocator、style、hyperlink、page | 完成 |
 | 4 | PageList、point（连同它用到的 compress）、Tabstops、highlight、Selection、Screen、ScreenSet，以及 Screen 必需的 ansi、charsets、Kitty 键盘状态、Kitty 图片的存储、formatter 的前三层 | 完成 |
-| 5 | modes、csi、设备报告、stream、DCS、APC、其余 Kitty 协议 | 未开始 |
-| 6 | Terminal、stream_terminal、continuation | 未开始 |
+| 5 | modes、csi、设备报告、stream（连同 stream_continuation）、DCS、APC、Kitty 图片；Kitty 剪贴板、拖放 | 剪贴板（OSC 5522）和拖放（OSC 72）未开始，其余完成 |
+| 6 | Terminal、stream_terminal | 未开始 |
 | 7 | snapshot、render、formatter 里的 TerminalFormatter（compress 随 PageList 完成） | 未开始 |
 | 8 | search、SelectionGesture、input（按键、鼠标、粘贴编码） | 未开始 |
 
-`dcs.zig` 依赖 tmux 控制模式的入口，移植时只去掉这一支。`apc/glyph` 依赖 `font/Glyph.zig` 和 `font/opentype/glyf.zig` 的数据结构，到第 5 层时把需要的部分列进范围。
+`dcs.zig` 依赖 tmux 控制模式的入口，只去掉这一支。`apc/glyph` 依赖 `font/opentype/glyf.zig` 的解码，已列进对账范围并移植；`font/Glyph.zig` 是绘制，只取用到的字段，登记为不移植。
 
 ### 只移了一部分的文件
 
@@ -50,11 +50,15 @@ git checkout FETCH_HEAD
 | 来源 | 已有 | 还缺 | 为什么现在移 |
 | --- | --- | --- | --- |
 | `formatter.zig` | 页、列表、屏幕三层，`PinMap`（`internal/formatter`、`screen.Formatter`）。127 个测试里 105 个以 `zig-pending` 移植，用测试里的简易控制码解释器代替 Terminal | `TerminalFormatter` 和名字以 `Terminal` 开头的 22 个测试 | `Screen` 的取文本靠它 |
-| `kitty/graphics_storage.zig` | 图片、放置、占用与淘汰、相对放置、动画推进、擦历史（`graphics.Storage`）。76 个测试里 24 个以 `zig-pending` 移植 | 分块加载 `loading`、转成 RGBA、边界内滚动、删除命令、清屏、放置的几何计算；它们要 Terminal 的尺寸、滚动区或加载代码 | `Screen` 持有它 |
-| `kitty/graphics_image.zig` | `Image`、`Data`、`Limits`、`Rect` | `LoadingImage`（解压、PNG、文件、共享内存）和它的 40 个测试 | 存储要这些类型 |
-| `kitty/graphics_command.zig` | `Format`、`Compression` 两个枚举 | 其余 | 同上 |
+| `kitty/graphics_storage.zig` | 全部代码（`internal/kitty/graphics/{storage,delete,placement}.go`）。76 个测试里 75 个以 `zig-pending` 移植，用测试里没有文字的终端 | “插入、删除行不移动放置”这一个测试；滚动边界、清屏、擦历史的测试要在真正的 Terminal 上重跑 | `Screen` 持有它 |
 
-图片存储的方法在来源里要整个 `Screen`，只用到它的 `pages`。Go 里传 `*pagelist.List`，所以 `graphics` 不依赖 `screen`。
+图片存储的方法在来源里要整个 `Screen` 或 `Terminal`，只用到它的 `pages`、尺寸、光标和滚动区。Go 里传 `*pagelist.List` 或 `graphics.View`（这几样的值），执行命令时用接口 `graphics.Terminal`，所以 `graphics` 不依赖 `screen`。
+
+## 流的动作
+
+来源的处理器用编译期的动作标签分发。Go 里 `stream.Handler` 是接口，一个动作一个方法，只差参数的合并（擦除、保护模式、键盘标志等）；`stream.Nop` 供嵌入。可选的 `stream.RawHandler` 对应来源的 `vtRaw`：先拿到解析器的原始动作，可以跳过，这时不走快路径。来源可选的 `vtPrintAscii` 在 Go 里是必需的 `PrintASCII`。
+
+流的快路径直接改解析器的状态，这些方法放在 `internal/parser/fast.go`，只给 `stream` 用。测试把每个输入用三种方式跑一遍：整段、逐字节、全部走状态表。
 
 ## 内存布局
 
@@ -194,7 +198,7 @@ Kitty 图片协议有四种传输方式。命令来自不可信的终端输出�
 
 ## SIMD
 
-来源用到 SIMD 的是：扫描到控制码为止并解码 UTF-8、找字节、数码点、码点宽度、base64。每个都写两份：
+来源用到 SIMD 的是：扫描到控制码为止并解码 UTF-8、找字节、数码点、码点宽度、base64。现在只有普通写法，没有测过的 SIMD 版。要加时每个写两份：
 
 - `xxx_scalar.go`：普通写法，默认使用，`//go:build !goexperiment.simd`
 - `xxx_simd.go`：用标准库 `simd`，`//go:build goexperiment.simd`
@@ -248,6 +252,16 @@ Kitty 图片协议有四种传输方式。命令来自不可信的终端输出�
 | `cursorCopy` 失败时样式退到默认，编号为 0 | 来源恢复成已经释放的编号。用例 `TestCursorCopyNoRoom` |
 | `Resize`、滚动、设置光标没有错误返回；样式、链接、字素仍会返回 `ErrOutOfSpace` | 没有分配失败 |
 | `Screen.Resize` 的 `PromptRedraw` 是自己的枚举，零值是不重画 | `osc.Redraw` 的零值是重画 |
+| 没有日志 | 来源对不支持的输入写日志。Go 里忽略，行为相同 |
+| `decode`（UTF-8 到控制码为止）、找字节、base64 没有 SIMD 版 | 见“SIMD”。行为照默认的 SIMD 构建 |
+| base64 跳过空白、要求填充完整 | 来源默认用 simdutf，就是这样；没有 SIMD 时它不跳过空白、忽略填充。逐条对照 simdutf 的标量代码，测试 `TestLoose` |
+| `RawHandler.Raw` 只返回是否跳过 | 来源的 `vtRaw` 还能返回错误，等于跳过 |
+| 延续没有写入失败和分配失败 | 追加到切片 |
+| DECRQSS 的值由 `dcs.Settings` 传入 | 来源传整个 Terminal |
+| Kitty 图片的 `Response.Message` 为空表示 OK | 不必比较字符串 |
+| glyph 的 `Entry.Constraint` 只有用到的尺寸、对齐和边距 | 其余是绘制的默认值 |
+| 占位格的图片没有像素、网格为 0 时不画 | 来源把 NaN 转成整数，调试构建崩溃 |
+| 图片怎样从文件和共享内存读 | 见“图片从哪里读” |
 | 没有 `StringMap` | `SelectionString` 直接接受 `PinMap`；它的正则搜索用 oniguruma，随搜索决定 |
 | 引用计数超过 65535 时崩溃 | 来源的调试构建也崩溃，发布构建未定义 |
 
@@ -271,3 +285,13 @@ Kitty 图片协议有四种传输方式。命令来自不可信的终端输出�
 | `ImageStorage.setLimit(0)` | `dirty` 归零再加一；它的注释说从不归零，消费者可能看到重复的值 | 关闭图片 | 无，Go 相同 |
 | `PageFormatter.appendBlankPoints` | 一串空白变成空格时，坐标从最后一格往前排，第一个空格对应最后一个空白格 | 两个以上连续空白 | `TestFormatPageBlankPoints`，Go 相同 |
 | `highlight.Flattened.init` | 返回值写了不存在的字段 `end_x`，有人调用就编译失败；现在没有调用者 | 调用它 | 无，Go 按 `bot_x` 实现 |
+| `Stream.csiDispatch` 的 `K` | 参数要小于 3，所以 `EL 4`（`right_unless_pending_wrap`）永远不会分发，虽然动作和枚举都有 | `CSI 4 K` | `TestCSI`，Go 相同 |
+| `Parser`（DCS 的参数）与流的快路径 | 快路径用“或 1”记有没有数字，状态表用 8 位计数，256 位数字时回绕。同一个 CSI 走不同路径结果不同 | 一个参数恰好 256 位数字，且经过 `vtRaw` 以外的状态表路径 | `TestLongParams`、`TestParamDigitCounterWraps`，Go 相同 |
+| `graphics_command.Parser` | 一个键不合法或值太长后，`,` 进入“忽略键”的状态，后面所有的键都被忽略 | `hello=1,i=5` 里的 `i` | `TestKeysAfterLongKey`，Go 相同 |
+| `LoadingImage.readFile` | 打开 FIFO 会一直等写入方 | 打开了文件传输，路径是 FIFO | `TestFIFO`，Go 不等 |
+| `LoadingImage.decompressZlib`、`readFile` | 按命令里声明的宽高或 `S` 先分配，最多 400 MiB | 几十字节的命令 | 无，Go 不先分配 |
+| `LoadingImage.readSharedMemory` | 映射后对方缩短对象，读取时收到 SIGBUS | Linux，打开了共享内存 | 无，Go 用 `pread` |
+| `graphics_exec.completeAnimationFrame` | 用 `generation` 判断图片是否被换掉，而它在显示的帧变化时也会变（`transmission` 才只随传输变）。分块传帧期间动画播放一帧，这一帧就报“image not found” | 正在播放的动画再分块传帧 | `TestExecFrameReplaced`，Go 相同 |
+| `ImageStorage.deleteAnimationFrame` | 删除的下标按“根帧之后的帧”算，却与以根帧为 0 的当前下标比较，差一：删当前帧不刷新，删它后面那一帧反而当作删了当前帧 | 删除第 2 帧及以后的帧 | `TestDeleteFrames`，Go 相同 |
+| `ImageStorage.convertImageToRgba` | 转成 RGBA 后占用变大，不检查上限 | 上限附近的 RGB 图片变成动画 | 无，Go 相同 |
+| `graphics_unicode.renderPlacement` | 浮点误差使本应为 0 的大小略大于 0，返回宽或高为 0 而不是“不画” | 恰好从图片末尾开始的格子 | `TestRenderRuns`，Go 相同 |

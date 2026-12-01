@@ -15,6 +15,9 @@ Ghostty's MIT license is in [third_party/ghostty/LICENSE](third_party/ghostty/LI
 The X11 color table is under the license in
 [third_party/x11-rgb/COPYING](third_party/x11-rgb/COPYING).
 
+The blending of image pixels is ported from [Wuffs](https://github.com/google/wuffs),
+whose license is in [third_party/wuffs/LICENSE-MIT](third_party/wuffs/LICENSE-MIT).
+
 ## Scope
 
 - Control sequence parsing

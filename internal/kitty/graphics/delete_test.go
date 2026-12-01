@@ -913,3 +913,79 @@ func TestSizes(t *testing.T) {
 	is(t, must(tm.l.PointFromPin(point.Active, r.BottomRight)), point.Active.At(9, 9))
 	is(t, okOf(Placement{Columns: 1, Rows: 1}.Rect(&Image{}, tm.size)), false)
 }
+
+// zig-pending: terminal/kitty/graphics_storage.zig: storage: stale pending completion loses to delete replacement and eviction
+func TestPendingStale(t *testing.T) {
+	tm := newTerm(t, 3, 3)
+	tm.limit = 8
+	deleted := tm.addPending(Image{ID: 1, Data: PendingData(4)})
+	tm.del(byID(1, 0, true))
+	expect(t, !deleted.Complete(tm.Storage, []byte("gone")))
+
+	replaced := tm.addPending(Image{ID: 2, Data: PendingData(4)})
+	tm.add(Image{ID: 2, Data: Complete([]byte("live"))})
+	expect(t, !replaced.Complete(tm.Storage, []byte("late")))
+	tm.data(2, []byte("live")...)
+
+	evicted := tm.addPending(Image{ID: 3, Data: PendingData(4)})
+	tm.add(Image{ID: 4, Data: Complete([]byte("12345678"))})
+	expect(t, !has(tm.images, 3))
+	expect(t, !evicted.Complete(tm.Storage, []byte("late")))
+}
+
+// zig-pending: terminal/kitty/graphics_storage.zig: storage: replacement reuses pending reservation and removes placements
+func TestPendingReplaced(t *testing.T) {
+	tm := newTerm(t, 3, 3)
+	tm.limit = 12
+	pins := tm.pins()
+	p := tm.addPending(Image{ID: 1, Width: 2, Height: 1, Format: RGBA, Data: PendingData(8)})
+	tm.place(1, 1, tm.at(1, 1))
+	tm.add(Image{ID: 2, Data: Complete([]byte("keep"))})
+
+	tm.add(Image{ID: 1, Width: 2, Height: 1, Format: RGBA, Data: Complete([]byte("12345678"))})
+	tm.after(2, 0, pins)
+	is(t, tm.images[1].PlacementCount(), 0)
+	is(t, tm.totalBytes, 12)
+	expect(t, !p.Complete(tm.Storage, []byte("snapshot")))
+
+	tm.add(Image{ID: 1, Data: Complete([]byte("1234567890"))})
+	tm.counts(1, 0)
+	expect(t, has(tm.images, 1))
+	is(t, tm.totalBytes, 10)
+	tm.del(byID(1, 0, true))
+	tm.counts(0, 0)
+}
+
+// zig-pending: terminal/kitty/graphics_storage.zig: storage: pending animation frames
+func TestPendingAnimationFrames(t *testing.T) {
+	tm := newTerm(t, 3, 3)
+	p := tm.addPending(Image{ID: 1, Width: 1, Height: 1, Format: RGBA, Data: PendingData(4)})
+	a := &Animation{State: Running, Current: 2, Frames: []Frame{{Gap: 10, PendingLen: 4}, {Gap: 10, PendingLen: 4}}}
+	noErr(t, tm.ReserveAnimation(tm.l, 1, a.FrameBytes()))
+	img := tm.images[1]
+	img.Animation = a
+	tm.place(1, 1, tm.at(0, 0))
+	is(t, tm.totalBytes, 12)
+	is(t, img.StorageSize(), 12)
+
+	expect(t, p.Complete(tm.Storage, []byte("base")))
+	expect(t, img.RenderData().Pending())
+	_, ok := img.FrameData(3)
+	expect(t, !ok)
+	tm.idleTick(0)
+
+	expect(t, !p.CompleteFrame(tm.Storage, 2, []byte("short")))
+	expect(t, !p.CompleteFrame(tm.Storage, 4, []byte("none")))
+	expect(t, !p.CompleteFrame(tm.Storage, 1, []byte("none")))
+
+	g := img.Generation
+	expect(t, p.CompleteFrame(tm.Storage, 3, []byte("two!")))
+	expect(t, img.Generation != g)
+	b, _ := img.RenderData().Bytes()
+	is(t, string(b), "two!")
+	tm.idleTick(0)
+
+	tm.Delete(tm.View(), Delete{What: DeleteFrames, Identifiers: Identifiers{ImageID: 1}, Frame: 2})
+	is(t, tm.totalBytes, 8)
+	tm.tick(0)
+}

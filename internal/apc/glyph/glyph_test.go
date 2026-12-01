@@ -555,7 +555,7 @@ func TestOutlineErrors(t *testing.T) {
 
 func TestNewEntryOptions(t *testing.T) {
 	for opts, want := range map[string]error{
-		"": nil, "upm=0": ErrInvalidOptions, "aw=0": ErrInvalidOptions, "lh=0": ErrInvalidOptions, "upm=x": ErrInvalidOptions,
+		"": nil, "upm=x;aw=1;lh=1": ErrInvalidOptions, "upm=1;aw=x": ErrInvalidOptions, "upm=0": ErrInvalidOptions, "aw=0": ErrInvalidOptions, "lh=0": ErrInvalidOptions, "upm=x": ErrInvalidOptions,
 		"upm=0;aw=1;lh=1": ErrInvalidOptions, "aw=x": ErrInvalidOptions, "lh=x": ErrInvalidOptions, "width=3": ErrInvalidOptions,
 		"size=x": ErrInvalidOptions, "align=x": ErrInvalidOptions, "pad=x": ErrInvalidOptions, "fmt=x": ErrInvalidOptions,
 		"fmt=colrv0": ErrUnsupportedFormat, "fmt=colrv1": ErrUnsupportedFormat, "fmt=glyf": nil,
@@ -572,6 +572,12 @@ func TestNewEntryOptions(t *testing.T) {
 		isErr(t, err, nil)
 		eq(t, e.Constraint, Constraint{Size: want, AlignVertical: AlignStart})
 	}
+}
+
+func TestConstants(t *testing.T) {
+	eq(t, maxPayload, 65536)
+	eq(t, maxGlyfAllocation, 65536)
+	eq(t, MaxEntries, 1024)
 }
 
 func TestPrivateUse(t *testing.T) {

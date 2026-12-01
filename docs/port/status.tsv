@@ -94,7 +94,7 @@ terminal/kitty/graphics_command.zig	ported	internal/kitty/graphics/command.go
 terminal/kitty/graphics_pixel.zig	ported	internal/kitty/graphics/pixel.go	混合公式取自 Wuffs
 terminal/kitty/windows.zig	ported	internal/kitty/graphics/windows.go	
 terminal/kitty/graphics_image.zig	ported	internal/kitty/graphics/{image,load,system_*}.go	不含只给调试用的 debugDump、withoutData；PNG 由调用方解码
-terminal/sys.zig	ported	internal/kitty/graphics/load.go	PNG 解码是存储的字段；安全随机数用 crypto/rand
+terminal/sys.zig	ported	internal/kitty/graphics/load.go	PNG 解码是存储的字段；随机数没有可替换的来源，用到时直接用 crypto/rand
 terminal/kitty/graphics_exec.zig	ported	internal/kitty/graphics/exec.go	终端改为接口
 terminal/kitty/graphics_unicode.zig	ported	internal/kitty/graphics/{unicode,diacritics}.go	
 terminal/kitty/graphics_render.zig	ported	internal/kitty/graphics/unicode.go	

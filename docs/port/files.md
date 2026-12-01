@@ -15,12 +15,12 @@
 | terminal/Terminal.zig | 3419 | 511 | 0 | 未开始 |  |  | simd/main, terminal/PageList, terminal/Screen, terminal/ScreenSet, terminal/Tabstops, terminal/ansi, terminal/apc/glyph, terminal/charsets, terminal/color, terminal/csi, terminal/hyperlink, terminal/kitty, terminal/lib, terminal/modes, terminal/mouse, terminal/osc, terminal/page, terminal/point, terminal/sgr, terminal/size, terminal/stream_terminal, terminal/style, terminal/xt_checksum, unicode/main |
 | terminal/UTF8Decoder.zig | 46 | 3 | 3 | 已移植 | internal/parser/utf8.go |  |  |
 | terminal/ansi.zig | 68 | 0 | 0 | 已移植 | internal/ansi/ansi.go |  | terminal/lib |
-| terminal/apc/glyph/Glossary.zig | 198 | 11 | 0 | 未开始 |  |  | terminal/apc/glyph/request |
-| terminal/apc/glyph/execute.zig | 108 | 12 | 0 | 未开始 |  |  | terminal/apc/glyph/Glossary, terminal/apc/glyph/request, terminal/apc/glyph/response |
-| terminal/apc/glyph/request.zig | 391 | 19 | 0 | 未开始 |  |  | terminal/fraction |
-| terminal/apc/glyph/response.zig | 123 | 12 | 0 | 未开始 |  |  |  |
-| terminal/apc/glyph.zig | 9 | 1 | 0 | 未开始 |  |  | terminal/apc/glyph/Glossary, terminal/apc/glyph/execute, terminal/apc/glyph/request, terminal/apc/glyph/response |
-| terminal/apc.zig | 305 | 22 | 0 | 未开始 |  |  | terminal/apc/glyph, terminal/kitty/graphics |
+| terminal/apc/glyph/Glossary.zig | 198 | 11 | 11 | 已移植 | internal/apc/glyph/glossary.go | 约束只有用到的几项 | font/Glyph, font/opentype/glyf, terminal/apc/glyph/request |
+| terminal/apc/glyph/execute.zig | 108 | 12 | 12 | 已移植 | internal/apc/glyph/execute.go |  | terminal/apc/glyph/Glossary, terminal/apc/glyph/request, terminal/apc/glyph/response |
+| terminal/apc/glyph/request.zig | 391 | 19 | 19 | 已移植 | internal/apc/glyph/request.go |  | font/opentype/glyf, terminal/fraction |
+| terminal/apc/glyph/response.zig | 123 | 12 | 12 | 已移植 | internal/apc/glyph/response.go |  |  |
+| terminal/apc/glyph.zig | 9 | 1 | 0 | 已移植 | internal/apc/glyph/ | 只是 import 汇总和协议说明 | terminal/apc/glyph/Glossary, terminal/apc/glyph/execute, terminal/apc/glyph/request, terminal/apc/glyph/response |
+| terminal/apc.zig | 305 | 22 | 22 | 已移植 | internal/apc/apc.go |  | terminal/apc/glyph, terminal/kitty/graphics |
 | terminal/bitmap_allocator.zig | 196 | 25 | 25 | 已移植 | internal/page/bitmap.go |  | terminal/size |
 | terminal/build_options.zig | 106 | 2 | 0 | 不移植 |  | Zig 构建选项 |  |
 | terminal/c/abi/check.zig | 581 | 9 | 0 | 不移植 |  | C 接口层 |  |
@@ -66,13 +66,13 @@
 | terminal/compress/lz4.zig | 393 | 13 | 12 | 已移植 | internal/lz4/lz4.go |  |  |
 | terminal/compress/lz4_differential.zig | 336 | 2 | 2 | 已移植 | internal/lz4/differential_test.go | 只有测试 | terminal/compress/lz4 |
 | terminal/compress.zig | 2 | 1 | 0 | 已移植 | internal/lz4/lz4.go, internal/page/compress.go | 只是 import 汇总 | terminal/compress/Page, terminal/compress/lz4 |
-| terminal/csi.zig | 35 | 0 | 0 | 未开始 |  |  | terminal/lib |
+| terminal/csi.zig | 35 | 0 | 0 | 已移植 | internal/ansi/csi.go |  | terminal/lib |
 | terminal/cursor.zig | 7 | 0 | 0 | 已移植 | internal/screen/cursor.go |  |  |
-| terminal/dcs.zig | 256 | 10 | 0 | 未开始 |  |  | terminal/main |
-| terminal/device_attributes.zig | 111 | 7 | 0 | 未开始 |  |  | terminal/lib |
-| terminal/device_status.zig | 80 | 4 | 0 | 未开始 |  |  | terminal/lib |
+| terminal/dcs.zig | 256 | 10 | 9 | 已移植 | internal/dcs/dcs.go | 不含 tmux 控制模式；DECRQSS 的值由调用方传入 | terminal/main |
+| terminal/device_attributes.zig | 111 | 7 | 7 | 已移植 | internal/report/attributes.go |  | terminal/lib |
+| terminal/device_status.zig | 80 | 4 | 3 | 已移植 | internal/report/status.go |  | terminal/lib |
 | terminal/dnd.zig | 130 | 1 | 0 | 未开始 |  |  |  |
-| terminal/focus.zig | 16 | 2 | 0 | 未开始 |  |  | terminal/lib |
+| terminal/focus.zig | 16 | 2 | 2 | 已移植 | internal/report/focus.go |  | terminal/lib |
 | terminal/formatter.zig | 1523 | 127 | 0 | 未开始 |  |  | terminal/PageList, terminal/Screen, terminal/Selection, terminal/Terminal, terminal/charsets, terminal/color, terminal/hyperlink, terminal/kitty, terminal/lib, terminal/modes, terminal/page, terminal/point, terminal/size, terminal/style |
 | terminal/fraction.zig | 46 | 1 | 1 | 已移植 | internal/color/fraction.go |  |  |
 | terminal/hash_map.zig | 701 | 27 | 25 | 已移植 | internal/page/hashmap.go | 键是格子下标，只有页用到的操作 | terminal/size |
@@ -92,23 +92,23 @@
 | terminal/kitty/dnd_response.zig | 102 | 6 | 0 | 未开始 |  |  | terminal/osc |
 | terminal/kitty/dnd_state.zig | 250 | 0 | 0 | 未开始 |  |  | terminal/kitty/dnd_command, terminal/kitty/dnd_drag, terminal/kitty/dnd_drop, terminal/kitty/dnd_response, terminal/osc |
 | terminal/kitty/dnd_test.zig | 71 | 63 | 0 | 未开始 |  |  | terminal/kitty/dnd, terminal/osc |
-| terminal/kitty/graphics.zig | 18 | 1 | 0 | 未开始 |  |  | terminal/kitty/graphics_animation, terminal/kitty/graphics_command, terminal/kitty/graphics_exec, terminal/kitty/graphics_image, terminal/kitty/graphics_pixel, terminal/kitty/graphics_render, terminal/kitty/graphics_storage, terminal/kitty/graphics_unicode |
+| terminal/kitty/graphics.zig | 18 | 1 | 0 | 已移植 | internal/kitty/graphics/ | 只是 import 汇总 | terminal/kitty/graphics_animation, terminal/kitty/graphics_command, terminal/kitty/graphics_exec, terminal/kitty/graphics_image, terminal/kitty/graphics_pixel, terminal/kitty/graphics_render, terminal/kitty/graphics_storage, terminal/kitty/graphics_unicode |
 | terminal/kitty/graphics_animation.zig | 62 | 1 | 1 | 已移植 | internal/kitty/graphics/animation.go |  |  |
-| terminal/kitty/graphics_command.zig | 839 | 38 | 0 | 未开始 |  |  | simd/main, terminal/lib |
-| terminal/kitty/graphics_exec.zig | 826 | 68 | 0 | 未开始 |  |  | terminal/Terminal, terminal/kitty/graphics_animation, terminal/kitty/graphics_command, terminal/kitty/graphics_image, terminal/kitty/graphics_pixel, terminal/kitty/graphics_storage |
-| terminal/kitty/graphics_image.zig | 602 | 40 | 0 | 未开始 |  |  | terminal/PageList, terminal/kitty/graphics_animation, terminal/kitty/graphics_command, terminal/kitty/windows, terminal/sys |
-| terminal/kitty/graphics_pixel.zig | 90 | 6 | 0 | 未开始 |  |  | terminal/kitty/graphics_command |
-| terminal/kitty/graphics_render.zig | 14 | 0 | 0 | 未开始 |  |  | terminal/main |
+| terminal/kitty/graphics_command.zig | 839 | 38 | 38 | 已移植 | internal/kitty/graphics/command.go |  | simd/main, terminal/lib |
+| terminal/kitty/graphics_exec.zig | 826 | 68 | 68 | 已移植 | internal/kitty/graphics/exec.go | 终端改为接口 | terminal/Terminal, terminal/kitty/graphics_animation, terminal/kitty/graphics_command, terminal/kitty/graphics_image, terminal/kitty/graphics_pixel, terminal/kitty/graphics_storage |
+| terminal/kitty/graphics_image.zig | 602 | 40 | 39 | 已移植 | internal/kitty/graphics/{image,load,system_*}.go | 不含只给调试用的 debugDump、withoutData；PNG 由调用方解码 | terminal/PageList, terminal/kitty/graphics_animation, terminal/kitty/graphics_command, terminal/kitty/windows, terminal/sys |
+| terminal/kitty/graphics_pixel.zig | 90 | 6 | 6 | 已移植 | internal/kitty/graphics/pixel.go | 混合公式取自 Wuffs | terminal/kitty/graphics_command |
+| terminal/kitty/graphics_render.zig | 14 | 0 | 0 | 已移植 | internal/kitty/graphics/unicode.go |  | terminal/main |
 | terminal/kitty/graphics_storage.zig | 1406 | 76 | 0 | 未开始 |  |  | terminal/PageList, terminal/Screen, terminal/kitty/graphics_animation, terminal/kitty/graphics_command, terminal/kitty/graphics_image, terminal/kitty/graphics_pixel, terminal/main, terminal/point, terminal/size |
-| terminal/kitty/graphics_unicode.zig | 610 | 6 | 0 | 未开始 |  |  | terminal/main |
+| terminal/kitty/graphics_unicode.zig | 610 | 6 | 6 | 已移植 | internal/kitty/graphics/{unicode,diacritics}.go |  | terminal/main |
 | terminal/kitty/key.zig | 64 | 5 | 5 | 已移植 | internal/kitty/key.go |  |  |
-| terminal/kitty/windows.zig | 58 | 6 | 0 | 未开始 |  |  |  |
+| terminal/kitty/windows.zig | 58 | 6 | 6 | 已移植 | internal/kitty/graphics/windows.go |  |  |
 | terminal/kitty.zig | 9 | 1 | 0 | 未开始 |  |  | terminal/kitty/clipboard, terminal/kitty/color, terminal/kitty/dnd, terminal/kitty/graphics, terminal/kitty/key |
 | terminal/lib.zig | 63 | 1 | 0 | 不移植 |  | C 与 Zig 双目标的类型工具 | terminal/build_options |
 | terminal/main.zig | 89 | 1 | 0 | 不移植 |  | Zig 包入口 | terminal/PageList, terminal/Parser, terminal/Screen, terminal/ScreenSet, terminal/Selection, terminal/SelectionGesture, terminal/StringMap, terminal/Terminal, terminal/ansi, terminal/apc, terminal/build_options, terminal/c/main, terminal/charsets, terminal/clipboard, terminal/color, terminal/csi, terminal/dcs, terminal/device_attributes, terminal/device_status, terminal/dnd, terminal/focus, terminal/formatter, terminal/highlight, terminal/kitty, terminal/mem, terminal/modes, terminal/mouse, terminal/osc, terminal/page, terminal/parse_table, terminal/paste, terminal/point, terminal/render, terminal/search, terminal/sgr, terminal/size, terminal/size_report, terminal/snapshot/main, terminal/stream, terminal/stream_terminal, terminal/style, terminal/sys, terminal/tmux, terminal/x11_color, terminal/xt_checksum |
 | terminal/mem.zig | 133 | 4 | 0 | 不移植 |  | Zig 内存工具，Go 由运行时负责 |  |
-| terminal/modes.zig | 257 | 20 | 0 | 未开始 |  |  |  |
-| terminal/mouse.zig | 131 | 3 | 0 | 未开始 |  |  | terminal/lib |
+| terminal/modes.zig | 257 | 20 | 17 | 已移植 | internal/mode/mode.go |  |  |
+| terminal/mouse.zig | 131 | 3 | 1 | 已移植 | internal/mouse/mouse.go |  | terminal/lib |
 | terminal/osc/encoding.zig | 16 | 1 | 1 | 已移植 | internal/osc/encoding.go |  |  |
 | terminal/osc/kitty_metadata.zig | 47 | 2 | 2 | 已移植 | internal/osc/kitty_metadata.go |  |  |
 | terminal/osc/parsers/change_window_icon.zig | 18 | 1 | 1 | 已移植 | internal/osc/simple.go |  | terminal/osc |
@@ -149,7 +149,7 @@
 | terminal/selection_codepoints.zig | 23 | 0 | 0 | 已移植 | internal/screen/codepoints.go |  |  |
 | terminal/sgr.zig | 355 | 31 | 30 | 已移植 | internal/sgr/sgr.go |  | terminal/Parser, terminal/color, terminal/lib |
 | terminal/size.zig | 89 | 5 | 0 | 已移植 | internal/page/layout.go | 偏移改为切片下标，只留容量的整数类型 |  |
-| terminal/size_report.zig | 75 | 6 | 0 | 未开始 |  |  | terminal/lib, terminal/size |
+| terminal/size_report.zig | 75 | 6 | 6 | 已移植 | internal/report/size.go |  | terminal/lib, terminal/size |
 | terminal/snapshot/checkpoint.zig | 38 | 4 | 0 | 未开始 |  |  | terminal/snapshot/fixture, terminal/snapshot/record |
 | terminal/snapshot/continuation.zig | 76 | 6 | 0 | 未开始 |  |  | terminal/snapshot/fixture, terminal/snapshot/record, terminal/stream_continuation |
 | terminal/snapshot/envelope.zig | 33 | 3 | 0 | 未开始 |  |  | terminal/snapshot/fixture, terminal/snapshot/io |
@@ -166,18 +166,18 @@
 | terminal/snapshot/snapshot.zig | 598 | 22 | 0 | 未开始 |  |  | terminal/PageList, terminal/Screen, terminal/ScreenSet, terminal/Terminal, terminal/kitty, terminal/size, terminal/snapshot/checkpoint, terminal/snapshot/continuation, terminal/snapshot/envelope, terminal/snapshot/fixture, terminal/snapshot/history, terminal/snapshot/kitty, terminal/snapshot/page, terminal/snapshot/record, terminal/snapshot/screen, terminal/snapshot/terminal, terminal/stream_terminal |
 | terminal/snapshot/style.zig | 153 | 7 | 0 | 未开始 |  |  | terminal/sgr, terminal/snapshot/fixture, terminal/style |
 | terminal/snapshot/terminal.zig | 771 | 12 | 0 | 未开始 |  |  | terminal/Screen, terminal/ScreenSet, terminal/Tabstops, terminal/Terminal, terminal/ansi, terminal/color, terminal/modes, terminal/mouse, terminal/osc, terminal/snapshot/fixture, terminal/snapshot/io, terminal/snapshot/record |
-| terminal/stream.zig | 3137 | 95 | 0 | 未开始 |  |  | simd/main, terminal/Parser, terminal/UTF8Decoder, terminal/ansi, terminal/charsets, terminal/csi, terminal/device_attributes, terminal/device_status, terminal/kitty, terminal/lib, terminal/modes, terminal/mouse, terminal/osc, terminal/sgr, terminal/stream_continuation, terminal/xt_checksum |
-| terminal/stream_continuation.zig | 250 | 11 | 0 | 未开始 |  |  | terminal/Parser, terminal/UTF8Decoder |
+| terminal/stream.zig | 3137 | 95 | 92 | 已移植 | internal/stream/{handler,stream,dispatch,boundary}.go, internal/parser/fast.go | 动作改为接口的方法，没有日志 | simd/main, terminal/Parser, terminal/UTF8Decoder, terminal/ansi, terminal/charsets, terminal/csi, terminal/device_attributes, terminal/device_status, terminal/kitty, terminal/lib, terminal/modes, terminal/mouse, terminal/osc, terminal/sgr, terminal/stream_continuation, terminal/xt_checksum |
+| terminal/stream_continuation.zig | 250 | 11 | 10 | 已移植 | internal/stream/continuation.go |  | terminal/Parser, terminal/UTF8Decoder |
 | terminal/stream_terminal.zig | 1796 | 153 | 0 | 未开始 |  |  | simd/main, terminal/Screen, terminal/Terminal, terminal/apc, terminal/clipboard, terminal/color, terminal/csi, terminal/dcs, terminal/device_attributes, terminal/device_status, terminal/dnd, terminal/kitty/clipboard, terminal/kitty/color, terminal/kitty/dnd, terminal/lib, terminal/modes, terminal/osc, terminal/osc/parsers/color, terminal/paste, terminal/size_report, terminal/stream, terminal/xt_checksum |
 | terminal/style.zig | 505 | 41 | 41 | 已移植 | internal/page/style.go | 不含只给调试日志用的 format | terminal/color, terminal/page, terminal/ref_counted_set, terminal/sgr, terminal/size |
-| terminal/sys.zig | 40 | 1 | 0 | 未开始 |  |  |  |
+| terminal/sys.zig | 40 | 1 | 0 | 已移植 | internal/kitty/graphics/load.go | PNG 解码是存储的字段；随机数没有可替换的来源，用到时直接用 crypto/rand |  |
 | terminal/tmux/control.zig | 460 | 33 | 0 | 不移植 |  | tmux 控制模式 |  |
 | terminal/tmux/layout.zig | 170 | 44 | 0 | 不移植 |  | tmux 控制模式 |  |
 | terminal/tmux/output.zig | 191 | 46 | 0 | 不移植 |  | tmux 控制模式 |  |
 | terminal/tmux/viewer.zig | 1068 | 19 | 0 | 不移植 |  | tmux 控制模式 | terminal/Screen, terminal/ScreenSet, terminal/Terminal, terminal/cursor, terminal/size, terminal/stream_terminal, terminal/tmux/control, terminal/tmux/layout, terminal/tmux/output |
 | terminal/tmux.zig | 7 | 1 | 0 | 不移植 |  | tmux 控制模式 | terminal/tmux/control, terminal/tmux/layout, terminal/tmux/output, terminal/tmux/viewer |
 | terminal/x11_color.zig | 51 | 2 | 2 | 已移植 | internal/color/x11.go |  | terminal/color |
-| terminal/xt_checksum.zig | 125 | 12 | 0 | 未开始 |  |  | terminal/PageList, terminal/Screen, terminal/Selection, terminal/Terminal, terminal/page, terminal/point, terminal/style |
+| terminal/xt_checksum.zig | 125 | 12 | 12 | 已移植 | internal/report/checksum.go, internal/screen/checksum.go | 测试用控制码解释器代替 Terminal | terminal/PageList, terminal/Screen, terminal/Selection, terminal/Terminal, terminal/page, terminal/point, terminal/style |
 | unicode/grapheme.zig | 150 | 8 | 8 | 已移植 | internal/unicode/grapheme.go |  | unicode/props_table |
 | unicode/lut.zig | 132 | 0 | 0 | 已移植 | internal/unicode/{props,gen/main}.go |  |  |
 | unicode/main.zig | 13 | 2 | 1 | 已移植 | internal/unicode/props.go |  | unicode/grapheme, unicode/lut, unicode/props, unicode/props_table, unicode/utf8 |
@@ -187,13 +187,13 @@
 | unicode/symbols_table.zig | 10 | 0 | 0 | 不移植 |  | 只有绘制用到 | unicode/lut |
 | unicode/symbols_uucode.zig | 30 | 1 | 0 | 不移植 |  | 只有绘制用到 | unicode/lut |
 | unicode/utf8.zig | 17 | 1 | 1 | 已移植 | internal/unicode/utf8.go |  | simd/main |
-| simd/base64.zig | 155 | 8 | 0 | 未开始 |  |  | simd/base64_scalar |
-| simd/base64_scalar.zig | 124 | 0 | 0 | 未开始 |  |  |  |
+| simd/base64.zig | 155 | 8 | 8 | 已移植 | internal/base64/base64.go | 没有 SIMD 版，行为照默认的 SIMD 构建 | simd/base64_scalar |
+| simd/base64_scalar.zig | 124 | 0 | 0 | 不移植 |  | 只在没有 SIMD 的构建里用，行为不同，见 port.md |  |
 | simd/codepoint_width.zig | 9 | 1 | 1 | 已移植 | internal/unicode/props.go | 查表，没有 SIMD 版 |  |
-| simd/index_of.zig | 17 | 1 | 0 | 未开始 |  |  |  |
-| simd/main.zig | 11 | 1 | 0 | 未开始 |  |  | simd/base64, simd/codepoint_width, simd/index_of, simd/utf8_count, simd/vt |
+| simd/index_of.zig | 17 | 1 | 0 | 已移植 | internal/stream/decode.go | 用标准库 bytes.IndexByte |  |
+| simd/main.zig | 11 | 1 | 0 | 不移植 |  | 只是 import 汇总和向量宽度 | simd/base64, simd/codepoint_width, simd/index_of, simd/utf8_count, simd/vt |
 | simd/utf8_count.zig | 13 | 1 | 1 | 已移植 | internal/unicode/utf8.go | 用标准库，没有 SIMD 版 |  |
-| simd/vt.zig | 116 | 21 | 0 | 未开始 |  |  | simd/index_of |
+| simd/vt.zig | 116 | 21 | 21 | 已移植 | internal/stream/decode.go | 没有 SIMD 版 | simd/index_of |
 | lib/parse_int.zig | 36 | 1 | 1 | 已移植 | internal/num/num.go |  |  |
 | os/string_encoding.zig | 101 | 18 | 18 | 已移植 | internal/osc/encoding.go | urlPercentEncode 由 OSC 8 的输出端用到，随 formatter 移植 |  |
 | input/key.zig | 642 | 4 | 0 | 未开始 |  |  | input/key_mods |
@@ -204,3 +204,5 @@
 | input/mouse.zig | 47 | 1 | 0 | 未开始 |  |  |  |
 | input/mouse_encode.zig | 181 | 24 | 0 | 未开始 |  |  | input/key, input/mouse, terminal/main, terminal/point |
 | input/paste.zig | 94 | 17 | 0 | 未开始 |  |  | terminal/Terminal |
+| font/opentype/glyf.zig | 286 | 14 | 9 | 已移植 | internal/apc/glyph/glyf.go | 只有解码，不含查表和只给测试用的 size |  |
+| font/Glyph.zig | 224 | 1 | 0 | 不移植 |  | 绘制；用到的设计尺寸和约束放在 glyph.Entry |  |
