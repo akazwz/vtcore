@@ -45,3 +45,4 @@ terminal/stream.zig	stream: nextSliceUntil differential on the fuzz corpus	要�
 terminal/stream.zig	stream: continuation allocation failure recovers	测的是分配失败，Go 里没有这个状态
 terminal/stream_continuation.zig	tracker reports writer failure and defers allocation failure	测的是写入失败和分配失败，Go 追加到切片，没有这两种状态
 simd/index_of.zig	indexOf	用标准库 bytes.IndexByte，没有自己的实现
+terminal/dcs.zig	tmux enter and implicit exit	tmux 控制模式不移植

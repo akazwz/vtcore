@@ -378,7 +378,14 @@ func TestContinuationRandom(t *testing.T) {
 	}
 }
 
-func TestNewTracker(t *testing.T) { eq(t, string(NewTracker(64).Append(nil)), "") }
+func TestTrackerBytes(t *testing.T) {
+	tr := NewTracker(4)
+	eq(t, string(tr.Append(nil)), "")
+	feedVT(tr, "\x1b[1")
+	feedVT(tr, "23")
+	eq(t, tr.Broken(), true)
+	eq(t, len(tr.bytes), 0)
+}
 
 // rawFinals has the final bytes that Raw gets.
 type rawFinals struct {

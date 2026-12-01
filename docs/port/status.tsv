@@ -87,3 +87,4 @@ terminal/stream_continuation.zig	ported	internal/stream/continuation.go
 simd/vt.zig	ported	internal/stream/decode.go	没有 SIMD 版
 simd/index_of.zig	ported	internal/stream/decode.go	用标准库 bytes.IndexByte
 simd/main.zig	excluded		只是 import 汇总和向量宽度
+terminal/dcs.zig	ported	internal/dcs/dcs.go	不含 tmux 控制模式；DECRQSS 的值由调用方传入
