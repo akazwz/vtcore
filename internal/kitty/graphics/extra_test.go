@@ -381,3 +381,72 @@ func TestRect(t *testing.T) {
 	}
 	expect(t, page.SlowChecks)
 }
+
+func TestEdges(t *testing.T) {
+	expectEq(t, maxPlacements, 1073741823)
+
+	// Disabling also removes images without data and resets the IDs.
+	s := newStorageTest(t, 3)
+	s.add(Image{ID: 1})
+	s.NextImageID(true)
+	s.SetLimit(s.l, 0)
+	expectEq(t, len(s.Images()), 0)
+	expectEq(t, s.NextImageID(true), math.MaxInt32)
+
+	// The image of a ticket is gone.
+	p := PendingImage{1, 1}
+	expect(t, !p.CompleteFrame(s.Storage, 2, nil))
+
+	// Exactly as much as there can be.
+	s = newStorageTest(t, 3)
+	s.limit = 64
+	s.add(Image{ID: 1})
+	noErr(t, s.ReserveAnimation(s.l, 1, 64))
+	s.ReleaseAnimation(64)
+	s.add(Image{ID: 2, Data: stars()})
+	noErr(t, s.ReserveAnimation(s.l, 1, 64))
+	expect(t, !has(s.Images(), 2))
+
+	// The oldest is the one that was added first, not the one with the lowest
+	// ID.
+	s = newStorageTest(t, 3)
+	s.limit = 128
+	s.add(Image{ID: 1, Data: stars()})
+	s.add(Image{ID: 2, Data: stars()})
+	s.add(Image{ID: 1, Data: stars()})
+	s.add(Image{ID: 3, Data: stars()})
+	expect(t, has(s.Images(), 1))
+	expect(t, !has(s.Images(), 2))
+
+	// Images stay when their placements are removed.
+	s = newStorageTest(t, 3)
+	s.add(Image{ID: 1})
+	s.add(Image{ID: 2})
+	s.place(1, 1, s.at(0, 0))
+	s.place(2, 1, Placement{Relative: &Relative{Parent: external(1, 1)}})
+	expect(t, !s.removeOrphans(s.l, true))
+	expectEq(t, len(s.Placements()), 2)
+	child := external(2, 5)
+	k, err := s.ResolveParent(s.l, &child, 2, 1)
+	noErr(t, err)
+	expectEq(t, k, external(2, 1))
+	s.Placements()[external(1, 1)].Pin.Garbage = true
+	s.reapGarbage(s.l)
+	expectEq(t, len(s.Placements()), 0)
+	expectEq(t, len(s.Images()), 2)
+}
+
+func TestAnimationTickTimes(t *testing.T) {
+	s := newStorageTest(t, 10)
+	_, a := s.animate(Animation{State: Running, RootGap: 10, MaxLoops: 1}, true)
+	expectEq(t, s.tick(100), 10)
+	expectEq(t, s.tick(104), 6)
+	expectEq(t, s.tick(110), 40)
+	expectEq(t, a.Current, 1)
+	expectEq(t, s.tick(120), 30)
+	s.idleTick(150)
+	expectEq(t, a.Loop, 1)
+	s.MarkMutated()
+	s.idleTick(151)
+	expectEq(t, a.Loop, 1)
+}

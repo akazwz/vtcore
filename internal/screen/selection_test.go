@@ -484,75 +484,33 @@ func TestContainsRectangle(t *testing.T) {
 	s := newScreen(t, 15, 15, 0)
 	{
 		sel := NewSelection(must(s.Pages.Pin(point.Screen.At(3, 3))), must(s.Pages.Pin(point.Screen.At(7, 9))), true)
-		expect(t, sel.Contains(s, must(s.Pages.Pin(point.Screen.At(5, 6)))))
-
-		// Center
-		expect(t, sel.Contains(s, must(s.Pages.Pin(point.Screen.At(3, 6)))))
-
-		// Left border
-		expect(t, sel.Contains(s, must(s.Pages.Pin(point.Screen.At(7, 6)))))
-
-		// Right border
-		expect(t, sel.Contains(s, must(s.Pages.Pin(point.Screen.At(5, 3)))))
-
-		// Top border
-		expect(t, sel.Contains(s, must(s.Pages.Pin(point.Screen.At(5, 9)))))
-
-		// Bottom border
-		expect(t, !sel.Contains(s, must(s.Pages.Pin(point.Screen.At(5, 2)))))
-
-		// Above center
-		expect(t, !sel.Contains(s, must(s.Pages.Pin(point.Screen.At(5, 10)))))
-
-		// Below center
-		expect(t, !sel.Contains(s, must(s.Pages.Pin(point.Screen.At(2, 6)))))
-
-		// Left center
-		expect(t, !sel.Contains(s, must(s.Pages.Pin(point.Screen.At(8, 6)))))
-
-		// Right center
-		expect(t, !sel.Contains(s, must(s.Pages.Pin(point.Screen.At(8, 3)))))
-
-		// Just right of top right
-		expect(t, !sel.Contains(s, must(s.Pages.Pin(point.Screen.At(2, 9)))))
-		// Just left of bottom left
+		expect(t, sel.Contains(s, must(s.Pages.Pin(point.Screen.At(5, 6)))))   // Center
+		expect(t, sel.Contains(s, must(s.Pages.Pin(point.Screen.At(3, 6)))))   // Left border
+		expect(t, sel.Contains(s, must(s.Pages.Pin(point.Screen.At(7, 6)))))   // Right border
+		expect(t, sel.Contains(s, must(s.Pages.Pin(point.Screen.At(5, 3)))))   // Top border
+		expect(t, sel.Contains(s, must(s.Pages.Pin(point.Screen.At(5, 9)))))   // Bottom border
+		expect(t, !sel.Contains(s, must(s.Pages.Pin(point.Screen.At(5, 2)))))  // Above center
+		expect(t, !sel.Contains(s, must(s.Pages.Pin(point.Screen.At(5, 10))))) // Below center
+		expect(t, !sel.Contains(s, must(s.Pages.Pin(point.Screen.At(2, 6)))))  // Left center
+		expect(t, !sel.Contains(s, must(s.Pages.Pin(point.Screen.At(8, 6)))))  // Right center
+		expect(t, !sel.Contains(s, must(s.Pages.Pin(point.Screen.At(8, 3)))))  // Just right of top right
+		expect(t, !sel.Contains(s, must(s.Pages.Pin(point.Screen.At(2, 9)))))  // Just left of bottom left
 	}
 
 	// Reverse
 	{
 		sel := NewSelection(must(s.Pages.Pin(point.Screen.At(7, 9))), must(s.Pages.Pin(point.Screen.At(3, 3))), true)
-		expect(t, sel.Contains(s, must(s.Pages.Pin(point.Screen.At(5, 6)))))
-
-		// Center
-		expect(t, sel.Contains(s, must(s.Pages.Pin(point.Screen.At(3, 6)))))
-
-		// Left border
-		expect(t, sel.Contains(s, must(s.Pages.Pin(point.Screen.At(7, 6)))))
-
-		// Right border
-		expect(t, sel.Contains(s, must(s.Pages.Pin(point.Screen.At(5, 3)))))
-
-		// Top border
-		expect(t, sel.Contains(s, must(s.Pages.Pin(point.Screen.At(5, 9)))))
-
-		// Bottom border
-		expect(t, !sel.Contains(s, must(s.Pages.Pin(point.Screen.At(5, 2)))))
-
-		// Above center
-		expect(t, !sel.Contains(s, must(s.Pages.Pin(point.Screen.At(5, 10)))))
-
-		// Below center
-		expect(t, !sel.Contains(s, must(s.Pages.Pin(point.Screen.At(2, 6)))))
-
-		// Left center
-		expect(t, !sel.Contains(s, must(s.Pages.Pin(point.Screen.At(8, 6)))))
-
-		// Right center
-		expect(t, !sel.Contains(s, must(s.Pages.Pin(point.Screen.At(8, 3)))))
-
-		// Just right of top right
-		expect(t, !sel.Contains(s, must(s.Pages.Pin(point.Screen.At(2, 9)))))
-		// Just left of bottom left
+		expect(t, sel.Contains(s, must(s.Pages.Pin(point.Screen.At(5, 6)))))   // Center
+		expect(t, sel.Contains(s, must(s.Pages.Pin(point.Screen.At(3, 6)))))   // Left border
+		expect(t, sel.Contains(s, must(s.Pages.Pin(point.Screen.At(7, 6)))))   // Right border
+		expect(t, sel.Contains(s, must(s.Pages.Pin(point.Screen.At(5, 3)))))   // Top border
+		expect(t, sel.Contains(s, must(s.Pages.Pin(point.Screen.At(5, 9)))))   // Bottom border
+		expect(t, !sel.Contains(s, must(s.Pages.Pin(point.Screen.At(5, 2)))))  // Above center
+		expect(t, !sel.Contains(s, must(s.Pages.Pin(point.Screen.At(5, 10))))) // Below center
+		expect(t, !sel.Contains(s, must(s.Pages.Pin(point.Screen.At(2, 6)))))  // Left center
+		expect(t, !sel.Contains(s, must(s.Pages.Pin(point.Screen.At(8, 6)))))  // Right center
+		expect(t, !sel.Contains(s, must(s.Pages.Pin(point.Screen.At(8, 3)))))  // Just right of top right
+		expect(t, !sel.Contains(s, must(s.Pages.Pin(point.Screen.At(2, 9)))))  // Just left of bottom left
 	}
 
 	// Single line

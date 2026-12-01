@@ -249,9 +249,7 @@ func TestFormatPagePlainMultiline(t *testing.T) {
 	for i := range 5 {
 		expectEq(t, pointMap[i], point.Coordinate{X: i, Y: 0})
 	}
-	expectEq(t, pointMap[5], point.Coordinate{X: 4, Y: 0})
-
-	// \n
+	expectEq(t, pointMap[5], point.Coordinate{X: 4, Y: 0}) // \n
 	for i := range 5 {
 		expectEq(t, pointMap[6+i], point.Coordinate{X: i, Y: 1})
 	}
@@ -288,9 +286,7 @@ func TestFormatPagePlainMultilineRectangle(t *testing.T) {
 	for i := range 3 {
 		expectEq(t, pointMap[i], point.Coordinate{X: i + 1, Y: 0})
 	}
-	expectEq(t, pointMap[3], point.Coordinate{X: 3, Y: 0})
-
-	// \n
+	expectEq(t, pointMap[3], point.Coordinate{X: 3, Y: 0}) // \n
 	for i := range 3 {
 		expectEq(t, pointMap[4+i], point.Coordinate{X: i + 1, Y: 1})
 	}
@@ -324,15 +320,9 @@ func TestFormatPagePlainMultiBlankLines(t *testing.T) {
 	for i := range 5 {
 		expectEq(t, pointMap[i], point.Coordinate{X: i, Y: 0})
 	}
-	expectEq(t, pointMap[5], point.Coordinate{X: 4, Y: 0})
-
-	// \n after row 0
-	expectEq(t, pointMap[6], point.Coordinate{X: 0, Y: 1})
-
-	// \n after blank row 1
-	expectEq(t, pointMap[7], point.Coordinate{X: 0, Y: 2})
-
-	// \n after blank row 2
+	expectEq(t, pointMap[5], point.Coordinate{X: 4, Y: 0}) // \n after row 0
+	expectEq(t, pointMap[6], point.Coordinate{X: 0, Y: 1}) // \n after blank row 1
+	expectEq(t, pointMap[7], point.Coordinate{X: 0, Y: 2}) // \n after blank row 2
 	for i := range 5 {
 		expectEq(t, pointMap[8+i], point.Coordinate{X: i, Y: 3})
 	}
@@ -368,9 +358,7 @@ func TestFormatPagePlainTrailingBlankLines(t *testing.T) {
 	for i := range 5 {
 		expectEq(t, pointMap[i], point.Coordinate{X: i, Y: 0})
 	}
-	expectEq(t, pointMap[5], point.Coordinate{X: 4, Y: 0})
-
-	// \n
+	expectEq(t, pointMap[5], point.Coordinate{X: 4, Y: 0}) // \n
 	for i := range 5 {
 		expectEq(t, pointMap[6+i], point.Coordinate{X: i, Y: 1})
 	}
@@ -406,9 +394,7 @@ func TestFormatPagePlainTrailingWhitespace(t *testing.T) {
 	for i := range 5 {
 		expectEq(t, pointMap[i], point.Coordinate{X: i, Y: 0})
 	}
-	expectEq(t, pointMap[5], point.Coordinate{X: 4, Y: 0})
-
-	// \n
+	expectEq(t, pointMap[5], point.Coordinate{X: 4, Y: 0}) // \n
 	for i := range 5 {
 		expectEq(t, pointMap[6+i], point.Coordinate{X: i, Y: 1})
 	}
@@ -444,9 +430,7 @@ func TestFormatPagePlainTrailingWhitespaceNoTrim(t *testing.T) {
 	for i := range 8 {
 		expectEq(t, pointMap[i], point.Coordinate{X: i, Y: 0})
 	}
-	expectEq(t, pointMap[8], point.Coordinate{X: 7, Y: 0})
-
-	// \n
+	expectEq(t, pointMap[8], point.Coordinate{X: 7, Y: 0}) // \n
 	for i := range 7 {
 		expectEq(t, pointMap[9+i], point.Coordinate{X: i, Y: 1})
 	}
@@ -472,12 +456,8 @@ func TestFormatPagePlainWithPriorTrailingStateRows(t *testing.T) {
 
 	// Verify point map
 	expectEq(t, len(pointMap), len(output))
-	expectEq(t, pointMap[0], point.Coordinate{X: 0, Y: 0})
-
-	// \n first blank row
-	expectEq(t, pointMap[1], point.Coordinate{X: 0, Y: 1})
-
-	// \n second blank row
+	expectEq(t, pointMap[0], point.Coordinate{X: 0, Y: 0}) // \n first blank row
+	expectEq(t, pointMap[1], point.Coordinate{X: 0, Y: 1}) // \n second blank row
 	for i := range 5 {
 		expectEq(t, pointMap[2+i], point.Coordinate{X: i, Y: 0})
 	}
@@ -538,15 +518,9 @@ func TestFormatPagePlainWithPriorTrailingStateCellsWithWrapContinuation(t *testi
 	expectEq(t, len(pointMap), len(output))
 
 	// The 3 blank cells can't go back beyond (0,0) so they all map to (0,0)
-	expectEq(t, pointMap[0], point.Coordinate{X: 0, Y: 0})
-
-	// space
-	expectEq(t, pointMap[1], point.Coordinate{X: 0, Y: 0})
-
-	// space
-	expectEq(t, pointMap[2], point.Coordinate{X: 0, Y: 0})
-
-	// space
+	expectEq(t, pointMap[0], point.Coordinate{X: 0, Y: 0}) // space
+	expectEq(t, pointMap[1], point.Coordinate{X: 0, Y: 0}) // space
+	expectEq(t, pointMap[2], point.Coordinate{X: 0, Y: 0}) // space
 	for i := range 5 {
 		expectEq(t, pointMap[3+i], point.Coordinate{X: i, Y: 0})
 	}
@@ -576,9 +550,7 @@ func TestFormatPagePlainSoftWrappedWithoutUnwrap(t *testing.T) {
 	for i := range 10 {
 		expectEq(t, pointMap[i], point.Coordinate{X: i, Y: 0})
 	}
-	expectEq(t, pointMap[10], point.Coordinate{X: 9, Y: 0})
-
-	// \n
+	expectEq(t, pointMap[10], point.Coordinate{X: 9, Y: 0}) // \n
 	for i := range 6 {
 		expectEq(t, pointMap[11+i], point.Coordinate{X: i, Y: 1})
 	}
@@ -637,15 +609,11 @@ func TestFormatPagePlainSoftWrapped3LinesWithoutUnwrap(t *testing.T) {
 	for i := range 10 {
 		expectEq(t, pointMap[i], point.Coordinate{X: i, Y: 0})
 	}
-	expectEq(t, pointMap[10], point.Coordinate{X: 9, Y: 0})
-
-	// \n
+	expectEq(t, pointMap[10], point.Coordinate{X: 9, Y: 0}) // \n
 	for i := range 9 {
 		expectEq(t, pointMap[11+i], point.Coordinate{X: i, Y: 1})
 	}
-	expectEq(t, pointMap[20], point.Coordinate{X: 8, Y: 1})
-
-	// \n
+	expectEq(t, pointMap[20], point.Coordinate{X: 8, Y: 1}) // \n
 	for i := range 6 {
 		expectEq(t, pointMap[21+i], point.Coordinate{X: i, Y: 2})
 	}
@@ -704,9 +672,7 @@ func TestFormatPagePlainStartYSubset(t *testing.T) {
 	for i := range 5 {
 		expectEq(t, pointMap[i], point.Coordinate{X: i, Y: 1})
 	}
-	expectEq(t, pointMap[5], point.Coordinate{X: 4, Y: 1})
-
-	// \n
+	expectEq(t, pointMap[5], point.Coordinate{X: 4, Y: 1}) // \n
 	for i := range 4 {
 		expectEq(t, pointMap[6+i], point.Coordinate{X: i, Y: 2})
 	}
@@ -733,9 +699,7 @@ func TestFormatPagePlainEndYSubset(t *testing.T) {
 	for i := range 5 {
 		expectEq(t, pointMap[i], point.Coordinate{X: i, Y: 0})
 	}
-	expectEq(t, pointMap[5], point.Coordinate{X: 4, Y: 0})
-
-	// \n
+	expectEq(t, pointMap[5], point.Coordinate{X: 4, Y: 0}) // \n
 	for i := range 5 {
 		expectEq(t, pointMap[6+i], point.Coordinate{X: i, Y: 1})
 	}
@@ -763,9 +727,7 @@ func TestFormatPagePlainStartYAndEndYRange(t *testing.T) {
 	for i := range 5 {
 		expectEq(t, pointMap[i], point.Coordinate{X: i, Y: 1})
 	}
-	expectEq(t, pointMap[5], point.Coordinate{X: 4, Y: 1})
-
-	// \n
+	expectEq(t, pointMap[5], point.Coordinate{X: 4, Y: 1}) // \n
 	for i := range 4 {
 		expectEq(t, pointMap[6+i], point.Coordinate{X: i, Y: 2})
 	}
@@ -882,15 +844,11 @@ func TestFormatPagePlainEndXOnLastRowOnly(t *testing.T) {
 	for i := range 10 {
 		expectEq(t, pointMap[i], point.Coordinate{X: i, Y: 0})
 	}
-	expectEq(t, pointMap[10], point.Coordinate{X: 9, Y: 0})
-
-	// \n
+	expectEq(t, pointMap[10], point.Coordinate{X: 9, Y: 0}) // \n
 	for i := range 11 {
 		expectEq(t, pointMap[11+i], point.Coordinate{X: i, Y: 1})
 	}
-	expectEq(t, pointMap[22], point.Coordinate{X: 10, Y: 1})
-
-	// \n
+	expectEq(t, pointMap[22], point.Coordinate{X: 10, Y: 1}) // \n
 	for i := range 5 {
 		expectEq(t, pointMap[23+i], point.Coordinate{X: i, Y: 2})
 	}
@@ -923,15 +881,11 @@ func TestFormatPagePlainStartXAndEndXMultiline(t *testing.T) {
 	for i := range 5 {
 		expectEq(t, pointMap[i], point.Coordinate{X: i + 6, Y: 0})
 	}
-	expectEq(t, pointMap[5], point.Coordinate{X: 10, Y: 0})
-
-	// \n
+	expectEq(t, pointMap[5], point.Coordinate{X: 10, Y: 0}) // \n
 	for i := range 9 {
 		expectEq(t, pointMap[6+i], point.Coordinate{X: i, Y: 1})
 	}
-	expectEq(t, pointMap[15], point.Coordinate{X: 8, Y: 1})
-
-	// \n
+	expectEq(t, pointMap[15], point.Coordinate{X: 8, Y: 1}) // \n
 	for i := range 3 {
 		expectEq(t, pointMap[16+i], point.Coordinate{X: i, Y: 2})
 	}
@@ -1076,12 +1030,8 @@ func TestFormatPagePlainStartYAndStartXZeroUsesTrailingState(t *testing.T) {
 
 	// Verify point map
 	expectEq(t, len(pointMap), len(output))
-	expectEq(t, pointMap[0], point.Coordinate{X: 0, Y: 0})
-
-	// \n first blank row
-	expectEq(t, pointMap[1], point.Coordinate{X: 0, Y: 1})
-
-	// \n second blank row
+	expectEq(t, pointMap[0], point.Coordinate{X: 0, Y: 0}) // \n first blank row
+	expectEq(t, pointMap[1], point.Coordinate{X: 0, Y: 1}) // \n second blank row
 	for i := range 5 {
 		expectEq(t, pointMap[2+i], point.Coordinate{X: i, Y: 0})
 	}

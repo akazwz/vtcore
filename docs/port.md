@@ -20,6 +20,7 @@ git checkout FETCH_HEAD
 - 不移植的测试写进 `port/skipped.tsv`，每条写原因。
 - 文件整个移植完，才在 `port/status.tsv` 标 `ported`；不移植的标 `excluded`。没列出的就是未开始。
 - `go run ./internal/portcheck .local/ghostty` 核对。已移植的文件里有一个测试既没移植也没登记，或者名字对不上、重复、同时登记，都会失败。加 `-write` 更新 `files.md`。
+- 文件没移完、但里面的某个测试已经能移植时，注释写 `// zig-pending:`，其余相同。它不参加对账，文件仍是未完成；文件移完那天改成 `// zig:`。
 - 来源没覆盖、我们自己补的测试放 `extra_test.go`，不写 `zig:` 注释。
 - 不为通过而改期望值。来源测试依赖 Zig 的部分（分配失败、C 接口布局）可以去掉，去掉了什么写在测试上方或 `skipped.tsv`。
 
@@ -34,13 +35,26 @@ git checkout FETCH_HEAD
 | 1 | 控制码解析：UTF-8、状态机、SGR、全部 OSC、颜色 | 完成 |
 | 2 | Unicode：宽度、字素簇，含表的生成 | 完成 |
 | 3 | 页内存：offset、hash map、ref counted set、bitmap allocator、style、hyperlink、page | 完成 |
-| 4 | PageList、point（连同它用到的 compress）完成；Tabstops、Selection、Screen、ScreenSet 未开始 | 进行中 |
-| 5 | modes、ansi、csi、charsets、设备报告、stream、DCS、APC、Kitty 协议 | 未开始 |
+| 4 | PageList、point（连同它用到的 compress）、Tabstops、highlight、Selection、Screen、ScreenSet，以及 Screen 必需的 ansi、charsets、Kitty 键盘状态、Kitty 图片的存储、formatter 的前三层 | 完成 |
+| 5 | modes、csi、设备报告、stream、DCS、APC、其余 Kitty 协议 | 未开始 |
 | 6 | Terminal、stream_terminal、continuation | 未开始 |
-| 7 | snapshot、formatter、render（compress 随 PageList 完成） | 未开始 |
+| 7 | snapshot、render、formatter 里的 TerminalFormatter（compress 随 PageList 完成） | 未开始 |
 | 8 | search、SelectionGesture、input（按键、鼠标、粘贴编码） | 未开始 |
 
 `dcs.zig` 依赖 tmux 控制模式的入口，移植时只去掉这一支。`apc/glyph` 依赖 `font/Glyph.zig` 和 `font/opentype/glyf.zig` 的数据结构，到第 5 层时把需要的部分列进范围。
+
+### 只移了一部分的文件
+
+这些文件不标已移植。已有的部分是完整实现，没有占位；缺的部分没有任何声明。
+
+| 来源 | 已有 | 还缺 | 为什么现在移 |
+| --- | --- | --- | --- |
+| `formatter.zig` | 页、列表、屏幕三层，`PinMap`（`internal/formatter`、`screen.Formatter`）。127 个测试里 105 个以 `zig-pending` 移植，用测试里的简易控制码解释器代替 Terminal | `TerminalFormatter` 和名字以 `Terminal` 开头的 22 个测试 | `Screen` 的取文本靠它 |
+| `kitty/graphics_storage.zig` | 图片、放置、占用与淘汰、相对放置、动画推进、擦历史（`graphics.Storage`）。76 个测试里 24 个以 `zig-pending` 移植 | 分块加载 `loading`、转成 RGBA、边界内滚动、删除命令、清屏、放置的几何计算；它们要 Terminal 的尺寸、滚动区或加载代码 | `Screen` 持有它 |
+| `kitty/graphics_image.zig` | `Image`、`Data`、`Limits`、`Rect` | `LoadingImage`（解压、PNG、文件、共享内存）和它的 40 个测试 | 存储要这些类型 |
+| `kitty/graphics_command.zig` | `Format`、`Compression` 两个枚举 | 其余 | 同上 |
+
+图片存储的方法在来源里要整个 `Screen`，只用到它的 `pages`。Go 里传 `*pagelist.List`，所以 `graphics` 不依赖 `screen`。
 
 ## 内存布局
 
@@ -187,6 +201,13 @@ git checkout FETCH_HEAD
 | 缩小列数和行数不再分两处设上限 | 来源的 `resizeWithoutReflow` 在不重排时自己设，重排时由外层设；Go 统一由 `Resize` 设 |
 | 没有 `Builder.deinit`、`PageList.deinit`、`MemoryPool` 共享 | 由 GC 回收 |
 | `highlight.zig` 的三种范围放在 `pagelist` 里（`Highlight`、`TrackedHighlight`、`FlatHighlight`） | 它们只由 pin 组成，跟踪属于 `List`；`List.SemanticHighlight` 返回其中一种，单独成包会循环引用 |
+| `formatter` 没有单独的快速路径，输出追加到 `[]byte` | 来源的快速路径省的是逐格调用 writer，Go 里没有 writer。来源注释写明两条路径输出相同，105 个测试都过 |
+| 光标不缓存行和格指针 | 见“Screen 的光标” |
+| 光标换到样式已满的页、同时带着链接时，样式和链接都保留 | 来源在这种情况下崩溃，见“疑似来源缺陷”。用例 `TestChangePageNoRoom` |
+| `cursorCopy` 失败时样式退到默认，编号为 0 | 来源恢复成已经释放的编号。用例 `TestCursorCopyNoRoom` |
+| `Resize`、滚动、设置光标没有错误返回；样式、链接、字素仍会返回 `ErrOutOfSpace` | 没有分配失败 |
+| `Screen.Resize` 的 `PromptRedraw` 是自己的枚举，零值是不重画 | `osc.Redraw` 的零值是重画 |
+| 没有 `StringMap` | `SelectionString` 直接接受 `PinMap`；它的正则搜索用 oniguruma，随搜索决定 |
 | 引用计数超过 65535 时崩溃 | 来源的调试构建也崩溃，发布构建未定义 |
 
 ## 疑似来源缺陷
@@ -200,3 +221,12 @@ git checkout FETCH_HEAD
 | `Pin.isBetween` | 首尾在不同页时，与首同行的 pin 一律算不在内 | 跨页范围的第一行 | `TestPinBetween` |
 | `PromptIterator.nextLeftUp` | 提示的开头已被裁掉、一直是续行直到屏幕顶或上限时，返回起点所在的行，不是最上面的续行；没有提示行时返回的却是最上面的续行 | 向上跳转、历史顶端是续行 | `TestPromptIteratorLimits` |
 | `PageList.split`、重排的 `moveLastRowToNewPage` | 比较 pin 归属时调用 `node.page()`，把所有跟踪 pin 所在的压缩页解压 | 有 pin 在压缩页里 | 无，Go 不解压 |
+| `Screen.cursorChangePin` | 新页的样式已满、光标又有链接时：加样式会增加容量，增加容量的 `cursorPageReplaced` 已经把链接加到新页并记在光标上；随后这里把 `cursor.hyperlink` 置空再调用 `startHyperlink`，里面的 `endHyperlink` 看到编号不为 0 而指针为空，解包空指针 | 光标带样式和链接，移到样式集已满的页 | `TestChangePageNoRoom`，Go 已避开 |
+| `Screen.cursorCopy` | 复制光标时连对方的行指针一起复制，接着移动光标时标脏的是对方屏幕的行，自己的旧行没有标 | 两个屏幕之间复制光标 | `TestCursorCopy`，Go 标自己的旧行 |
+| `Screen.cursorCopy` | 样式加不进去时整个恢复旧光标，包括已经释放的样式编号 | 页的样式到上限且只有一行 | `TestCursorCopyNoRoom`，Go 退到默认样式 |
+| `Screen.commitStyle` | 注释说失败时恢复旧样式。真的没有空间时，旧样式已释放，也加不回去，总是退到默认样式 | 页的样式到上限且不能再拆 | `TestSetAttributesNoRoom`，Go 相同 |
+| `Screen.cursorSetHyperlink` | 为了判断字符串空间分配了一段却不释放，指望页马上被换掉；随后增加容量若返回 `OutOfSpace`，这段空间就漏了 | 页到上限 | 无，Go 试完就释放 |
+| `Screen.clone` | 光标不在范围内时放到第一页左上角、坐标记 (0, 0)。范围的行数多于活动区时，左上角在历史里，坐标与位置不一致（调试构建断言失败） | 复制含历史、不含光标行的大范围 | `TestCloneState`，Go 相同 |
+| `ImageStorage.setLimit(0)` | `dirty` 归零再加一；它的注释说从不归零，消费者可能看到重复的值 | 关闭图片 | 无，Go 相同 |
+| `PageFormatter.appendBlankPoints` | 一串空白变成空格时，坐标从最后一格往前排，第一个空格对应最后一个空白格 | 两个以上连续空白 | `TestFormatPageBlankPoints`，Go 相同 |
+| `highlight.Flattened.init` | 返回值写了不存在的字段 `end_x`，有人调用就编译失败；现在没有调用者 | 调用它 | 无，Go 按 `bot_x` 实现 |

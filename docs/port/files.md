@@ -6,15 +6,15 @@
 | --- | ---: | ---: | ---: | --- | --- | --- | --- |
 | terminal/PageList.zig | 4869 | 317 | 308 | 已移植 | internal/pagelist/ | 不含只给调试用的 diagram | simd/main, terminal/color, terminal/compress, terminal/highlight, terminal/hyperlink, terminal/kitty, terminal/mem, terminal/page, terminal/point, terminal/size, terminal/style |
 | terminal/Parser.zig | 282 | 26 | 26 | 已移植 | internal/parser/parser.go | 动作改为枚举，负载从解析器读取 | terminal/osc, terminal/parse_table |
-| terminal/Screen.zig | 2208 | 232 | 0 | 未开始 |  |  | terminal/PageList, terminal/Selection, terminal/StringMap, terminal/ansi, terminal/charsets, terminal/cursor, terminal/formatter, terminal/hyperlink, terminal/kitty, terminal/lib, terminal/osc, terminal/page, terminal/point, terminal/selection_codepoints, terminal/sgr, terminal/size, terminal/style, unicode/main |
-| terminal/ScreenSet.zig | 73 | 2 | 0 | 未开始 |  |  | terminal/Screen, terminal/lib |
-| terminal/Selection.zig | 354 | 20 | 0 | 未开始 |  |  | terminal/PageList, terminal/Screen, terminal/lib, terminal/page, terminal/point |
+| terminal/Screen.zig | 2208 | 232 | 230 | 已移植 | internal/screen/{screen,cursor,scroll,select}.go | 光标不缓存行和格指针 | terminal/PageList, terminal/Selection, terminal/StringMap, terminal/ansi, terminal/charsets, terminal/cursor, terminal/formatter, terminal/hyperlink, terminal/kitty, terminal/lib, terminal/osc, terminal/page, terminal/point, terminal/selection_codepoints, terminal/sgr, terminal/size, terminal/style, unicode/main |
+| terminal/ScreenSet.zig | 73 | 2 | 2 | 已移植 | internal/screen/set.go |  | terminal/Screen, terminal/lib |
+| terminal/Selection.zig | 354 | 20 | 20 | 已移植 | internal/screen/selection.go |  | terminal/PageList, terminal/Screen, terminal/lib, terminal/page, terminal/point |
 | terminal/SelectionGesture.zig | 634 | 36 | 0 | 未开始 |  |  | terminal/PageList, terminal/Screen, terminal/ScreenSet, terminal/Selection, terminal/Terminal, terminal/lib, terminal/point |
 | terminal/StringMap.zig | 77 | 3 | 0 | 未开始 |  |  | terminal/Screen, terminal/Selection, terminal/formatter, terminal/point |
-| terminal/Tabstops.zig | 115 | 7 | 0 | 未开始 |  |  |  |
+| terminal/Tabstops.zig | 115 | 7 | 6 | 已移植 | internal/tabstops/tabstops.go |  |  |
 | terminal/Terminal.zig | 3419 | 511 | 0 | 未开始 |  |  | simd/main, terminal/PageList, terminal/Screen, terminal/ScreenSet, terminal/Tabstops, terminal/ansi, terminal/apc/glyph, terminal/charsets, terminal/color, terminal/csi, terminal/hyperlink, terminal/kitty, terminal/lib, terminal/modes, terminal/mouse, terminal/osc, terminal/page, terminal/point, terminal/sgr, terminal/size, terminal/stream_terminal, terminal/style, terminal/xt_checksum, unicode/main |
 | terminal/UTF8Decoder.zig | 46 | 3 | 3 | 已移植 | internal/parser/utf8.go |  |  |
-| terminal/ansi.zig | 68 | 0 | 0 | 未开始 |  |  | terminal/lib |
+| terminal/ansi.zig | 68 | 0 | 0 | 已移植 | internal/ansi/ansi.go |  | terminal/lib |
 | terminal/apc/glyph/Glossary.zig | 198 | 11 | 0 | 未开始 |  |  | terminal/apc/glyph/request |
 | terminal/apc/glyph/execute.zig | 108 | 12 | 0 | 未开始 |  |  | terminal/apc/glyph/Glossary, terminal/apc/glyph/request, terminal/apc/glyph/response |
 | terminal/apc/glyph/request.zig | 391 | 19 | 0 | 未开始 |  |  | terminal/fraction |
@@ -59,7 +59,7 @@
 | terminal/c/types.zig | 1309 | 11 | 0 | 不移植 |  | C 接口层 | input/key, input/mouse, terminal/Selection, terminal/c/build_info, terminal/c/cell, terminal/c/color, terminal/c/formatter, terminal/c/grid_ref, terminal/c/io, terminal/c/key_encode, terminal/c/kitty_graphics, terminal/c/mouse_encode, terminal/c/mouse_event, terminal/c/osc, terminal/c/paste, terminal/c/render, terminal/c/result, terminal/c/row, terminal/c/search, terminal/c/selection, terminal/c/selection_gesture, terminal/c/size_report, terminal/c/snapshot, terminal/c/style, terminal/c/sys, terminal/c/terminal, terminal/clipboard, terminal/color, terminal/cursor, terminal/device_status, terminal/focus, terminal/formatter, terminal/lib, terminal/modes, terminal/mouse, terminal/page, terminal/point, terminal/sgr |
 | terminal/c/unicode.zig | 24 | 8 | 0 | 不移植 |  | C 接口层 | terminal/lib, unicode/main |
 | terminal/c/version_test.zig | 22 | 3 | 0 | 不移植 |  | C 接口层 |  |
-| terminal/charsets.zig | 73 | 1 | 0 | 未开始 |  |  |  |
+| terminal/charsets.zig | 73 | 1 | 1 | 已移植 | internal/charset/charset.go |  |  |
 | terminal/clipboard.zig | 105 | 1 | 0 | 未开始 |  |  |  |
 | terminal/color.zig | 541 | 29 | 26 | 已移植 | internal/color/color.go |  | terminal/fraction, terminal/lib, terminal/x11_color |
 | terminal/compress/Page.zig | 61 | 4 | 4 | 已移植 | internal/page/compress.go | 压缩的是序列化的切片 | terminal/compress/lz4, terminal/page |
@@ -67,7 +67,7 @@
 | terminal/compress/lz4_differential.zig | 336 | 2 | 2 | 已移植 | internal/lz4/differential_test.go | 只有测试 | terminal/compress/lz4 |
 | terminal/compress.zig | 2 | 1 | 0 | 已移植 | internal/lz4/lz4.go, internal/page/compress.go | 只是 import 汇总 | terminal/compress/Page, terminal/compress/lz4 |
 | terminal/csi.zig | 35 | 0 | 0 | 未开始 |  |  | terminal/lib |
-| terminal/cursor.zig | 7 | 0 | 0 | 未开始 |  |  |  |
+| terminal/cursor.zig | 7 | 0 | 0 | 已移植 | internal/screen/cursor.go |  |  |
 | terminal/dcs.zig | 256 | 10 | 0 | 未开始 |  |  | terminal/main |
 | terminal/device_attributes.zig | 111 | 7 | 0 | 未开始 |  |  | terminal/lib |
 | terminal/device_status.zig | 80 | 4 | 0 | 未开始 |  |  | terminal/lib |
@@ -76,7 +76,7 @@
 | terminal/formatter.zig | 1523 | 127 | 0 | 未开始 |  |  | terminal/PageList, terminal/Screen, terminal/Selection, terminal/Terminal, terminal/charsets, terminal/color, terminal/hyperlink, terminal/kitty, terminal/lib, terminal/modes, terminal/page, terminal/point, terminal/size, terminal/style |
 | terminal/fraction.zig | 46 | 1 | 1 | 已移植 | internal/color/fraction.go |  |  |
 | terminal/hash_map.zig | 701 | 27 | 25 | 已移植 | internal/page/hashmap.go | 键是格子下标，只有页用到的操作 | terminal/size |
-| terminal/highlight.zig | 138 | 0 | 0 | 未开始 |  |  | terminal/PageList, terminal/Screen, terminal/size |
+| terminal/highlight.zig | 138 | 0 | 0 | 已移植 | internal/pagelist/highlight.go | 三种范围都由 pin 组成，放在 pagelist | terminal/PageList, terminal/Screen, terminal/size |
 | terminal/hyperlink.zig | 172 | 0 | 0 | 已移植 | internal/page/hyperlink.go |  | terminal/hash_map, terminal/page, terminal/ref_counted_set, terminal/size |
 | terminal/kitty/clipboard.zig | 32 | 1 | 0 | 未开始 |  |  | terminal/kitty/clipboard_command, terminal/kitty/clipboard_grants, terminal/kitty/clipboard_response, terminal/kitty/clipboard_write, terminal/osc, terminal/osc/parsers/kitty_clipboard_protocol |
 | terminal/kitty/clipboard_command.zig | 164 | 19 | 0 | 未开始 |  |  | simd/main, terminal/clipboard, terminal/osc/parsers/kitty_clipboard_protocol |
@@ -93,7 +93,7 @@
 | terminal/kitty/dnd_state.zig | 250 | 0 | 0 | 未开始 |  |  | terminal/kitty/dnd_command, terminal/kitty/dnd_drag, terminal/kitty/dnd_drop, terminal/kitty/dnd_response, terminal/osc |
 | terminal/kitty/dnd_test.zig | 71 | 63 | 0 | 未开始 |  |  | terminal/kitty/dnd, terminal/osc |
 | terminal/kitty/graphics.zig | 18 | 1 | 0 | 未开始 |  |  | terminal/kitty/graphics_animation, terminal/kitty/graphics_command, terminal/kitty/graphics_exec, terminal/kitty/graphics_image, terminal/kitty/graphics_pixel, terminal/kitty/graphics_render, terminal/kitty/graphics_storage, terminal/kitty/graphics_unicode |
-| terminal/kitty/graphics_animation.zig | 62 | 1 | 0 | 未开始 |  |  |  |
+| terminal/kitty/graphics_animation.zig | 62 | 1 | 1 | 已移植 | internal/kitty/graphics/animation.go |  |  |
 | terminal/kitty/graphics_command.zig | 839 | 38 | 0 | 未开始 |  |  | simd/main, terminal/lib |
 | terminal/kitty/graphics_exec.zig | 826 | 68 | 0 | 未开始 |  |  | terminal/Terminal, terminal/kitty/graphics_animation, terminal/kitty/graphics_command, terminal/kitty/graphics_image, terminal/kitty/graphics_pixel, terminal/kitty/graphics_storage |
 | terminal/kitty/graphics_image.zig | 602 | 40 | 0 | 未开始 |  |  | terminal/PageList, terminal/kitty/graphics_animation, terminal/kitty/graphics_command, terminal/kitty/windows, terminal/sys |
@@ -101,7 +101,7 @@
 | terminal/kitty/graphics_render.zig | 14 | 0 | 0 | 未开始 |  |  | terminal/main |
 | terminal/kitty/graphics_storage.zig | 1406 | 76 | 0 | 未开始 |  |  | terminal/PageList, terminal/Screen, terminal/kitty/graphics_animation, terminal/kitty/graphics_command, terminal/kitty/graphics_image, terminal/kitty/graphics_pixel, terminal/main, terminal/point, terminal/size |
 | terminal/kitty/graphics_unicode.zig | 610 | 6 | 0 | 未开始 |  |  | terminal/main |
-| terminal/kitty/key.zig | 64 | 5 | 0 | 未开始 |  |  |  |
+| terminal/kitty/key.zig | 64 | 5 | 5 | 已移植 | internal/kitty/key.go |  |  |
 | terminal/kitty/windows.zig | 58 | 6 | 0 | 未开始 |  |  |  |
 | terminal/kitty.zig | 9 | 1 | 0 | 未开始 |  |  | terminal/kitty/clipboard, terminal/kitty/color, terminal/kitty/dnd, terminal/kitty/graphics, terminal/kitty/key |
 | terminal/lib.zig | 63 | 1 | 0 | 不移植 |  | C 与 Zig 双目标的类型工具 | terminal/build_options |
@@ -146,7 +146,7 @@
 | terminal/search/terminal.zig | 263 | 7 | 0 | 未开始 |  |  | terminal/ScreenSet, terminal/Terminal, terminal/highlight, terminal/point, terminal/search/screen, terminal/search/viewport |
 | terminal/search/viewport.zig | 130 | 6 | 0 | 未开始 |  |  | terminal/PageList, terminal/Terminal, terminal/highlight, terminal/point, terminal/search/sliding_window, terminal/size |
 | terminal/search.zig | 10 | 1 | 0 | 未开始 |  |  | terminal/search/Thread, terminal/search/active, terminal/search/pagelist, terminal/search/screen, terminal/search/terminal, terminal/search/viewport |
-| terminal/selection_codepoints.zig | 23 | 0 | 0 | 未开始 |  |  |  |
+| terminal/selection_codepoints.zig | 23 | 0 | 0 | 已移植 | internal/screen/codepoints.go |  |  |
 | terminal/sgr.zig | 355 | 31 | 30 | 已移植 | internal/sgr/sgr.go |  | terminal/Parser, terminal/color, terminal/lib |
 | terminal/size.zig | 89 | 5 | 0 | 已移植 | internal/page/layout.go | 偏移改为切片下标，只留容量的整数类型 |  |
 | terminal/size_report.zig | 75 | 6 | 0 | 未开始 |  |  | terminal/lib, terminal/size |

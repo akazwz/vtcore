@@ -1139,9 +1139,7 @@ func TestSelectionStringEmptyWithSoftWrap(t *testing.T) {
 // zig: terminal/Screen.zig: Screen: selectionString with zero width joiner
 func TestSelectionStringWithZeroWidthJoiner(t *testing.T) {
 	s := newScreen(t, 10, 1, 0)
-	str := "👨‍"
-
-	// this has a ZWJ
+	str := "👨‍" // this has a ZWJ
 	s.write(str)
 
 	// Integrity check

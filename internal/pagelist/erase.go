@@ -314,17 +314,9 @@ func (l *List) RotateRowsUp(node *Node, top, bottom int, keep *Pin) {
 }
 
 // RotateRowsDown moves the rows of a node from top down by one, and the last
-// row to top. Pins do not move.
+// row to top. Pins do not move. The page is dirty after it.
 func (l *List) RotateRowsDown(node *Node, top int) {
 	l.InvalidateNodeLayout(node)
-	l.rotateRowsDown(node, top)
-}
-
-// RotateNewRowsDown is [List.RotateRowsDown] for a page that was just added.
-// Nothing can refer to its rows, so its generation stays.
-func (l *List) RotateNewRowsDown(node *Node) { l.rotateRowsDown(node, 0) }
-
-func (l *List) rotateRowsDown(node *Node, top int) {
 	pg := node.Page()
 	rows := pg.Rows()[top:]
 	last := rows[len(rows)-1]

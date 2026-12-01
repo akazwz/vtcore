@@ -133,9 +133,7 @@ func (s *Screen) cursorScrollAboveRotate(fresh *pagelist.Node) {
 	n := s.Pages.Last()
 	for n != c.Pin.Node {
 		prev := n.Prev()
-		if n == fresh {
-			s.Pages.RotateNewRowsDown(n)
-		} else {
+		if n != fresh { // which has one row
 			s.Pages.RotateRowsDown(n, 0)
 		}
 		pg := prev.Page()

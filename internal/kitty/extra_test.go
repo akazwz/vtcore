@@ -23,8 +23,10 @@ func TestStackFull(t *testing.T) {
 	s.Pop(2)
 	expectEq(t, s.Current(), 0)
 
-	s.Push(1)
-	s.Push(2)
-	s.Pop(stackLen)
-	expectEq(t, s, FlagStack{})
+	for _, n := range []int{stackLen, stackLen + 1} {
+		s.Push(1)
+		s.Push(2)
+		s.Pop(n)
+		expectEq(t, s, FlagStack{})
+	}
 }
