@@ -34,3 +34,14 @@ terminal/compress/lz4.zig	(anonymous 1)	空测试，只引用子文件以触发�
 terminal/Tabstops.zig	Tabstops: resize alloc failure preserves state	测的是分配失败，Go 里没有这个状态
 terminal/Screen.zig	Screen: resize errors preserve state	测的是分配失败，Go 的 Resize 没有错误
 terminal/Screen.zig	Screen setAttributes failure restores the previous style	来源在查找样式之前注入一次失败。Go 里能发生的失败只有页已满，那时旧样式也加不回去，来源同样退到默认样式。TestSetAttributesNoRoom 测这两种结果
+terminal/modes.zig	ghostty/vt.h Mode	只检查 C 头文件
+terminal/modes.zig	order	只检查打包的位序，Go 的模式编号是序号
+terminal/modes.zig	(anonymous 2)	空测试，只引用类型
+terminal/device_status.zig	order	只检查打包的位序，Go 的请求编号是序号
+terminal/mouse.zig	ghostty.h MouseShape	只检查 C 头文件
+terminal/mouse.zig	(anonymous 1)	空测试，只引用声明
+terminal/stream.zig	Action	只检查 C 接口类型
+terminal/stream.zig	stream: nextSliceUntil differential on the fuzz corpus	要来源仓库里 3271 个模糊测试语料文件，不在取回的范围内；来源找不到它们时也跳过。同样的比对用随机输入跑（TestUntilDifferential、TestRandom）
+terminal/stream.zig	stream: continuation allocation failure recovers	测的是分配失败，Go 里没有这个状态
+terminal/stream_continuation.zig	tracker reports writer failure and defers allocation failure	测的是写入失败和分配失败，Go 追加到切片，没有这两种状态
+simd/index_of.zig	indexOf	用标准库 bytes.IndexByte，没有自己的实现

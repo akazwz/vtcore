@@ -74,3 +74,16 @@ terminal/kitty/graphics_animation.zig	ported	internal/kitty/graphics/animation.g
 terminal/Selection.zig	ported	internal/screen/selection.go	
 terminal/Screen.zig	ported	internal/screen/{screen,cursor,scroll,select}.go	光标不缓存行和格指针
 terminal/ScreenSet.zig	ported	internal/screen/set.go	
+terminal/csi.zig	ported	internal/ansi/csi.go	
+terminal/modes.zig	ported	internal/mode/mode.go	
+terminal/mouse.zig	ported	internal/mouse/mouse.go	
+terminal/device_attributes.zig	ported	internal/report/attributes.go	
+terminal/device_status.zig	ported	internal/report/status.go	
+terminal/focus.zig	ported	internal/report/focus.go	
+terminal/size_report.zig	ported	internal/report/size.go	
+terminal/xt_checksum.zig	ported	internal/report/checksum.go, internal/screen/checksum.go	测试用控制码解释器代替 Terminal
+terminal/stream.zig	ported	internal/stream/{handler,stream,dispatch,boundary}.go, internal/parser/fast.go	动作改为接口的方法，没有日志
+terminal/stream_continuation.zig	ported	internal/stream/continuation.go	
+simd/vt.zig	ported	internal/stream/decode.go	没有 SIMD 版
+simd/index_of.zig	ported	internal/stream/decode.go	用标准库 bytes.IndexByte
+simd/main.zig	excluded		只是 import 汇总和向量宽度

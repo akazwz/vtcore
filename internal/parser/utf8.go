@@ -38,6 +38,12 @@ var utf8Transitions = [...]uint8{
 	12, 36, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12,
 }
 
+// Pending reports whether the decoder is inside a sequence.
+func (d *UTF8Decoder) Pending() bool { return d.state != utf8Accept }
+
+// SameState reports whether the decoders are at the same place in a sequence.
+func (d UTF8Decoder) SameState(o UTF8Decoder) bool { return d.state == o.state }
+
 // Next consumes one byte. ok reports whether a codepoint was produced.
 //
 // consumed is false only when an ill-formed sequence was found: r is then
