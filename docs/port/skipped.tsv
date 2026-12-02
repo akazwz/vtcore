@@ -78,3 +78,27 @@ input/paste.zig	encodeWriter too small	测的是写入方的缓冲区不够，Go
 terminal/kitty.zig	(anonymous 1)	空测试，只引用子文件以触发其测试
 terminal/Terminal.zig	Terminal: setPwd accepts its current value	测的是缓冲区与参数重叠，Go 里是字符串
 terminal/Terminal.zig	Terminal: setTitle accepts its current value	测的是缓冲区与参数重叠，Go 里是字符串
+input/key_mods.zig	RemapSet: unsided remap creates both left and right mappings	RemapSet 是应用的 key-remap 配置，libghostty-vt 不导出
+input/key_mods.zig	RemapSet: sided from only maps that side	RemapSet 是应用的 key-remap 配置，libghostty-vt 不导出
+input/key_mods.zig	RemapSet: sided to	RemapSet 是应用的 key-remap 配置，libghostty-vt 不导出
+input/key_mods.zig	RemapSet: both sides specified	RemapSet 是应用的 key-remap 配置，libghostty-vt 不导出
+input/key_mods.zig	RemapSet: multiple parses accumulate	RemapSet 是应用的 key-remap 配置，libghostty-vt 不导出
+input/key_mods.zig	RemapSet: error on missing assignment	RemapSet 是应用的 key-remap 配置，libghostty-vt 不导出
+input/key_mods.zig	RemapSet: error on invalid modifier	RemapSet 是应用的 key-remap 配置，libghostty-vt 不导出
+input/key_mods.zig	RemapSet: isRemapped checks mask	RemapSet 是应用的 key-remap 配置，libghostty-vt 不导出
+input/key_mods.zig	RemapSet: clone creates independent copy	RemapSet 是应用的 key-remap 配置，libghostty-vt 不导出
+input/key_mods.zig	RemapSet: equal compares correctly	RemapSet 是应用的 key-remap 配置，libghostty-vt 不导出
+input/key_mods.zig	RemapSet: parseCLI basic	RemapSet 是应用的 key-remap 配置，libghostty-vt 不导出
+input/key_mods.zig	RemapSet: parseCLI empty clears	RemapSet 是应用的 key-remap 配置，libghostty-vt 不导出
+input/key_mods.zig	RemapSet: parseCLI invalid	RemapSet 是应用的 key-remap 配置，libghostty-vt 不导出
+input/key_mods.zig	RemapSet: parse aliased modifiers	RemapSet 是应用的 key-remap 配置，libghostty-vt 不导出
+input/key_mods.zig	RemapSet: parse aliased modifiers command	RemapSet 是应用的 key-remap 配置，libghostty-vt 不导出
+input/key_mods.zig	RemapSet: parse aliased modifiers opt and option	RemapSet 是应用的 key-remap 配置，libghostty-vt 不导出
+input/key_mods.zig	RemapSet: parse aliased modifiers control	RemapSet 是应用的 key-remap 配置，libghostty-vt 不导出
+input/key_mods.zig	RemapSet: parse aliased modifiers on target side	RemapSet 是应用的 key-remap 配置，libghostty-vt 不导出
+input/key_mods.zig	RemapSet: formatEntry empty	RemapSet 是应用的 key-remap 配置，libghostty-vt 不导出
+input/key_mods.zig	RemapSet: formatEntry single sided	RemapSet 是应用的 key-remap 配置，libghostty-vt 不导出
+input/key_mods.zig	RemapSet: formatEntry unsided creates two entries	RemapSet 是应用的 key-remap 配置，libghostty-vt 不导出
+input/key_mods.zig	RemapSet: formatEntry right sided	RemapSet 是应用的 key-remap 配置，libghostty-vt 不导出
+input/mouse.zig	(anonymous 1)	ScrollMods（滚动精度、惯性）由应用处理，libghostty-vt 不导出，不移植
+input/function_keys.zig	keys	测 Ghostty 应用 termio 写缓冲的大小，来源在 libghostty-vt 构建里也跳过

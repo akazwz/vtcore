@@ -129,3 +129,10 @@ terminal/kitty/dnd_test.zig	ported	internal/kitty/dnd/{drop,drag}_test.go	只有
 input/paste.zig	ported	internal/paste/paste.go	没有原地修改的版本
 terminal/formatter.zig	ported	internal/formatter/{page,list}.go, internal/screen/formatter.go, internal/terminal/formatter.go	没有单独的快速路径
 terminal/kitty/graphics_storage.zig	ported	internal/kitty/graphics/{storage,delete,placement}.go	测试在真正的终端上跑
+input/key.zig	ported	internal/input/{key,keys}.go	没有 bindingHash 和 imgui 映射
+input/key_mods.zig	ported	internal/input/mods.go	没有 RemapSet
+input/function_keys.zig	ported	internal/input/function_keys.go	
+input/kitty.zig	ported	internal/input/kitty.go	
+input/key_encode.zig	ported	internal/input/key_encode.go	平台由选项决定
+input/mouse.zig	ported	internal/input/mouse.go	只有 Action 和 Button；没有按钮是零值
+input/mouse_encode.zig	ported	internal/input/{mouse_encode,size}.go	越界的格子和像素夹紧

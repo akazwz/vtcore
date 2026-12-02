@@ -196,13 +196,13 @@
 | simd/vt.zig | 116 | 21 | 21 | 已移植 | internal/stream/decode.go | 没有 SIMD 版 | simd/index_of |
 | lib/parse_int.zig | 36 | 1 | 1 | 已移植 | internal/num/num.go |  |  |
 | os/string_encoding.zig | 101 | 18 | 18 | 已移植 | internal/osc/encoding.go | urlPercentEncode 由 OSC 8 的输出端用到，随 formatter 移植 |  |
-| input/key.zig | 642 | 4 | 0 | 未开始 |  |  | input/key_mods |
-| input/key_encode.zig | 651 | 105 | 0 | 未开始 |  |  | input/function_keys, input/key, input/kitty, terminal/Terminal, terminal/kitty/key |
-| input/key_mods.zig | 322 | 24 | 0 | 未开始 |  |  |  |
-| input/function_keys.zig | 232 | 1 | 0 | 未开始 |  |  | input/key |
-| input/kitty.zig | 104 | 1 | 0 | 未开始 |  |  | input/key |
-| input/mouse.zig | 47 | 1 | 0 | 未开始 |  |  |  |
-| input/mouse_encode.zig | 181 | 24 | 0 | 未开始 |  |  | input/key, input/mouse, terminal/main, terminal/point |
+| input/key.zig | 642 | 4 | 4 | 已移植 | internal/input/{key,keys}.go | 没有 bindingHash 和 imgui 映射 | input/key_mods |
+| input/key_encode.zig | 651 | 105 | 105 | 已移植 | internal/input/key_encode.go | 平台由选项决定 | input/function_keys, input/key, input/kitty, terminal/Terminal, terminal/kitty/key |
+| input/key_mods.zig | 322 | 24 | 2 | 已移植 | internal/input/mods.go | 没有 RemapSet |  |
+| input/function_keys.zig | 232 | 1 | 0 | 已移植 | internal/input/function_keys.go |  | input/key |
+| input/kitty.zig | 104 | 1 | 1 | 已移植 | internal/input/kitty.go |  | input/key |
+| input/mouse.zig | 47 | 1 | 0 | 已移植 | internal/input/mouse.go | 只有 Action 和 Button；没有按钮是零值 |  |
+| input/mouse_encode.zig | 181 | 24 | 24 | 已移植 | internal/input/{mouse_encode,size}.go | 越界的格子和像素夹紧 | input/key, input/mouse, terminal/main, terminal/point |
 | input/paste.zig | 94 | 17 | 14 | 已移植 | internal/paste/paste.go | 没有原地修改的版本 | terminal/Terminal |
 | font/opentype/glyf.zig | 286 | 14 | 9 | 已移植 | internal/apc/glyph/glyf.go | 只有解码，不含查表和只给测试用的 size |  |
 | font/Glyph.zig | 224 | 1 | 0 | 不移植 |  | 绘制；用到的设计尺寸和约束放在 glyph.Entry |  |
