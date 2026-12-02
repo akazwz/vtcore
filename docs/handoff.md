@@ -13,14 +13,18 @@
 | 8 根包的输入接口 | 完成：`AppendKey`、`AppendMouse`、`Paste`、`Focus`，提交 `2291065` |
 | 8 SelectionGesture | 完成：`internal/gesture`，提交 `c7f82f4` |
 | 8 search | 完成：`internal/search`（含 `terminal/search/terminal.zig` 第 7 个快照历史测试，全仓 0 pending） |
-| 根包公开接口 | 完成：写入、改尺寸、读屏幕/滚动条、事件/剪贴板、输入、选择与手势、搜索、快照、Kitty 图片 |
+| 根包公开接口 | 完成：写入、改尺寸、读屏幕/滚动条、事件/剪贴板/拖放、输入、选择与手势、搜索、增量渲染、快照、Kitty 图片与自定义字形 |
+| `oracle/` 官方库比对 | 完成：通过 `mise.toml` 声明 `zig 0.17.0` 构建锁定提交 `libghostty-vt`，独立 Go 模块 `oracle/` 对核心控制码、宽字符/Emoji、Resize 重排、PTY 回写、历史全文本、双向快照互解及 100 组随机分片控制码逐格比对全部通过 |
 
 `terminal/search/Thread.zig` 与 `terminal/StringMap.zig` 在来源 `libghostty-vt` 构建中均不启用，已登记为 `excluded`。
 
-## 下一步顺序
+## 复现官方库比对
 
-1. **逐格比对模块 `oracle/`**：在独立 Go 模块中链接锁定提交 `b1341f00af6736b0da3c204acfdee27f9ab80a67` 的官方 `libghostty-vt`，对随机切分输入、录制会话和快照做逐格与模式比对（需用户批准后再在本地用 Zig 构建官方库）。
-2. **可选增量扩展**：按嵌入方需求决定是否暴露 `internal/render` 增量渲染帧状态、拖放（`dnd`）和字形（`apc/glyph`）公开接口。
+```sh
+mise install
+mise exec -- zig build --build-file .local/ghostty/build.zig -Demit-lib-vt -Dapp-runtime=none -Doptimize=ReleaseFast --prefix "$(pwd)/.local/libghostty-vt"
+cd oracle && go test -count=1 -v ./...
+```
 
 ## 做法
 

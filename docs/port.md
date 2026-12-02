@@ -217,16 +217,17 @@ Kitty 图片协议有四种传输方式。命令来自不可信的终端输出�
 | 写入 | `Terminal.Write`，`io.Writer`，任意切分，总是处理完、没有错误 |
 | 改尺寸 | `Terminal.Resize(Size)`，尺寸不合法返回 `ErrInvalidSize` 且什么都不变 |
 | 读屏幕 | `Rows(Area)` 给出 `Row`，`Row.Cells()` 给出值类型 `Cell`；`Text`、`Cursor`、`Mode`、`Palette`、标题、工作目录；视口滚动、`Scrollbar`、`ScrollRow`、`ScrollPrompt` |
-| 回复和事件 | `Events` 结构的函数字段：`Reply`、响铃、标题、工作目录、通知、改尺寸请求、暂停绘制、重置、`ClipboardWrite`、`ClipboardRead`。空字段什么都不做（剪贴板读默认拒绝、写默认忽略） |
-| 输入 | `AppendKey`（按程序要的协议编码按键，`Keyboard` 说明键盘是否 Mac 的）、`AppendMouse`（按程序要的模式和格式编码鼠标，`Mouse` 记着窗口像素尺寸、内边距、上次报告的格子和按下的按钮）；`Paste`、`Focus` 改终端状态，经 `Reply` 发出。键、修饰键、按钮是 `internal/input` 的别名，键常量由 `keys.go` 列出，测试核对与内部一致 |
+| 回复和事件 | `Events` 结构的函数字段：`Reply`、响铃、标题、工作目录、通知、改尺寸请求、暂停绘制、重置、`ClipboardWrite`、`ClipboardRead`、`Drop`、`Drag`。空字段什么都不做（剪贴板读默认拒绝、写默认忽略） |
+| 输入 | `AppendKey`（按程序要的协议编码按键，`Keyboard` 说明键盘是否 Mac 的）、`AppendMouse`（按程序要的模式和格式编码鼠标，`Mouse` 记着窗口像素尺寸、内边距、上次报告的格子和按下的按钮）；`Paste`、`Focus`、`DropInput`、`DragInput` 改终端状态，经 `Reply` 发出。键、修饰键、按钮是 `internal/input` 的别名，键常量由 `keys.go` 列出，测试核对与内部一致 |
 | 选择与手势 | `Select`、`SelectWord`、`SelectLine`、`SelectOutput`、`SelectAll`、`ClearSelection`、`HasSelection`、`Selection`、`SelectedRange`、`SelectedText`；`SelectionGesture`（点击/双击/三击/拖拽/自动滚动/Force Click） |
 | 搜索 | `NewSearch`、`Search`（`Feed`、`Tick`、`Run`、`Status`、`Matches`、`ViewportMatches`、`Select`、`SelectedMatch`、`Close`） |
+| 增量渲染 | `NewRenderState`、`RenderState`（`Update`、`Clean`、`Dirty`、`Row`、`AllRows`、`Colors`、`Cursor`、`SetOverscan`、`ImagePlacementsGeneration`） |
 | 快照 | `Terminal.EncodeSnapshot`、`DecodeSnapshot`、`NewSnapshotDecoder`（`Ready` + `Next` 增量恢复历史和图片负载，自动保留和回放未完成控制序列的 continuation） |
-| 图片 | `Options.KittyImageLimit`（默认 0 禁用，按需设 `DefaultKittyImageLimit` 开启）、`ImageLimits`（默认只允许直接传输）、`DecodePNG`；`Image`、`Images`、`ImagePlacements`、`ImagesGeneration` |
+| 图片与字形 | `Options.KittyImageLimit`（默认 0 禁用，按需设 `DefaultKittyImageLimit` 开启）、`ImageLimits`（默认只允许直接传输）、`DecodePNG`；`Image`、`Images`、`ImagePlacements`、`ImagesGeneration`。`Options.EnableGlyphs`（默认关闭）开启后可通过 `Glyph`、`GlyphCodepoints`、`ClearGlyphs` 读取自定义字形 |
 
 - **并发**：不并发安全，读也不行；调用方用一把锁包住所有方法以及 `Rows` 的结果的使用。事件在 `Write`、`Resize` 里同步调用，这时锁已经拿着，可以读终端；再调用 `Write` 或 `Resize` 会立刻崩溃，而不是悄悄重入。
 - `Row` 只在终端改变之前有效。`Cell` 是拷贝，随时有效。
-- 字形和拖放的公开接口暂未暴露，根包保持字形协议关闭；粘贴只有文字。剪贴板回调为空时写入忽略、读取按来源拒绝；图片上限默认为 0，需由调用方显式打开。
+- 粘贴默认只支持纯文本；剪贴板回调为空时写入忽略、读取按来源拒绝；图片上限默认为 0、字形协议默认关闭，均需由调用方显式打开。
 - `XTVERSION` 在根包回答 `vtcore`。`internal/terminal` 没有配置时与来源一样回答 `libghostty`。
 - `CSI 18 t` 等在像素大小未知时报告 0。
 

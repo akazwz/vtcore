@@ -1,0 +1,3 @@
+# Intentional differences between vtcore and pinned libghostty-vt (b1341f00af6736b0da3c204acfdee27f9ab80a67).
+# Format: case	field	reason
+xtversion	reply	根包 vtcore 对 XTVERSION 回答 "vtcore"，官方 libghostty-vt 回答 "libghostty"（docs/port.md 已登记）
