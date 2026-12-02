@@ -4,6 +4,7 @@ import (
 	"iter"
 
 	"github.com/akazwz/vtcore/internal/page"
+	"github.com/akazwz/vtcore/internal/point"
 	"github.com/akazwz/vtcore/internal/render"
 	"github.com/akazwz/vtcore/internal/screen"
 )
@@ -23,6 +24,31 @@ type RenderOverscan = render.Overscan
 
 // RenderRowID stably identifies a row across updates regardless of its slice index.
 type RenderRowID = render.RowID
+
+// RenderHighlight is a tagged inclusive horizontal highlight range within a row.
+type RenderHighlight = render.Highlight
+
+// Render image placement types.
+type (
+	RenderImageProtocol      = render.ImageProtocol
+	RenderImageLayer         = render.ImageLayer
+	RenderKittyPlacementKind = render.KittyPlacementKind
+	RenderKittyPlacement     = render.KittyPlacement
+	RenderImagePlacement     = render.ImagePlacement
+)
+
+// Render image protocol, layer, and placement kind constants.
+const (
+	RenderImageProtocolKitty = render.ImageProtocolKitty
+
+	RenderImageLayerBelowBackground = render.ImageLayerBelowBackground
+	RenderImageLayerBelowText       = render.ImageLayerBelowText
+	RenderImageLayerAboveText       = render.ImageLayerAboveText
+
+	RenderKittyVirtual  = render.KittyVirtual
+	RenderKittyRelative = render.KittyRelative
+	RenderKittyFixed    = render.KittyFixed
+)
 
 // RenderColors is the resolved color state for a frame. Background and
 // Foreground already account for reverse-video mode.
@@ -68,6 +94,15 @@ func (r RenderRow) Selection() (start, end int, ok bool) {
 		return 0, 0, false
 	}
 	return r.inner.Selection[0], r.inner.Selection[1], true
+}
+
+// Highlights returns the tagged highlight ranges attached to this row (such as
+// search matches from [RenderState.UpdateSearchHighlights]).
+func (r RenderRow) Highlights() []RenderHighlight {
+	if len(r.inner.Highlights) == 0 {
+		return nil
+	}
+	return append([]RenderHighlight(nil), r.inner.Highlights...)
 }
 
 // Cell returns the cell at column x.
@@ -215,4 +250,46 @@ func (s *RenderState) Cursor() RenderCursor {
 // placements observed during updates.
 func (s *RenderState) ImagePlacementsGeneration() uint64 {
 	return s.inner.ImagePlacementsGeneration()
+}
+
+// ImagePlacements yields all visible Kitty image placements captured in the
+// latest update, sorted for rendering. Fixed and relative placements require
+// non-zero [Size.CellWidth] and [Size.CellHeight] on the terminal.
+func (s *RenderState) ImagePlacements() iter.Seq[RenderImagePlacement] {
+	return func(yield func(RenderImagePlacement) bool) {
+		it := s.inner.ImagePlacementIterator()
+		for {
+			pl, ok := it.Next()
+			if !ok || !yield(pl) {
+				return
+			}
+		}
+	}
+}
+
+// UpdateSearchHighlights attaches the viewport matches cached in search to the
+// captured rows under the given tag without touching terminal memory.
+func (s *RenderState) UpdateSearchHighlights(tag uint8, search *Search) {
+	if search == nil {
+		return
+	}
+	s.inner.UpdateHighlightsFlattened(tag, search.inner.ViewportMatches())
+}
+
+// LinkCells returns all viewport cell coordinates belonging to the OSC 8
+// hyperlink at viewport position (x, y). The terminal must not have mutated
+// since the last [RenderState.Update].
+func (s *RenderState) LinkCells(x, y int) []Point {
+	if x < 0 || y < 0 {
+		return nil
+	}
+	raw := s.inner.LinkCells(point.Coordinate{X: x, Y: y})
+	if len(raw) == 0 {
+		return nil
+	}
+	out := make([]Point, len(raw))
+	for i, c := range raw {
+		out[i] = Point{Area: Viewport, X: c.X, Y: c.Y}
+	}
+	return out
 }

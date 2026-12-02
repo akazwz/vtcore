@@ -3,9 +3,14 @@
 A pure Go terminal core. It interprets terminal output and keeps the screen
 state, scrollback, and modes, and can snapshot and restore them.
 
-**Status: in development.** Writing, resizing, reading the screen, replies, and
-encoding keys, mouse events, pastes, and focus work. Snapshots, search, and the
-public interface for images and the clipboard are missing.
+**Status:** Core `libghostty-vt` functionality is ported to pure Go with public
+APIs for writing, resizing, reading the screen/scrollbar, incremental render
+state, replies and events (including clipboard and drag-and-drop), key/mouse/
+paste/focus input, selection and gestures, incremental search, binary snapshots
+(one-shot and incremental), Kitty graphics, and custom glyphs.
+
+Differential tests against the pinned official `libghostty-vt` live in the
+separate `oracle/` module so the main module remains pure Go without cgo.
 
 ## Origin
 

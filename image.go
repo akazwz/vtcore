@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"iter"
 	"slices"
+	"time"
 
 	"github.com/akazwz/vtcore/internal/kitty/graphics"
 	"github.com/akazwz/vtcore/internal/screen"
@@ -99,6 +100,21 @@ func imageFromInternal(img *graphics.Image) Image {
 // screen's Kitty graphics images or placements change.
 func (t *Terminal) ImagesGeneration() uint64 {
 	return t.terminal.Screen().KittyImages.Dirty()
+}
+
+// AdvanceImageAnimations advances all playing Kitty graphics animations on the
+// active screen to monotonic clock elapsed (in milliseconds precision). It
+// returns the delay until the next frame change, or ok=false if no animations
+// are playing.
+func (t *Terminal) AdvanceImageAnimations(elapsed time.Duration) (nextDelay time.Duration, ok bool) {
+	if elapsed < 0 {
+		elapsed = 0
+	}
+	delayMs, active := t.terminal.Screen().KittyImages.AnimationTick(uint64(elapsed / time.Millisecond))
+	if !active {
+		return 0, false
+	}
+	return time.Duration(delayMs) * time.Millisecond, true
 }
 
 // Image returns the Kitty graphics image with the given ID on the active screen.

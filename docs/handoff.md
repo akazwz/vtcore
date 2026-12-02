@@ -13,17 +13,21 @@
 | 8 根包的输入接口 | 完成：`AppendKey`、`AppendMouse`、`Paste`、`Focus`，提交 `2291065` |
 | 8 SelectionGesture | 完成：`internal/gesture`，提交 `c7f82f4` |
 | 8 search | 完成：`internal/search`（含 `terminal/search/terminal.zig` 第 7 个快照历史测试，全仓 0 pending） |
-| 根包公开接口 | 完成：写入、改尺寸、读屏幕/滚动条、事件/剪贴板/拖放、输入、选择与手势、搜索、增量渲染、快照、Kitty 图片与自定义字形 |
-| `oracle/` 官方库比对 | 完成：通过 `mise.toml` 声明 `zig 0.17.0` 构建锁定提交 `libghostty-vt`，独立 Go 模块 `oracle/` 对核心控制码、宽字符/Emoji、Resize 重排、PTY 回写、历史全文本、双向快照互解及 100 组随机分片控制码逐格比对全部通过 |
+| 根包公开接口 | 完成：写入、改尺寸、读屏幕/滚动条、事件/剪贴板/拖放、输入、选择与手势、搜索、增量渲染（含高亮、超链接、图片放置）、快照、Kitty 图片与动画帧推进、自定义字形；含 [example_test.go](../example_test.go)、[integration_test.go](../integration_test.go) 与 [bench_test.go](../bench_test.go) |
+| `oracle/` 官方库比对 | 完成：通过 `mise.toml` 声明 `zig 0.17.0` 构建锁定提交 `libghostty-vt`，独立 Go 模块 `oracle/` 覆盖核心控制码、宽字符/Emoji、Resize 重排、PTY 回写、历史全文本、双向快照互解、按键/鼠标编码、Kitty 图片、选词/搜索、对抗畸形控制码、Vim/htop/流式 CLI 仿真会话以及 `FuzzOracleDifferential`（6s / 128k 次覆盖率引导模糊执行零差异） |
 
 `terminal/search/Thread.zig` 与 `terminal/StringMap.zig` 在来源 `libghostty-vt` 构建中均不启用，已登记为 `excluded`。
 
-## 复现官方库比对
+## 复现官方库比对与性能基准
 
 ```sh
 mise install
 mise exec -- zig build --build-file .local/ghostty/build.zig -Demit-lib-vt -Dapp-runtime=none -Doptimize=ReleaseFast --prefix "$(pwd)/.local/libghostty-vt"
 cd oracle && go test -count=1 -v ./...
+# 可选长时间模糊比对：
+cd oracle && go test -fuzz=FuzzOracleDifferential -fuzztime=60s ./...
+# 可选性能基准测试（请在空闲机器上跑）：
+go test -run=^$ -bench=. -benchmem -count=5 .
 ```
 
 ## 做法
