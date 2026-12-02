@@ -108,3 +108,6 @@ terminal/search/screen.zig	reloadActive partial history cleanup on loop append e
 terminal/render.zig	render update retries rows after OOM	测的是分配失败，Go 里没有这个状态
 terminal/snapshot/hyperlink.zig	decode allocation failure	测的是分配失败，Go 里没有这个状态
 terminal/snapshot/screen.zig	SCREEN encoding preserves a compressed suffix page	terminal/compress.zig 已排除，Go 版 pagelist 无压缩页存储态
+terminal/snapshot/history.zig	HISTORY decode compresses history pages when requested	terminal/compress.zig 已排除，Go 版 pagelist 无压缩页存储态
+terminal/snapshot/snapshot.zig	complete snapshot decode allocation failures are transactional	测的是分配失败，Go 里没有这个状态
+terminal/snapshot/main.zig	(anonymous 1)	空测试，只引用子文件以触发其测试

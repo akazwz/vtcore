@@ -13,7 +13,7 @@ import (
 
 // createPage returns a page without rows that is not in the list.
 func (l *List) createPage(c page.Capacity) *Node {
-	if n := l.recycleNode; n != nil && page.NewLayout(c).TotalSize <= stdSize {
+	if n := l.recycleNode; n != nil && page.NewLayout(c).TotalSize <= stdPageSize() {
 		l.recycleNode = nil
 		n.page.Recycle(c)
 		n.page.Size.Rows = 0
@@ -64,9 +64,10 @@ func (l *List) Grow() *Node {
 
 	grown := l.growCapacity(last)
 	size := page.NewLayout(grown.cap).TotalSize
-	pooled := size <= stdSize
+	std := stdPageSize()
+	pooled := size <= std
 	if pooled {
-		size = stdSize
+		size = std
 	}
 
 	// Prune the first page if the new one would exceed the limit. There can be
@@ -194,9 +195,10 @@ func (l *List) growCapacity(last *Node) growCapacity {
 	}
 
 	heapSize := page.NewLayout(g.cap).TotalSize
-	if heapSize > stdSize {
-		fitted, ok := g.cap.FitRows(stdSize)
-		if ok && int(fitted.Rows)*heapSize*10 >= int(g.cap.Rows)*stdSize*9 {
+	std := stdPageSize()
+	if heapSize > std {
+		fitted, ok := g.cap.FitRows(std)
+		if ok && int(fitted.Rows)*heapSize*10 >= int(g.cap.Rows)*std*9 {
 			g.cap = fitted
 			return g
 		}

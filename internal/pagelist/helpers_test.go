@@ -15,11 +15,13 @@ import (
 	"github.com/akazwz/vtcore/internal/point"
 )
 
+var stdSize int
+
 func init() {
 	page.SlowChecks = true
 	// The source uses this in tests.
 	page.StdCapacity.GraphemeBytes = 512
-	stdSize = page.NewLayout(page.StdCapacity).TotalSize
+	stdSize = stdPageSize()
 }
 
 func expect(t *testing.T, v bool) {

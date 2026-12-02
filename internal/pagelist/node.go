@@ -112,7 +112,7 @@ func (n *Node) rowsCap() int { return int(n.page.Capacity().Rows) }
 // size is the number of bytes that the page counts for.
 func (n *Node) size() int {
 	if n.pooled {
-		return stdSize
+		return stdPageSize()
 	}
 	return n.page.TotalSize()
 }
@@ -182,7 +182,7 @@ const poolLimit = 4
 func (p *pool) create(c page.Capacity, exactSize bool) *Node {
 	size := page.NewLayout(c).TotalSize
 	assert(size <= maxPageSize)
-	n := &Node{pooled: !exactSize && size <= stdSize}
+	n := &Node{pooled: !exactSize && size <= stdPageSize()}
 	if last := len(p.free) - 1; n.pooled && last >= 0 {
 		n.page = p.free[last]
 		p.free[last] = nil

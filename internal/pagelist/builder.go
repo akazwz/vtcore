@@ -16,10 +16,11 @@ import (
 // which counts for the standard size anyway. If the capacity is too large for
 // a pooled page it does not change. Use it for pages that get more rows.
 func FillPooled(c page.Capacity) page.Capacity {
-	if page.NewLayout(c).TotalSize > stdSize {
+	s := stdPageSize()
+	if page.NewLayout(c).TotalSize > s {
 		return c
 	}
-	filled, ok := c.FitRows(stdSize)
+	filled, ok := c.FitRows(s)
 	if !ok {
 		return c
 	}

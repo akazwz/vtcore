@@ -71,6 +71,54 @@ type frameContext struct {
 	generation uint64
 }
 
+// LoadingSnapshot is the serializable state of an in-progress [LoadingImage].
+type LoadingSnapshot struct {
+	Image    Image
+	Data     []byte
+	Display  *Display
+	FrameCmd *FrameLoading
+	Quiet    Quiet
+	Response Response
+}
+
+// Snapshot returns the serializable state of an in-progress load.
+func (l *LoadingImage) Snapshot() LoadingSnapshot {
+	snap := LoadingSnapshot{
+		Image:    l.image,
+		Data:     l.data,
+		Display:  l.display,
+		Quiet:    l.quiet,
+		Response: l.response,
+	}
+	if l.frame != nil {
+		cmd := l.frame.cmd
+		snap.FrameCmd = &cmd
+	}
+	return snap
+}
+
+// RestoreLoading reconstructs a [LoadingImage] from a snapshot, enforcing the
+// same maximum data size as live chunked loading.
+func RestoreLoading(snap LoadingSnapshot, imageGen uint64, decodePNG PNGDecoder) (*LoadingImage, error) {
+	l := &LoadingImage{
+		image:     snap.Image,
+		display:   snap.Display,
+		quiet:     snap.Quiet,
+		response:  snap.Response,
+		decodePNG: decodePNG,
+	}
+	if snap.FrameCmd != nil {
+		l.frame = &frameContext{
+			cmd:        *snap.FrameCmd,
+			generation: imageGen,
+		}
+	}
+	if err := l.addData(snap.Data); err != nil {
+		return nil, err
+	}
+	return l, nil
+}
+
 // NewLoadingImage starts to load the image of a command, which must be one that
 // transmits. If there are more chunks, it must be the first one. It keeps the
 // data of the command. If decodePNG is nil, PNG is not supported.

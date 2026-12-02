@@ -17,8 +17,8 @@ import (
 // maxPageSize is the maximum size of a page in bytes.
 const maxPageSize = math.MaxUint32
 
-// stdSize is the size of a page of the standard capacity.
-var stdSize = page.NewLayout(page.StdCapacity).TotalSize
+// stdPageSize returns the size of a page of the standard capacity.
+func stdPageSize() int { return page.NewLayout(page.StdCapacity).TotalSize }
 
 // Viewport is where the visible part of the screen is.
 type Viewport uint8

@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/akazwz/vtcore/internal/page"
+	"github.com/akazwz/vtcore/internal/point"
+	"github.com/akazwz/vtcore/internal/screen"
 )
 
 func TestRecordTagKnownBounds(t *testing.T) {
@@ -229,4 +231,77 @@ func TestTerminalHeaderRejectsInvalidScrollingRegionAndClearsReservedModeBits(t 
 	if uint64(d.CurrentModes)&^terminalModeMask != 0 {
 		t.Fatalf("reserved mode bits survived: %#x", uint64(d.CurrentModes))
 	}
+}
+
+func TestHistoryDecodeCompressPreservesContent(t *testing.T) {
+	tm := testSnapHistoryTerminal(t, 2)
+	var enc bytes.Buffer
+	if err := Encode(&enc, tm, testSnapEncodeOpts); err != nil {
+		t.Fatal(err)
+	}
+	opts := testSnapDecodeOpts
+	opts.CompressHistory = true
+	d, err := Decode(bytes.NewReader(enc.Bytes()), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Terminal.PlainString() != tm.PlainString() {
+		t.Fatalf("compressed history content mismatch:\ngot:  %q\nwant: %q", d.Terminal.PlainString(), tm.PlainString())
+	}
+}
+
+func TestHistoryDecodeRejectsExistingHistory(t *testing.T) {
+	tm := testSnapHistoryTerminal(t, 1)
+	prim := tm.Screens.Get(screen.Primary)
+	var histBuf bytes.Buffer
+	rw := newRecordWriter(&histBuf)
+	if err := encodeHistory(prim, screen.Primary, &rw, nil); err != nil {
+		t.Fatal(err)
+	}
+	r := bytes.NewReader(histBuf.Bytes())
+	hdr, err := nextHeader(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := decodeHistory(r, hdr, screen.Primary, prim, HistoryDecodeOptions{}); !errors.Is(err, ErrExistingHistory) {
+		t.Fatalf("got %v, want ErrExistingHistory", err)
+	}
+}
+
+func TestHistoryDecodeRowSemanticPromptSetsSeen(t *testing.T) {
+	tm := testSnapHistoryTerminal(t, 1)
+	prim := tm.Screens.Get(screen.Primary)
+	histNode := prim.Pages.TopLeft(point.Active).Node.Prev()
+	row := &histNode.Page().Rows()[0]
+	row.SetSemanticPrompt(page.PromptPrimary)
+
+	var enc bytes.Buffer
+	if err := Encode(&enc, tm, testSnapEncodeOpts); err != nil {
+		t.Fatal(err)
+	}
+	d, err := Decode(bytes.NewReader(enc.Bytes()), testSnapDecodeOpts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !d.Terminal.Screens.Get(screen.Primary).SemanticPrompt.Seen {
+		t.Fatal("expected SemanticPrompt.Seen=true from row-level semantic prompt in history")
+	}
+}
+
+func TestSnapshotDecoderRejectsSecondReadyCall(t *testing.T) {
+	tm := testSnapHistoryTerminal(t, 1)
+	var enc bytes.Buffer
+	if err := Encode(&enc, tm, testSnapEncodeOpts); err != nil {
+		t.Fatal(err)
+	}
+	dec := NewDecoder(bytes.NewReader(enc.Bytes()))
+	if _, err := dec.Ready(testSnapDecodeOpts); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if r := recover(); r == nil {
+			t.Fatal("expected second Ready call to panic")
+		}
+	}()
+	_, _ = dec.Ready(testSnapDecodeOpts)
 }

@@ -54,7 +54,7 @@ func (l *limits) resize(cols, rows int) {
 // There may be less room if other dimensions make rows large.
 func minMaxSize(cols, rows int) int {
 	capRows := int(initialCapacity(cols).Rows)
-	return stdSize * ((rows+capRows-1)/capRows + 1)
+	return stdPageSize() * ((rows+capRows-1)/capRows + 1)
 }
 
 // minMaxLines is the lowest limit of lines, the rows of a page, because only

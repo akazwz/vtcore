@@ -93,6 +93,44 @@ func (s *Storage) Images() map[uint32]*Image { return s.images }
 // Placements returns the placements. It must not be changed.
 func (s *Storage) Placements() map[PlacementKey]Placement { return s.placements }
 
+// NextImageCounter returns the internal next implicit image ID counter.
+func (s *Storage) NextImageCounter() uint32 { return s.nextImage }
+
+// NextPlacementCounter returns the internal next placement ID counter.
+func (s *Storage) NextPlacementCounter() uint32 { return s.nextPlacing }
+
+// SetCounters restores the internal image and placement ID counters.
+func (s *Storage) SetCounters(nextImage, nextPlacing uint32) {
+	s.nextImage = nextImage
+	s.nextPlacing = nextPlacing
+}
+
+// Loading returns the in-progress chunked load, or nil.
+func (s *Storage) Loading() *LoadingImage { return s.loading }
+
+// SetLoading sets the in-progress chunked load.
+func (s *Storage) SetLoading(l *LoadingImage) { s.loading = l }
+
+// RestorePlacement inserts a placement under its exact key if the image exists,
+// the key is unused, and the image has room for another placement. It does not
+// reap garbage pins.
+func (s *Storage) RestorePlacement(key PlacementKey, p Placement) bool {
+	img := s.images[key.Image]
+	if img == nil {
+		return false
+	}
+	if _, exists := s.placements[key]; exists {
+		return false
+	}
+	if img.placements == maxPlacements {
+		return false
+	}
+	s.placements[key] = p
+	img.placements++
+	s.MarkMutated()
+	return true
+}
+
 // Reset removes everything. It keeps the limits, and the counter of [Dirty],
 // so that consumers see a change.
 func (s *Storage) Reset(l *pagelist.List) {
