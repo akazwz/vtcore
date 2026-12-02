@@ -1,0 +1,360 @@
+// Ported from Ghostty src/terminal/snapshot/page.zig at commit b1341f00af6736b0da3c204acfdee27f9ab80a67.
+// Copyright (c) 2024 Mitchell Hashimoto, Ghostty contributors. MIT License, see
+// third_party/ghostty/LICENSE.
+
+package snapshot
+
+import (
+	"bytes"
+	"encoding/binary"
+	"errors"
+	"io"
+	"math"
+
+	"github.com/akazwz/vtcore/internal/page"
+)
+
+var (
+	// ErrInvalidDimensions means a PAGE header has zero columns or zero rows.
+	ErrInvalidDimensions = errors.New("snapshot: invalid page dimensions")
+
+	// ErrPageTooLarge means a PAGE header's derived layout exceeds max_page_size (u32 max).
+	ErrPageTooLarge = errors.New("snapshot: page too large")
+
+	// ErrInvalidDestinationCapacity means a caller-supplied Page does not match the PAGE header capacity.
+	ErrInvalidDestinationCapacity = errors.New("snapshot: invalid destination page capacity")
+)
+
+const (
+	pageHeaderLen = 20
+
+	// hyperlinkItemSize matches Ghostty's @sizeOf(terminal_hyperlink.Set.Item) and internal/page/hyperlink.go.
+	hyperlinkItemSize       = 48
+	maxHintedHyperlinkItems = math.MaxUint16 / hyperlinkItemSize
+	maxHintedHyperlinkCells = maxHintedHyperlinkItems * page.HyperlinkCellMultiplier
+
+	// maxStagedPagePayload caps one-shot staging of remaining PAGE bytes to 8 MiB.
+	maxStagedPagePayload = 8 * 1024 * 1024
+)
+
+// PageHeader is the fixed 20-byte header at the start of a PAGE record payload.
+type PageHeader struct {
+	Columns                uint16
+	Rows                   uint16
+	StyleCount             uint16
+	HyperlinkCount         uint16
+	StyleCapacity          uint16
+	HyperlinkCapacityBytes uint16
+	GraphemeCapacityBytes  uint32
+	StringCapacityBytes    uint32
+}
+
+func pageHeaderFromPage(p *page.Page) PageHeader {
+	c := p.Capacity()
+	return PageHeader{
+		Columns:                p.Size.Cols,
+		Rows:                   p.Size.Rows,
+		StyleCount:             uint16(p.Styles.Count()),
+		HyperlinkCount:         uint16(p.Hyperlinks.Count()),
+		StyleCapacity:          c.Styles,
+		HyperlinkCapacityBytes: hyperlinkCapacityBytes(c),
+		GraphemeCapacityBytes:  c.GraphemeBytes,
+		StringCapacityBytes:    c.StringBytes,
+	}
+}
+
+func hyperlinkCapacityBytes(c page.Capacity) uint16 {
+	itemsForCells := (int(c.HyperlinkCells) + page.HyperlinkCellMultiplier - 1) / page.HyperlinkCellMultiplier
+	hint := max(int(c.HyperlinkBytes), itemsForCells*hyperlinkItemSize)
+	return uint16(min(hint, math.MaxUint16))
+}
+
+func (h PageHeader) encode(w io.Writer) error {
+	var buf [pageHeaderLen]byte
+	binary.LittleEndian.PutUint16(buf[0:2], h.Columns)
+	binary.LittleEndian.PutUint16(buf[2:4], h.Rows)
+	binary.LittleEndian.PutUint16(buf[4:6], h.StyleCount)
+	binary.LittleEndian.PutUint16(buf[6:8], h.HyperlinkCount)
+	binary.LittleEndian.PutUint16(buf[8:10], h.StyleCapacity)
+	binary.LittleEndian.PutUint16(buf[10:12], h.HyperlinkCapacityBytes)
+	binary.LittleEndian.PutUint32(buf[12:16], h.GraphemeCapacityBytes)
+	binary.LittleEndian.PutUint32(buf[16:20], h.StringCapacityBytes)
+	return writeAll(w, buf[:])
+}
+
+func decodePageHeader(r io.Reader) (PageHeader, error) {
+	var buf [pageHeaderLen]byte
+	if err := readFull(r, buf[:]); err != nil {
+		return PageHeader{}, err
+	}
+	return PageHeader{
+		Columns:                binary.LittleEndian.Uint16(buf[0:2]),
+		Rows:                   binary.LittleEndian.Uint16(buf[2:4]),
+		StyleCount:             binary.LittleEndian.Uint16(buf[4:6]),
+		HyperlinkCount:         binary.LittleEndian.Uint16(buf[6:8]),
+		StyleCapacity:          binary.LittleEndian.Uint16(buf[8:10]),
+		HyperlinkCapacityBytes: binary.LittleEndian.Uint16(buf[10:12]),
+		GraphemeCapacityBytes:  binary.LittleEndian.Uint32(buf[12:16]),
+		StringCapacityBytes:    binary.LittleEndian.Uint32(buf[16:20]),
+	}, nil
+}
+
+func (h PageHeader) pageCapacity() (page.Capacity, error) {
+	if h.Columns == 0 || h.Rows == 0 {
+		return page.Capacity{}, ErrInvalidDimensions
+	}
+
+	hyperlinkItems := int(h.HyperlinkCapacityBytes) / hyperlinkItemSize
+	var hyperlinkCells int
+	if hyperlinkItems >= maxHintedHyperlinkItems {
+		hyperlinkCells = int(h.Columns) * int(h.Rows)
+	} else {
+		hyperlinkCells = hyperlinkItems * page.HyperlinkCellMultiplier
+	}
+
+	cap := page.Capacity{
+		Cols:           h.Columns,
+		Rows:           h.Rows,
+		Styles:         h.StyleCapacity,
+		HyperlinkBytes: h.HyperlinkCapacityBytes,
+		HyperlinkCells: uint16(min(hyperlinkCells, math.MaxUint16)),
+		GraphemeBytes:  h.GraphemeCapacityBytes,
+		StringBytes:    h.StringCapacityBytes,
+	}
+
+	layout := page.NewLayout(cap)
+	if uint64(layout.TotalSize) > math.MaxUint32 {
+		return page.Capacity{}, ErrPageTooLarge
+	}
+	return cap, nil
+}
+
+func encodePage(p *page.Page, dst *recordWriter) error {
+	payload := dst.begin(TagPage)
+	if err := encodePagePayload(p, payload); err != nil {
+		dst.cancel()
+		return err
+	}
+	return dst.finish()
+}
+
+func encodePagePayload(p *page.Page, w io.Writer) error {
+	if err := pageHeaderFromPage(p).encode(w); err != nil {
+		return err
+	}
+
+	var styleErr error
+	p.Styles.All(func(id page.StyleID, s *page.Style) bool {
+		if err := writeU16(w, id); err != nil {
+			styleErr = err
+			return false
+		}
+		if err := encodeStyle(*s, w); err != nil {
+			styleErr = err
+			return false
+		}
+		return true
+	})
+	if styleErr != nil {
+		return styleErr
+	}
+
+	var linkErr error
+	p.Hyperlinks.All(func(id page.HyperlinkID, _ *page.HyperlinkEntry) bool {
+		if err := writeU16(w, id); err != nil {
+			linkErr = err
+			return false
+		}
+		if err := encodeHyperlink(p.Hyperlink(id), w); err != nil {
+			linkErr = err
+			return false
+		}
+		return true
+	})
+	if linkErr != nil {
+		return linkErr
+	}
+
+	return encodeGrid(p, w)
+}
+
+func decodePage(r io.Reader, hdr RecordHeader) (*page.Page, error) {
+	var dec pageDecoder
+	if err := dec.init(r, hdr); err != nil {
+		return nil, err
+	}
+	dst := page.New(dec.capacity())
+	if err := dec.decode(dst); err != nil {
+		return nil, err
+	}
+	return dst, nil
+}
+
+func discardPage(r io.Reader, hdr RecordHeader) error {
+	if hdr.Tag != TagPage {
+		return ErrUnexpectedRecordTag
+	}
+	rr := newRecordReader(r, hdr)
+	if err := discardAll(rr.payloadReader(), int64(hdr.PayloadLen)); err != nil {
+		return err
+	}
+	return rr.finish()
+}
+
+type pageDecoder struct {
+	rr     recordReader
+	header PageHeader
+	cap    page.Capacity
+}
+
+func (d *pageDecoder) init(r io.Reader, hdr RecordHeader) error {
+	if hdr.Tag != TagPage {
+		return ErrUnexpectedRecordTag
+	}
+	d.rr = newRecordReader(r, hdr)
+	h, err := decodePageHeader(d.rr.payloadReader())
+	if err != nil {
+		return err
+	}
+	cap, err := h.pageCapacity()
+	if err != nil {
+		return err
+	}
+	d.header = h
+	d.cap = cap
+	return nil
+}
+
+func (d *pageDecoder) capacity() page.Capacity { return d.cap }
+
+func (d *pageDecoder) decode(dst *page.Page) error {
+	expected := d.cap
+	dstCap := dst.Capacity()
+	if dstCap.Rows < expected.Rows {
+		return ErrInvalidDestinationCapacity
+	}
+	expected.Rows = dstCap.Rows
+	if dstCap != expected {
+		return ErrInvalidDestinationCapacity
+	}
+
+	dst.Size = page.Size{
+		Cols: d.header.Columns,
+		Rows: d.header.Rows,
+	}
+
+	remaining := d.rr.header.PayloadLen - pageHeaderLen
+	if remaining <= maxStagedPagePayload {
+		staged := make([]byte, remaining)
+		if err := readFull(d.rr.payloadReader(), staged); err != nil {
+			return err
+		}
+		sr := bytes.NewReader(staged)
+		if err := decodePagePayloadBody(sr, dst, d.header); err != nil {
+			return err
+		}
+		if sr.Len() != 0 {
+			return ErrPayloadNotExhausted
+		}
+	} else {
+		if err := decodePagePayloadBody(d.rr.payloadReader(), dst, d.header); err != nil {
+			return err
+		}
+	}
+
+	if err := d.rr.finish(); err != nil {
+		return err
+	}
+
+	if page.SlowChecks {
+		if err := dst.VerifyIntegrity(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func decodePagePayload(r io.Reader) (*page.Page, error) {
+	h, err := decodePageHeader(r)
+	if err != nil {
+		return nil, err
+	}
+	cap, err := h.pageCapacity()
+	if err != nil {
+		return nil, err
+	}
+	dst := page.New(cap)
+	if err := decodePagePayloadBody(r, dst, h); err != nil {
+		return nil, err
+	}
+	return dst, nil
+}
+
+func decodePagePayloadBody(r io.Reader, dst *page.Page, h PageHeader) error {
+	dst.PauseIntegrityChecks(true)
+	defer dst.PauseIntegrityChecks(false)
+
+	var styleRemap idRemap
+	if h.StyleCount > 0 {
+		styleRemap = newIDRemap()
+	}
+	var hyperlinkRemap idRemap
+	if h.HyperlinkCount > 0 {
+		hyperlinkRemap = newIDRemap()
+	}
+
+	for range h.StyleCount {
+		nativeID, err := readU16(r)
+		if err != nil {
+			return err
+		}
+		val, ok, err := decodeStyleOrNull(r)
+		if err != nil {
+			return err
+		}
+		if nativeID == 0 || styleRemap.contains(nativeID) {
+			continue
+		}
+		var decodedID page.StyleID
+		if ok && val != (page.Style{}) {
+			if id, err := dst.Styles.Add(val); err == nil {
+				decodedID = id
+			}
+		}
+		styleRemap.put(nativeID, decodedID)
+	}
+
+	for range h.HyperlinkCount {
+		nativeID, err := readU16(r)
+		if err != nil {
+			return err
+		}
+		decodedID, err := decodePageHyperlink(dst, r)
+		if err != nil {
+			return err
+		}
+		if nativeID == 0 || hyperlinkRemap.contains(nativeID) {
+			if decodedID != 0 {
+				dst.Hyperlinks.Release(decodedID)
+			}
+			continue
+		}
+		hyperlinkRemap.put(nativeID, decodedID)
+	}
+
+	if err := decodeGrid(dst, r, &styleRemap, &hyperlinkRemap); err != nil {
+		return err
+	}
+
+	styleRemap.forEachSeen(func(_, id uint16) {
+		if id != 0 {
+			dst.Styles.Release(id)
+		}
+	})
+	hyperlinkRemap.forEachSeen(func(_, id uint16) {
+		if id != 0 {
+			dst.Hyperlinks.Release(id)
+		}
+	})
+	return nil
+}

@@ -73,3 +73,15 @@ func (s *FlagStack) Pop(n int) {
 }
 
 func (s *FlagStack) move(n int) { s.idx = uint8(int(s.idx)+n) % stackLen }
+
+// Index returns the current top index (0..7) in the stack.
+func (s *FlagStack) Index() uint8 { return s.idx }
+
+// Stack returns all 8 flag slots in the stack.
+func (s *FlagStack) Stack() [stackLen]Flags { return s.flags }
+
+// Restore sets the stack index and all 8 flag slots.
+func (s *FlagStack) Restore(idx uint8, flags [stackLen]Flags) {
+	s.idx = idx % stackLen
+	s.flags = flags
+}

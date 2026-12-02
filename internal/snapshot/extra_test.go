@@ -149,3 +149,84 @@ func TestHyperlinkDecodePageCapacityOverflowPreservesStreamAlignment(t *testing.
 		}
 	}
 }
+
+func TestGridEncodeRejectsUnwrappedSpacerHead(t *testing.T) {
+	p := page.New(page.Capacity{Cols: 2, Rows: 1})
+	_, last := p.RowAndCell(1, 0)
+	last.SetWide(page.SpacerHead)
+	// Row.Wrap() is false, so SpacerHead at the final column is invalid.
+	var buf bytes.Buffer
+	if err := encodeGrid(p, &buf); !errors.Is(err, ErrInvalidWideCell) {
+		t.Fatalf("got %v, want ErrInvalidWideCell", err)
+	}
+}
+
+func TestPageDecoderRejectsTooFewDestinationRows(t *testing.T) {
+	src := page.New(page.Capacity{Cols: 2, Rows: 2})
+	var buf bytes.Buffer
+	rw := newRecordWriter(&buf)
+	if err := encodePage(src, &rw); err != nil {
+		t.Fatal(err)
+	}
+
+	r := bytes.NewReader(buf.Bytes())
+	hdr, err := nextHeader(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var dec pageDecoder
+	if err := dec.init(r, hdr); err != nil {
+		t.Fatal(err)
+	}
+	smallCap := dec.capacity()
+	smallCap.Rows = 1
+	dst := page.New(smallCap)
+	if err := dec.decode(dst); !errors.Is(err, ErrInvalidDestinationCapacity) {
+		t.Fatalf("got %v, want ErrInvalidDestinationCapacity", err)
+	}
+}
+
+func TestPageDecodeReleasesIgnoredDuplicateAndZeroHyperlinkIDs(t *testing.T) {
+	h := PageHeader{
+		Columns:                1,
+		Rows:                   1,
+		HyperlinkCount:         2,
+		HyperlinkCapacityBytes: 512,
+		StringCapacityBytes:    64,
+	}
+	var buf bytes.Buffer
+	_ = h.encode(&buf)
+	_ = writeU16(&buf, 0) // ID 0 is reserved and ignored.
+	_ = encodeHyperlink(page.Hyperlink{Implicit: 1, URI: "zero"}, &buf)
+	_ = writeU16(&buf, 1)
+	_ = encodeHyperlink(page.Hyperlink{Implicit: 2, URI: "one"}, &buf)
+	_ = encodeGrid(page.New(page.Capacity{Cols: 1, Rows: 1}), &buf)
+
+	decoded, err := decodePagePayload(bytes.NewReader(buf.Bytes()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if decoded.Hyperlinks.Count() != 0 {
+		t.Fatalf("ignored/unused hyperlinks leaked: count = %d", decoded.Hyperlinks.Count())
+	}
+}
+
+func TestTerminalHeaderRejectsInvalidScrollingRegionAndClearsReservedModeBits(t *testing.T) {
+	h := testTerminalHeader()
+	h.ScrollingRegionTop = 3
+	h.ScrollingRegionBottom = 2
+	var buf bytes.Buffer
+	if err := h.encode(&buf); !errors.Is(err, ErrInvalidScrollingRegion) || buf.Len() != 0 {
+		t.Fatalf("invalid region: err=%v len=%d", err, buf.Len())
+	}
+
+	raw := append([]byte(nil), mustLoadFixture(t, "terminal-header-v1.hex")...)
+	raw[44] |= 0xF8 // Set reserved bits in current_modes (bits 43..47).
+	d, err := decodeTerminalHeader(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if uint64(d.CurrentModes)&^terminalModeMask != 0 {
+		t.Fatalf("reserved mode bits survived: %#x", uint64(d.CurrentModes))
+	}
+}

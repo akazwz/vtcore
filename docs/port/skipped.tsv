@@ -107,3 +107,4 @@ terminal/search/screen.zig	reloadActive partial history cleanup on appendSlice e
 terminal/search/screen.zig	reloadActive partial history cleanup on loop append error	测的是分配失败，Go 里没有这个状态
 terminal/render.zig	render update retries rows after OOM	测的是分配失败，Go 里没有这个状态
 terminal/snapshot/hyperlink.zig	decode allocation failure	测的是分配失败，Go 里没有这个状态
+terminal/snapshot/screen.zig	SCREEN encoding preserves a compressed suffix page	terminal/compress.zig 已排除，Go 版 pagelist 无压缩页存储态

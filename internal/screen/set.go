@@ -65,3 +65,12 @@ func (s *Set) Switch(k Key) {
 	s.activeKey = k
 	s.active = s.all[k]
 }
+
+// Replace installs scr into slot k, updating the active pointer if k is active.
+func (s *Set) Replace(k Key, scr *Screen) {
+	assert(scr != nil)
+	s.all[k] = scr
+	if s.activeKey == k {
+		s.active = scr
+	}
+}

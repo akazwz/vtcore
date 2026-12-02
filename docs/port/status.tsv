@@ -154,3 +154,7 @@ terminal/snapshot/checkpoint.zig	ported	internal/snapshot/checkpoint.go
 terminal/snapshot/continuation.zig	ported	internal/snapshot/continuation.go	
 terminal/snapshot/style.zig	ported	internal/snapshot/style.go	
 terminal/snapshot/hyperlink.zig	ported	internal/snapshot/hyperlink.go	
+terminal/snapshot/grid.zig	ported	internal/snapshot/grid.go	
+terminal/snapshot/page.zig	ported	internal/snapshot/page.go	
+terminal/snapshot/screen.zig	ported	internal/snapshot/screen.go	
+terminal/snapshot/terminal.zig	ported	internal/snapshot/terminal.go	
