@@ -39,7 +39,7 @@ git checkout FETCH_HEAD
 | 5 | modes、csi、设备报告、stream（连同 stream_continuation）、DCS、APC、Kitty 图片；Kitty 剪贴板、拖放 | 完成 |
 | 6 | Terminal、stream_terminal，连同粘贴和 TerminalFormatter；根包的公开接口 | 完成 |
 | 7 | snapshot、render（compress 随 PageList 完成） | 未开始 |
-| 8 | search、SelectionGesture、input（按键、鼠标编码） | input 完成，其余未开始 |
+| 8 | search、SelectionGesture、input（按键、鼠标编码） | input 完成，SelectionGesture 进行中（见 [handoff.md](handoff.md)），search 未开始 |
 
 `dcs.zig` 依赖 tmux 控制模式的入口，只去掉这一支。`apc/glyph` 依赖 `font/opentype/glyf.zig` 的解码，已列进对账范围并移植；`font/Glyph.zig` 是绘制，只取用到的字段，登记为不移植。
 
