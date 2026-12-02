@@ -30,7 +30,7 @@ static void oracle_write_pty(GhosttyTerminal term, void* userdata, const uint8_t
     buf->len += len;
 }
 
-static GhosttyResult oracle_terminal_setup(GhosttyTerminal term, OracleBuf* buf, size_t cont_max) {
+static GhosttyResult oracle_terminal_setup(GhosttyTerminal term, OracleBuf* buf, size_t cont_max, bool disable_kitty) {
     GhosttyResult r;
     r = ghostty_terminal_set(term, GHOSTTY_TERMINAL_OPT_USERDATA, buf);
     if (r != GHOSTTY_SUCCESS) return r;
@@ -38,9 +38,10 @@ static GhosttyResult oracle_terminal_setup(GhosttyTerminal term, OracleBuf* buf,
     if (r != GHOSTTY_SUCCESS) return r;
     r = ghostty_terminal_set(term, GHOSTTY_TERMINAL_OPT_CONTINUATION_MAX_BYTES, &cont_max);
     if (r != GHOSTTY_SUCCESS) return r;
-    // Match vtcore root package default: disable Kitty graphics unless enabled.
-    uint64_t zero = 0;
-    r = ghostty_terminal_set(term, GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_STORAGE_LIMIT, &zero);
+    if (disable_kitty) {
+        uint64_t zero = 0;
+        r = ghostty_terminal_set(term, GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_STORAGE_LIMIT, &zero);
+    }
     return r;
 }
 
@@ -129,12 +130,12 @@ func NewGhostty(cols, rows int) (*Ghostty, error) {
 	if r := C.ghostty_terminal_new(nil, &term, C.uint16_t(cols), C.uint16_t(rows)); r != C.GHOSTTY_SUCCESS {
 		return nil, fmt.Errorf("ghostty_terminal_new: %d", r)
 	}
-	return wrapGhostty(term)
+	return wrapGhostty(term, true)
 }
 
-func wrapGhostty(term C.GhosttyTerminal) (*Ghostty, error) {
+func wrapGhostty(term C.GhosttyTerminal, disableKitty bool) (*Ghostty, error) {
 	buf := (*C.OracleBuf)(C.calloc(1, C.sizeof_OracleBuf))
-	if r := C.oracle_terminal_setup(term, buf, 64*1024); r != C.GHOSTTY_SUCCESS {
+	if r := C.oracle_terminal_setup(term, buf, 64*1024, C.bool(disableKitty)); r != C.GHOSTTY_SUCCESS {
 		C.free(unsafe.Pointer(buf))
 		C.ghostty_terminal_free(term)
 		return nil, fmt.Errorf("oracle_terminal_setup: %d", r)
@@ -432,5 +433,5 @@ func DecodeGhosttySnapshot(data []byte) (*Ghostty, error) {
 	if r := C.oracle_snapshot_decode((*C.uint8_t)(unsafe.Pointer(&data[0])), C.size_t(len(data)), 64*1024, &term); r != C.GHOSTTY_SUCCESS {
 		return nil, fmt.Errorf("oracle_snapshot_decode: %d", r)
 	}
-	return wrapGhostty(term)
+	return wrapGhostty(term, false)
 }
