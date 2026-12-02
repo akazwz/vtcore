@@ -137,7 +137,7 @@
 | terminal/paste.zig | 101 | 1 | 0 | 已移植 | internal/terminal/clipboard.go |  | input/paste, terminal/Terminal, terminal/clipboard, terminal/kitty/clipboard |
 | terminal/point.zig | 58 | 0 | 0 | 已移植 | internal/point/point.go |  | terminal/lib, terminal/size |
 | terminal/ref_counted_set.zig | 437 | 7 | 7 | 已移植 | internal/page/refset.go |  | terminal/size |
-| terminal/render.zig | 1668 | 63 | 0 | 未开始 |  |  | terminal/PageList, terminal/Screen, terminal/ScreenSet, terminal/Selection, terminal/Terminal, terminal/color, terminal/cursor, terminal/highlight, terminal/kitty, terminal/lib, terminal/page, terminal/point, terminal/size, terminal/style |
+| terminal/render.zig | 1668 | 63 | 62 | 已移植 | internal/render/{render,row,kitty}.go | 无 ArenaAllocator，按行切片复用 | terminal/PageList, terminal/Screen, terminal/ScreenSet, terminal/Selection, terminal/Terminal, terminal/color, terminal/cursor, terminal/highlight, terminal/kitty, terminal/lib, terminal/page, terminal/point, terminal/size, terminal/style |
 | terminal/search/Thread.zig | 374 | 1 | 0 | 不移植 |  | libghostty-vt 不包含（为 void），依赖应用的 xev 事件循环和定时器 | terminal/ScreenSet, terminal/Terminal, terminal/highlight, terminal/point, terminal/search/screen, terminal/search/terminal |
 | terminal/search/active.zig | 50 | 2 | 2 | 已移植 | internal/search/active.go |  | terminal/PageList, terminal/Terminal, terminal/highlight, terminal/point, terminal/search/sliding_window, terminal/size |
 | terminal/search/pagelist.zig | 64 | 10 | 10 | 已移植 | internal/search/pagelist.go |  | terminal/Terminal, terminal/highlight, terminal/main, terminal/search/sliding_window |

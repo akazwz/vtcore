@@ -38,7 +38,7 @@ git checkout FETCH_HEAD
 | 4 | PageList、point（连同它用到的 compress）、Tabstops、highlight、Selection、Screen、ScreenSet，以及 Screen 必需的 ansi、charsets、Kitty 键盘状态、Kitty 图片的存储、formatter 的前三层 | 完成 |
 | 5 | modes、csi、设备报告、stream（连同 stream_continuation）、DCS、APC、Kitty 图片；Kitty 剪贴板、拖放 | 完成 |
 | 6 | Terminal、stream_terminal，连同粘贴和 TerminalFormatter；根包的公开接口 | 完成 |
-| 7 | snapshot、render（compress 随 PageList 完成） | 未开始 |
+| 7 | snapshot、render（compress 随 PageList 完成） | render 完成，snapshot 未开始 |
 | 8 | search、SelectionGesture、input（按键、鼠标编码） | 完成（`terminal/search/terminal.zig` 剩 1 个依赖 `snapshot` 的测试随第 7 层收尾） |
 
 `dcs.zig` 依赖 tmux 控制模式的入口，只去掉这一支。`apc/glyph` 依赖 `font/opentype/glyf.zig` 的解码，已列进对账范围并移植；`font/Glyph.zig` 是绘制，只取用到的字段，登记为不移植。
@@ -291,6 +291,7 @@ Kitty 图片协议有四种传输方式。命令来自不可信的终端输出�
 | 鼠标位置换算时格子尺寸为 0 当作 1 像素，格子数、格子坐标夹到 65535 以内，像素坐标夹到 32 位以内，NaN 当作 0；UTF-8 格式的坐标落在代理区（第 55264 列起）时写 U+FFFD | 来源把浮点数直接转成整数，越界时调试构建崩溃；代理区编码失败走 `unreachable`。用例 `TestMouseClamp` |
 | `SelectionGesture` 放在独立包 `internal/gesture`（类型 `gesture.Selection`）；没有 `deinit`，丢弃前调 `Reset` 释放跟踪的 pin；时间用 `time.Time` 零值代表无时间、`RepeatInterval` 用 `time.Duration`；`Press.Behaviors == nil` 代表默认行为；公开字段改为 `Count()`、`Dragged()`、`Autoscroll()` 方法；`validatedLeftClickPin` 未导出 | 避免 `terminal` 循环依赖；Go 用标准时间类型和值语义 |
 | 没有 `search.Thread`；`internal/search` 没有分配失败返回和公开的 `deinitListInvalid`，改用 `Close`（`Terminal.Close` 接受可为 `nil` 的终端）释放跟踪的 pin；ASCII 忽略大小写匹配与来源 `std.ascii.findIgnoreCase` 一致 | `Thread` 在来源的 `libghostty-vt` 构建中为 `void`，依赖应用事件循环；Go 无显式分配器，只折叠 ASCII 以保持字节与格子下标一一对应 |
+| `internal/render` 行内格子拆为不含指针的 `RawCells`、`Styles` 切片与按行复用的 `graphemeBuf`，不设 `ArenaAllocator`；`rebuildRoots` 对放置键排序后再构建根表 | Go 中避免每帧分配和 GC 扫描格子；排序消除 Go map 随机遍历顺序对 `ImagePlacementsGeneration` 的干扰 |
 | 引用计数超过 65535 时崩溃 | 来源的调试构建也崩溃，发布构建未定义 |
 
 ## 疑似来源缺陷
@@ -328,3 +329,4 @@ Kitty 图片协议有四种传输方式。命令来自不可信的终端输出�
 | `Handler.resize` | 报告模式 2048 只在给了像素尺寸时发；启用该模式时却由 `size` 回调决定，没有像素也会报 0 | 不知道像素大小的嵌入方 | `TestReply`，Go 相同 |
 | `Handler.windowTitle` | 按字节截到 1024，可能切开一个 UTF-8 字符 | 很长的标题 | `TestTitleChanged`，Go 相同 |
 | `kitty.dnd` 的 `resetDrop`、`unregister` | 注销后请求编号从 1 重新开始，旧请求的迟到回答可能答到新注册的请求上，与“编号从不重用”的说明不符 | 注销后马上再注册、拖放、请求 | 无，Go 相同 |
+| `ActiveSearch.update` | `SlidingWindow` 方向为 `.forward`，却从 `list.pages.last` 逆序向前（`node.prev`）追加页（含 `appendIfWrapped`），活动区跨两页或从上一页软折行时窗口内页顺序颠倒 | 活动区跨多页且首页仅有少量行，或活动区首行由上一页软折行延续 | `TestTerminalFeedAfterCompletePrependedPages`，Go 相同 |
