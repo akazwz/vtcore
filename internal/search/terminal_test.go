@@ -5,10 +5,12 @@
 package search
 
 import (
+	"bytes"
 	"testing"
 
 	"github.com/akazwz/vtcore/internal/point"
 	"github.com/akazwz/vtcore/internal/screen"
+	"github.com/akazwz/vtcore/internal/snapshot"
 	"github.com/akazwz/vtcore/internal/terminal"
 )
 
@@ -25,7 +27,7 @@ func pumpTerminalSearch(s *Terminal, tm *terminal.Terminal) {
 	}
 }
 
-// zig-pending: terminal/search/terminal.zig: starts feed required and runs to complete
+// zig: terminal/search/terminal.zig: starts feed required and runs to complete
 func TestTerminalStartsFeedRequiredAndRunsToComplete(t *testing.T) {
 	tm := newTerm(t, 10, 2)
 	st := newStream(tm)
@@ -54,7 +56,7 @@ func TestTerminalStartsFeedRequiredAndRunsToComplete(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/search/terminal.zig: viewport matches are cached until the next feed
+// zig: terminal/search/terminal.zig: viewport matches are cached until the next feed
 func TestTerminalViewportMatchesAreCachedUntilTheNextFeed(t *testing.T) {
 	tm := newTerm(t, 10, 10)
 	st := newStream(tm)
@@ -78,7 +80,7 @@ func TestTerminalViewportMatchesAreCachedUntilTheNextFeed(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/search/terminal.zig: select after active screen removal
+// zig: terminal/search/terminal.zig: select after active screen removal
 func TestTerminalSelectAfterActiveScreenRemoval(t *testing.T) {
 	tm := newTerm(t, 20, 2)
 	tm.SwitchScreen(screen.Alternate)
@@ -105,7 +107,7 @@ func TestTerminalSelectAfterActiveScreenRemoval(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/search/terminal.zig: select scrolls the viewport only when needed
+// zig: terminal/search/terminal.zig: select scrolls the viewport only when needed
 func TestTerminalSelectScrollsTheViewportOnlyWhenNeeded(t *testing.T) {
 	tm := newTermScrollback(t, 10, 2, -1)
 	st := newStream(tm)
@@ -159,7 +161,7 @@ func TestTerminalSelectScrollsTheViewportOnlyWhenNeeded(t *testing.T) {
 	}
 }
 
-// zig-pending: terminal/search/terminal.zig: deinit after the terminal is gone
+// zig: terminal/search/terminal.zig: deinit after the terminal is gone
 func TestTerminalDeinitAfterTheTerminalIsGone(t *testing.T) {
 	tm := newTermScrollback(t, 10, 2, -1)
 	st := newStream(tm)
@@ -176,7 +178,7 @@ func TestTerminalDeinitAfterTheTerminalIsGone(t *testing.T) {
 	s.Close(nil)
 }
 
-// zig-pending: terminal/search/terminal.zig: no matches selects nothing
+// zig: terminal/search/terminal.zig: no matches selects nothing
 func TestTerminalNoMatchesSelectsNothing(t *testing.T) {
 	tm := newTerm(t, 10, 2)
 	s := NewTerminal("Fizz")
@@ -188,5 +190,124 @@ func TestTerminalNoMatchesSelectsNothing(t *testing.T) {
 	}
 	if s.Select(tm, SelectPrev, ScrollIfNeeded) {
 		t.Fatal("expected SelectPrev false")
+	}
+}
+
+// zig: terminal/search/terminal.zig: feed after complete discovers prepended snapshot history
+func TestTerminalFeedAfterCompleteDiscoversPrependedSnapshotHistory(t *testing.T) {
+	source := newTermScrollback(t, 10, 2, -1)
+	needleCount := 0
+	st := newStream(source)
+	for source.Screen().Pages.MemoryUsage().Pages < 4 {
+		feedStr(st, "needle\r\n")
+		needleCount++
+	}
+
+	var encoded bytes.Buffer
+	if err := snapshot.Encode(&encoded, source, snapshot.EncodeOptions{
+		Continuation: snapshot.Continuation{},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Restore only through READY. The terminal is usable while its history
+	// pages are still in flight.
+	dec := snapshot.NewDecoder(bytes.NewReader(encoded.Bytes()))
+	decoded, err := dec.Ready(snapshot.DecodeOptions{MaxContinuationBytes: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tm := decoded.Terminal
+	pagesAtReady := tm.Screen().Pages.MemoryUsage().Pages
+
+	// Search the READY state to completion and select the oldest match.
+	s := NewTerminal("needle")
+	defer s.Close(tm)
+	pumpTerminalSearch(s, tm)
+	partial := s.ActiveScreenSearch().MatchesLen()
+	if partial <= 0 || partial >= needleCount {
+		t.Fatalf("partial = %d, needleCount = %d", partial, needleCount)
+	}
+	if !s.Select(tm, SelectPrev, ScrollNone) {
+		t.Fatal("expected SelectPrev true")
+	}
+	selectedIdx := s.ActiveScreenSearch().Selected().Index
+	if selectedIdx != partial-1 {
+		t.Fatalf("selectedIdx = %d, want %d", selectedIdx, partial-1)
+	}
+	selBefore, ok := s.ActiveScreenSearch().SelectedMatch()
+	if !ok {
+		t.Fatal("expected SelectedMatch before restore")
+	}
+
+	// Restore every history page below the live terminal.
+	restoredPages := 0
+	for {
+		prog, err := dec.Next(tm)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if prog == nil {
+			break
+		}
+		if prog.Page.Rows <= 0 {
+			t.Fatalf("expected restored history page rows > 0, got %+v", prog)
+		}
+		restoredPages++
+	}
+	if restoredPages <= 0 {
+		t.Fatal("expected restoredPages > 0")
+	}
+	if got := tm.Screen().Pages.MemoryUsage().Pages; got != pagesAtReady+restoredPages {
+		t.Fatalf("pages = %d, want %d", got, pagesAtReady+restoredPages)
+	}
+
+	// Refresh the existing search: feed, then tick to completion.
+	s.Feed(tm, true)
+	pumpTerminalSearch(s, tm)
+	scSearch := s.ActiveScreenSearch()
+	if got := scSearch.MatchesLen(); got != needleCount {
+		t.Fatalf("MatchesLen = %d, want %d", got, needleCount)
+	}
+
+	// Restored results are older than everything already cached, so the
+	// selection keeps both its index and its target.
+	if got := scSearch.Selected().Index; got != selectedIdx {
+		t.Fatalf("selected index = %d, want %d", got, selectedIdx)
+	}
+	selAfter, ok := scSearch.SelectedMatch()
+	if !ok {
+		t.Fatal("expected SelectedMatch after restore")
+	}
+	if selBefore.StartPin() != selAfter.StartPin() || selBefore.EndPin() != selAfter.EndPin() {
+		t.Fatalf("selected target changed: before=%+v after=%+v", selBefore, selAfter)
+	}
+
+	// Results stay ordered newest to oldest, ending at the very first line.
+	matches := scSearch.Matches()
+	pages := tm.Screen().Pages
+	hasPrevY := false
+	prevY := 0
+	for _, hl := range matches {
+		pt, ok := pages.PointFromPin(point.Screen, hl.StartPin())
+		if !ok {
+			t.Fatal("expected PointFromPin ok")
+		}
+		if hasPrevY && pt.Y >= prevY {
+			t.Fatalf("matches not strictly newest-to-oldest: prevY=%d curY=%d", prevY, pt.Y)
+		}
+		prevY = pt.Y
+		hasPrevY = true
+	}
+	if !hasPrevY || prevY != 0 {
+		t.Fatalf("oldest match y = %d (has=%v), want 0", prevY, hasPrevY)
+	}
+
+	// A search created after the restore agrees with the refreshed one.
+	fresh := NewTerminal("needle")
+	defer fresh.Close(tm)
+	pumpTerminalSearch(fresh, tm)
+	if got := fresh.ActiveScreenSearch().MatchesLen(); got != needleCount {
+		t.Fatalf("fresh MatchesLen = %d, want %d", got, needleCount)
 	}
 }

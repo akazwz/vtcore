@@ -8,18 +8,17 @@
 | --- | --- |
 | 1–6 | 完成 |
 | 7 render | 完成：`internal/render` |
-| 7 snapshot | 未开始（下一步） |
+| 7 snapshot | 完成：`internal/snapshot`（16 个文件全部移植，提交 `bbcb73e`、`d493be7`、`d5f6a17`） |
 | 8 input（按键、鼠标编码） | 完成：`internal/input`，提交 `12f00ac` |
 | 8 根包的输入接口 | 完成：`AppendKey`、`AppendMouse`、`Paste`、`Focus`，提交 `2291065` |
 | 8 SelectionGesture | 完成：`internal/gesture`，提交 `c7f82f4` |
-| 8 search | 完成：`internal/search`（`terminal/search/terminal.zig` 剩第 7 个依赖 `snapshot` 的测试，以 `// zig-pending:` 暂挂，待第 7 层 `snapshot` 完成后补上并转 `ported`） |
+| 8 search | 完成：`internal/search`（含 `terminal/search/terminal.zig` 第 7 个快照历史测试，全仓 0 pending） |
 
 `terminal/search/Thread.zig` 与 `terminal/StringMap.zig` 在来源 `libghostty-vt` 构建中均不启用，已登记为 `excluded`。
 
 ## 下一步顺序
 
-1. **第 7 层 `snapshot/`**：16 个文件（约 6.5k 行代码），用于序列化和恢复终端状态。完成后顺手把 `internal/search/terminal_test.go` 的第 7 个测试 `feed after complete discovers prepended snapshot history` 补上，将 6 处 `// zig-pending:` 改为 `// zig:`，并将 `terminal/search/terminal.zig` 标为 `ported`。
-2. **根包公开接口**：补齐选择、手势、搜索、快照、图片、剪贴板。现状见 port.md 的“公开接口”。
+1. **根包公开接口**：补齐选择、手势、搜索、快照、图片、剪贴板。现状见 port.md 的“公开接口”。
 
 ## 做法
 

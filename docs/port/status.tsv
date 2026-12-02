@@ -162,3 +162,4 @@ terminal/snapshot/history.zig	ported	internal/snapshot/history.go
 terminal/snapshot/kitty.zig	ported	internal/snapshot/kitty.go	
 terminal/snapshot/snapshot.zig	ported	internal/snapshot/snapshot.go	
 terminal/snapshot/main.zig	ported	internal/snapshot/	只是 import 汇总
+terminal/search/terminal.zig	ported	internal/search/terminal.go	

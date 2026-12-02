@@ -143,7 +143,7 @@
 | terminal/search/pagelist.zig | 64 | 10 | 10 | 已移植 | internal/search/pagelist.go |  | terminal/Terminal, terminal/highlight, terminal/main, terminal/search/sliding_window |
 | terminal/search/screen.zig | 565 | 24 | 22 | 已移植 | internal/search/screen.go |  | terminal/PageList, terminal/Screen, terminal/Terminal, terminal/highlight, terminal/point, terminal/search/active, terminal/search/pagelist, terminal/search/sliding_window, terminal/size |
 | terminal/search/sliding_window.zig | 418 | 26 | 26 | 已移植 | internal/search/{circbuf,window}.go |  | terminal/formatter, terminal/main |
-| terminal/search/terminal.zig | 263 | 7 | 0 | 未开始 |  |  | terminal/ScreenSet, terminal/Terminal, terminal/highlight, terminal/point, terminal/search/screen, terminal/search/viewport |
+| terminal/search/terminal.zig | 263 | 7 | 7 | 已移植 | internal/search/terminal.go |  | terminal/ScreenSet, terminal/Terminal, terminal/highlight, terminal/point, terminal/search/screen, terminal/search/viewport |
 | terminal/search/viewport.zig | 130 | 6 | 6 | 已移植 | internal/search/viewport.go |  | terminal/PageList, terminal/Terminal, terminal/highlight, terminal/point, terminal/search/sliding_window, terminal/size |
 | terminal/search.zig | 10 | 1 | 0 | 已移植 | internal/search/ | 只是 import 汇总；没有 Thread | terminal/search/Thread, terminal/search/active, terminal/search/pagelist, terminal/search/screen, terminal/search/terminal, terminal/search/viewport |
 | terminal/selection_codepoints.zig | 23 | 0 | 0 | 已移植 | internal/screen/codepoints.go |  |  |
