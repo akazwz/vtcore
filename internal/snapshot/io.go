@@ -1,0 +1,149 @@
+// Ported from Ghostty src/terminal/snapshot/io.zig at commit b1341f00af6736b0da3c204acfdee27f9ab80a67.
+// Copyright (c) 2024 Mitchell Hashimoto, Ghostty contributors. MIT License, see
+// third_party/ghostty/LICENSE.
+
+// Package snapshot encodes and decodes Ghostty binary terminal snapshots.
+package snapshot
+
+import (
+	"encoding/binary"
+	"errors"
+	"io"
+)
+
+func assert(ok bool) {
+	if !ok {
+		panic("snapshot: assertion failed")
+	}
+}
+
+func writeAll(w io.Writer, b []byte) error {
+	for len(b) > 0 {
+		n, err := w.Write(b)
+		if err != nil {
+			return err
+		}
+		if n <= 0 {
+			return io.ErrShortWrite
+		}
+		b = b[n:]
+	}
+	return nil
+}
+
+func writeByte(w io.Writer, v byte) error {
+	var buf [1]byte
+	buf[0] = v
+	return writeAll(w, buf[:])
+}
+
+func writeU16(w io.Writer, v uint16) error {
+	var buf [2]byte
+	binary.LittleEndian.PutUint16(buf[:], v)
+	return writeAll(w, buf[:])
+}
+
+func writeU32(w io.Writer, v uint32) error {
+	var buf [4]byte
+	binary.LittleEndian.PutUint32(buf[:], v)
+	return writeAll(w, buf[:])
+}
+
+func writeI32(w io.Writer, v int32) error {
+	return writeU32(w, uint32(v))
+}
+
+func writeU64(w io.Writer, v uint64) error {
+	var buf [8]byte
+	binary.LittleEndian.PutUint64(buf[:], v)
+	return writeAll(w, buf[:])
+}
+
+// readFull reads exactly len(buf) bytes from r. Any premature EOF (including
+// zero bytes read) is normalized to io.ErrUnexpectedEOF so truncation errors
+// are uniform across all wire codecs.
+func readFull(r io.Reader, buf []byte) error {
+	if len(buf) == 0 {
+		return nil
+	}
+	_, err := io.ReadFull(r, buf)
+	if errors.Is(err, io.EOF) {
+		return io.ErrUnexpectedEOF
+	}
+	return err
+}
+
+func readByte(r io.Reader) (byte, error) {
+	var buf [1]byte
+	if err := readFull(r, buf[:]); err != nil {
+		return 0, err
+	}
+	return buf[0], nil
+}
+
+func readU16(r io.Reader) (uint16, error) {
+	var buf [2]byte
+	if err := readFull(r, buf[:]); err != nil {
+		return 0, err
+	}
+	return binary.LittleEndian.Uint16(buf[:]), nil
+}
+
+func readU32(r io.Reader) (uint32, error) {
+	var buf [4]byte
+	if err := readFull(r, buf[:]); err != nil {
+		return 0, err
+	}
+	return binary.LittleEndian.Uint32(buf[:]), nil
+}
+
+func readI32(r io.Reader) (int32, error) {
+	v, err := readU32(r)
+	return int32(v), err
+}
+
+func readU64(r io.Reader) (uint64, error) {
+	var buf [8]byte
+	if err := readFull(r, buf[:]); err != nil {
+		return 0, err
+	}
+	return binary.LittleEndian.Uint64(buf[:]), nil
+}
+
+// readSizedBytes reads exactly n bytes from r without pre-allocating unbounded
+// buffers for untrusted large length prefixes.
+func readSizedBytes(r io.Reader, n uint32) ([]byte, error) {
+	if n == 0 {
+		return nil, nil
+	}
+	const directCap = 64 * 1024
+	if n <= directCap {
+		buf := make([]byte, n)
+		if err := readFull(r, buf); err != nil {
+			return nil, err
+		}
+		return buf, nil
+	}
+	buf, err := io.ReadAll(io.LimitReader(r, int64(n)))
+	if err != nil {
+		return nil, err
+	}
+	if uint64(len(buf)) != uint64(n) {
+		return nil, io.ErrUnexpectedEOF
+	}
+	return buf, nil
+}
+
+// discardAll consumes exactly n bytes from r, returning io.ErrUnexpectedEOF if
+// r ends early.
+func discardAll(r io.Reader, n int64) error {
+	var buf [512]byte
+	for n > 0 {
+		step := min(n, int64(len(buf)))
+		if err := readFull(r, buf[:step]); err != nil {
+			return err
+		}
+		n -= step
+	}
+	return nil
+}

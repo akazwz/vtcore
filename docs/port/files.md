@@ -150,21 +150,21 @@
 | terminal/sgr.zig | 355 | 31 | 30 | 已移植 | internal/sgr/sgr.go |  | terminal/Parser, terminal/color, terminal/lib |
 | terminal/size.zig | 89 | 5 | 0 | 已移植 | internal/page/layout.go | 偏移改为切片下标，只留容量的整数类型 |  |
 | terminal/size_report.zig | 75 | 6 | 6 | 已移植 | internal/report/size.go |  | terminal/lib, terminal/size |
-| terminal/snapshot/checkpoint.zig | 38 | 4 | 0 | 未开始 |  |  | terminal/snapshot/fixture, terminal/snapshot/record |
-| terminal/snapshot/continuation.zig | 76 | 6 | 0 | 未开始 |  |  | terminal/snapshot/fixture, terminal/snapshot/record, terminal/stream_continuation |
-| terminal/snapshot/envelope.zig | 33 | 3 | 0 | 未开始 |  |  | terminal/snapshot/fixture, terminal/snapshot/io |
-| terminal/snapshot/fixture.zig | 320 | 0 | 0 | 未开始 |  |  | terminal/snapshot/envelope, terminal/snapshot/record |
+| terminal/snapshot/checkpoint.zig | 38 | 4 | 4 | 已移植 | internal/snapshot/checkpoint.go |  | terminal/snapshot/fixture, terminal/snapshot/record |
+| terminal/snapshot/continuation.zig | 76 | 6 | 6 | 已移植 | internal/snapshot/continuation.go |  | terminal/snapshot/fixture, terminal/snapshot/record, terminal/stream_continuation |
+| terminal/snapshot/envelope.zig | 33 | 3 | 3 | 已移植 | internal/snapshot/envelope.go |  | terminal/snapshot/fixture, terminal/snapshot/io |
+| terminal/snapshot/fixture.zig | 320 | 0 | 0 | 已移植 | internal/snapshot/fixture_test.go | 黄金向量测试工具 | terminal/snapshot/envelope, terminal/snapshot/record |
 | terminal/snapshot/grid.zig | 950 | 13 | 0 | 未开始 |  |  | terminal/hyperlink, terminal/page, terminal/snapshot/fixture, terminal/snapshot/io, terminal/style |
 | terminal/snapshot/history.zig | 208 | 5 | 0 | 未开始 |  |  | terminal/PageList, terminal/Screen, terminal/ScreenSet, terminal/page, terminal/snapshot/fixture, terminal/snapshot/io, terminal/snapshot/kitty, terminal/snapshot/page, terminal/snapshot/record, terminal/snapshot/screen |
-| terminal/snapshot/hyperlink.zig | 207 | 8 | 0 | 未开始 |  |  | terminal/hyperlink, terminal/page, terminal/size, terminal/snapshot/fixture, terminal/snapshot/io |
-| terminal/snapshot/io.zig | 17 | 1 | 0 | 未开始 |  |  |  |
+| terminal/snapshot/hyperlink.zig | 207 | 8 | 7 | 已移植 | internal/snapshot/hyperlink.go |  | terminal/hyperlink, terminal/page, terminal/size, terminal/snapshot/fixture, terminal/snapshot/io |
+| terminal/snapshot/io.zig | 17 | 1 | 1 | 已移植 | internal/snapshot/io.go |  |  |
 | terminal/snapshot/kitty.zig | 1571 | 23 | 0 | 未开始 |  |  | terminal/PageList, terminal/Screen, terminal/ScreenSet, terminal/Terminal, terminal/kitty, terminal/kitty/graphics_command, terminal/render, terminal/snapshot/envelope, terminal/snapshot/fixture, terminal/snapshot/io, terminal/snapshot/record, terminal/snapshot/snapshot |
 | terminal/snapshot/main.zig | 24 | 1 | 0 | 未开始 |  |  | terminal/snapshot/checkpoint, terminal/snapshot/continuation, terminal/snapshot/envelope, terminal/snapshot/grid, terminal/snapshot/history, terminal/snapshot/hyperlink, terminal/snapshot/kitty, terminal/snapshot/page, terminal/snapshot/record, terminal/snapshot/screen, terminal/snapshot/snapshot, terminal/snapshot/style, terminal/snapshot/terminal |
 | terminal/snapshot/page.zig | 380 | 22 | 0 | 未开始 |  |  | terminal/hyperlink, terminal/page, terminal/size, terminal/snapshot/fixture, terminal/snapshot/grid, terminal/snapshot/hyperlink, terminal/snapshot/io, terminal/snapshot/record, terminal/snapshot/style, terminal/style |
-| terminal/snapshot/record.zig | 278 | 11 | 0 | 未开始 |  |  | terminal/snapshot/fixture, terminal/snapshot/io |
+| terminal/snapshot/record.zig | 278 | 11 | 11 | 已移植 | internal/snapshot/record.go |  | terminal/snapshot/fixture, terminal/snapshot/io |
 | terminal/snapshot/screen.zig | 833 | 23 | 0 | 未开始 |  |  | terminal/PageList, terminal/Screen, terminal/ScreenSet, terminal/ansi, terminal/charsets, terminal/hyperlink, terminal/kitty, terminal/osc, terminal/page, terminal/size, terminal/snapshot/fixture, terminal/snapshot/grid, terminal/snapshot/hyperlink, terminal/snapshot/io, terminal/snapshot/page, terminal/snapshot/record, terminal/snapshot/style, terminal/style |
 | terminal/snapshot/snapshot.zig | 598 | 22 | 0 | 未开始 |  |  | terminal/PageList, terminal/Screen, terminal/ScreenSet, terminal/Terminal, terminal/kitty, terminal/size, terminal/snapshot/checkpoint, terminal/snapshot/continuation, terminal/snapshot/envelope, terminal/snapshot/fixture, terminal/snapshot/history, terminal/snapshot/kitty, terminal/snapshot/page, terminal/snapshot/record, terminal/snapshot/screen, terminal/snapshot/terminal, terminal/stream_terminal |
-| terminal/snapshot/style.zig | 153 | 7 | 0 | 未开始 |  |  | terminal/sgr, terminal/snapshot/fixture, terminal/style |
+| terminal/snapshot/style.zig | 153 | 7 | 7 | 已移植 | internal/snapshot/style.go |  | terminal/sgr, terminal/snapshot/fixture, terminal/style |
 | terminal/snapshot/terminal.zig | 771 | 12 | 0 | 未开始 |  |  | terminal/Screen, terminal/ScreenSet, terminal/Tabstops, terminal/Terminal, terminal/ansi, terminal/color, terminal/modes, terminal/mouse, terminal/osc, terminal/snapshot/fixture, terminal/snapshot/io, terminal/snapshot/record |
 | terminal/stream.zig | 3137 | 95 | 92 | 已移植 | internal/stream/{handler,stream,dispatch,boundary}.go, internal/parser/fast.go | 动作改为接口的方法，没有日志 | simd/main, terminal/Parser, terminal/UTF8Decoder, terminal/ansi, terminal/charsets, terminal/csi, terminal/device_attributes, terminal/device_status, terminal/kitty, terminal/lib, terminal/modes, terminal/mouse, terminal/osc, terminal/sgr, terminal/stream_continuation, terminal/xt_checksum |
 | terminal/stream_continuation.zig | 250 | 11 | 10 | 已移植 | internal/stream/continuation.go |  | terminal/Parser, terminal/UTF8Decoder |

@@ -146,3 +146,11 @@ terminal/search/pagelist.zig	ported	internal/search/pagelist.go
 terminal/search/viewport.zig	ported	internal/search/viewport.go	
 terminal/search/screen.zig	ported	internal/search/screen.go	
 terminal/render.zig	ported	internal/render/{render,row,kitty}.go	无 ArenaAllocator，按行切片复用
+terminal/snapshot/io.zig	ported	internal/snapshot/io.go	
+terminal/snapshot/envelope.zig	ported	internal/snapshot/envelope.go	
+terminal/snapshot/record.zig	ported	internal/snapshot/record.go	
+terminal/snapshot/fixture.zig	ported	internal/snapshot/fixture_test.go	黄金向量测试工具
+terminal/snapshot/checkpoint.zig	ported	internal/snapshot/checkpoint.go	
+terminal/snapshot/continuation.zig	ported	internal/snapshot/continuation.go	
+terminal/snapshot/style.zig	ported	internal/snapshot/style.go	
+terminal/snapshot/hyperlink.zig	ported	internal/snapshot/hyperlink.go	

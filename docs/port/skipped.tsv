@@ -106,3 +106,4 @@ terminal/search.zig	(anonymous 1)	空测试，只引用子文件以触发其测�
 terminal/search/screen.zig	reloadActive partial history cleanup on appendSlice error	测的是分配失败，Go 里没有这个状态
 terminal/search/screen.zig	reloadActive partial history cleanup on loop append error	测的是分配失败，Go 里没有这个状态
 terminal/render.zig	render update retries rows after OOM	测的是分配失败，Go 里没有这个状态
+terminal/snapshot/hyperlink.zig	decode allocation failure	测的是分配失败，Go 里没有这个状态
