@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test -count=1 ./...
+
+      - name: Race detector
+        if: runner.os == 'Linux'
+        run: go test -race . ./internal/render/ ./internal/snapshot/ ./internal/search/ ./internal/gesture/
+
+  oracle:
+    name: Portcheck & Oracle (libghostty-vt)
+    runs-on: ubuntu-latest
+    env:
+      GHOSTTY_COMMIT: b1341f00af6736b0da3c204acfdee27f9ab80a67
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Install Zig via mise
+        uses: jdx/mise-action@v2
+
+      - name: Checkout pinned Ghostty commit
+        shell: bash
+        run: |
+          mkdir -p .local/ghostty
+          git -C .local/ghostty init
+          git -C .local/ghostty remote add origin https://github.com/ghostty-org/ghostty.git
+          git -C .local/ghostty fetch --depth 1 origin "$GHOSTTY_COMMIT"
+          git -C .local/ghostty checkout FETCH_HEAD
+
+      - name: Portcheck
+        run: go run ./internal/portcheck .local/ghostty
+
+      - name: Cache built libghostty-vt
+        id: cache-libvt
+        uses: actions/cache@v4
+        with:
+          path: .local/libghostty-vt
+          key: libghostty-vt-${{ runner.os }}-${{ runner.arch }}-${{ env.GHOSTTY_COMMIT }}
+
+      - name: Build official libghostty-vt
+        if: steps.cache-libvt.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          zig build \
+            --build-file .local/ghostty/build.zig \
+            -Demit-lib-vt \
+            -Dapp-runtime=none \
+            -Doptimize=ReleaseFast \
+            --prefix "$PWD/.local/libghostty-vt"
+
+      - name: Run oracle differential tests
+        working-directory: oracle
+        run: |
+          go vet ./...
+          go test -count=1 -v ./...

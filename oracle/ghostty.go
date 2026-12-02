@@ -1,7 +1,7 @@
 package oracle
 
 /*
-#cgo CFLAGS: -I${SRCDIR}/../.local/libghostty-vt/include
+#cgo CFLAGS: -I${SRCDIR}/../.local/libghostty-vt/include -DGHOSTTY_STATIC
 #cgo LDFLAGS: ${SRCDIR}/../.local/libghostty-vt/lib/libghostty-vt.a
 
 #include <ghostty/vt.h>
