@@ -107,8 +107,8 @@ func newAxis(img, blank, scale float64, cell, cells, total, cellSize uint32) axi
 	padded := img + float64(pad*2)
 
 	a := axis{
-		start: padded * (float64(cell) / float64(total)),
-		size:  padded * (float64(cells) / float64(total)),
+		start: float64(padded * (float64(cell) / float64(total))),
+		size:  float64(padded * (float64(cells) / float64(total))),
 		dest:  float64(uint64(cells) * uint64(cellSize)),
 	}
 	switch {

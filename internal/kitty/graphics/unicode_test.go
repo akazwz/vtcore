@@ -116,8 +116,8 @@ func TestRenderRuns(t *testing.T) {
 		{20, 20, 6, 2, VirtualRun{Width: 3, Height: 1}, "20 0 {0 0 10 10} 10 10"},
 		{20, 20, 6, 2, VirtualRun{Col: 2, Width: 1, Height: 1}, "0 0 {0 0 10 10} 10 10"},
 		{20, 20, 6, 2, VirtualRun{Col: 3, Width: 3, Height: 1}, "0 0 {10 0 10 10} 10 10"},
-		// Because of rounding, the size is not exactly 0.
-		{20, 20, 6, 2, VirtualRun{Col: 4, Width: 1, Height: 1}, "0 0 {20 0 0 10} 0 10"},
+		// Completely inside trailing blank columns.
+		{20, 20, 6, 2, VirtualRun{Col: 4, Width: 1, Height: 1}, "0 0 {0 0 0 0} 0 0"},
 		{20, 20, 6, 2, VirtualRun{Col: 5, Width: 1, Height: 1}, "0 0 {0 0 0 0} 0 0"},
 		{20, 20, 6, 2, VirtualRun{Col: 1, Width: 3, Height: 1}, "10 0 {0 0 20 10} 20 10"},
 		{20, 20, 6, 2, VirtualRun{Col: 1, Width: 2, Height: 1}, "10 0 {0 0 10 10} 10 10"},
@@ -128,7 +128,7 @@ func TestRenderRuns(t *testing.T) {
 		{10, 5, 2, 3, VirtualRun{Width: 2, Height: 3}, "0 10 {0 0 10 5} 20 10"},
 		{10, 5, 2, 3, VirtualRun{Row: 1, Width: 1, Height: 1}, "0 0 {0 0 5 5} 10 10"},
 		{10, 5, 2, 3, VirtualRun{Col: 1, Row: 1, Width: 1, Height: 2}, "0 0 {5 0 5 5} 10 10"},
-		{10, 5, 2, 3, VirtualRun{Row: 2, Width: 2, Height: 1}, "0 0 {0 5 10 0} 20 0"},
+		{10, 5, 2, 3, VirtualRun{Row: 2, Width: 2, Height: 1}, "0 0 {0 0 0 0} 0 0"},
 		// No pixels.
 		{0, 0, 2, 3, VirtualRun{Width: 2, Height: 3}, "0 0 {0 0 0 0} 0 0"},
 		{0, 0, 0, 0, VirtualRun{Width: 2, Height: 3}, "0 0 {0 0 0 0} 0 0"},
