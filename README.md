@@ -3,9 +3,9 @@
 A pure Go terminal core. It interprets terminal output and keeps the screen
 state, scrollback, and modes, and can snapshot and restore them.
 
-**Status: in development.** Writing, resizing, reading the screen, and replies work.
-Snapshots, search, input encoding, and the public interface for images and the
-clipboard are missing.
+**Status: in development.** Writing, resizing, reading the screen, replies, and
+encoding keys, mouse events, pastes, and focus work. Snapshots, search, and the
+public interface for images and the clipboard are missing.
 
 ## Origin
 

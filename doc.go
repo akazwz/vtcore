@@ -17,5 +17,11 @@
 //		}
 //	}
 //
+// Input of the user goes to the program in the format it asked for:
+//
+//	pty.Write(t.AppendKey(nil, keyEvent, vtcore.Keyboard{}))
+//	pty.Write(t.AppendMouse(nil, mouseEvent, &mouse))
+//	t.Paste(text, false) // with Reply
+//
 // A terminal is not safe for concurrent use, see [Terminal].
 package vtcore
