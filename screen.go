@@ -32,6 +32,18 @@ var areas = [...]point.Tag{
 	Scrollback: point.History,
 }
 
+// Scrollbar is the state of a viewport scrollbar, in rows.
+type Scrollbar = pagelist.Scrollbar
+
+// Scrollbar returns the current scrollbar state of the active screen.
+func (t *Terminal) Scrollbar() Scrollbar { return t.terminal.Screen().Pages.Scrollbar() }
+
+// ScrollRow scrolls the viewport to row offset n from the top of scrollback.
+func (t *Terminal) ScrollRow(n int) { t.terminal.ScrollRow(n) }
+
+// ScrollPrompt scrolls the viewport by delta semantic prompts (up is negative).
+func (t *Terminal) ScrollPrompt(delta int) { t.terminal.ScrollPrompt(delta) }
+
 // Rows yields the rows of an area with their numbers, from 0. The terminal must
 // not change meanwhile.
 func (t *Terminal) Rows(a Area) iter.Seq2[int, Row] {

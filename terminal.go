@@ -37,6 +37,25 @@ type Options struct {
 	// whole pages are removed, so there can be more.
 	ScrollbackLines int
 
+	// ContinuationMaxBytes is the maximum number of bytes kept to capture an
+	// incomplete escape sequence or UTF-8 character across [Terminal.EncodeSnapshot].
+	// 0 disables continuation tracking.
+	ContinuationMaxBytes int
+
+	// KittyImageLimit is the maximum memory in bytes kept for Kitty graphics
+	// images per screen. 0 disables Kitty graphics (the default). See
+	// [DefaultKittyImageLimit].
+	KittyImageLimit int
+
+	// ImageLimits controls which Kitty graphics transmission mediums beyond
+	// direct inline payloads are permitted. The zero value allows only direct
+	// transmission.
+	ImageLimits ImageLimits
+
+	// DecodePNG decodes PNG payloads for Kitty graphics. If nil, PNG format
+	// images are rejected as unsupported.
+	DecodePNG PNGDecoder
+
 	// Events are called by the terminal.
 	Events Events
 }
@@ -44,9 +63,10 @@ type Options struct {
 // DefaultOptions returns the default options for a number of columns and rows.
 func DefaultOptions(cols, rows int) Options {
 	return Options{
-		Size:            Size{Cols: cols, Rows: rows},
-		ScrollbackBytes: terminal.DefaultScrollbackBytes,
-		ScrollbackLines: -1,
+		Size:                 Size{Cols: cols, Rows: rows},
+		ScrollbackBytes:      terminal.DefaultScrollbackBytes,
+		ScrollbackLines:      -1,
+		ContinuationMaxBytes: 64 * 1024,
 	}
 }
 
@@ -85,6 +105,14 @@ type Events struct {
 	// Reset is called after the program reset the terminal, also the title and
 	// the working directory.
 	Reset func()
+
+	// ClipboardWrite is called when a program writes to a clipboard (OSC 52 or
+	// Kitty clipboard protocol). If nil, writes are ignored.
+	ClipboardWrite func(ClipboardWrite) ClipboardWriteResult
+
+	// ClipboardRead is called when a program reads from a clipboard. If nil,
+	// reads are denied.
+	ClipboardRead func(ClipboardRead) ClipboardReadResult
 }
 
 // Terminal is a terminal: programs write to it, and it keeps the screen.
@@ -105,15 +133,31 @@ type Terminal struct {
 func New(o Options) (*Terminal, error) {
 	to := terminal.DefaultOptions(o.Size.Cols, o.Size.Rows)
 	to.MaxScrollbackBytes, to.MaxScrollbackLines = limit(o.ScrollbackBytes), limit(o.ScrollbackLines)
-	// Images and glyphs can not be read yet, so programs must not use them.
-	to.KittyImageLimit = new(int)
+	imgLimit := max(o.KittyImageLimit, 0)
+	to.KittyImageLimit = &imgLimit
+	to.KittyImageLimits = o.ImageLimits
+	to.DecodePNG = o.DecodePNG
 	inner, err := terminal.New(to)
 	if err != nil {
 		return nil, err
 	}
-	t := &Terminal{terminal: inner, handler: terminal.NewHandler(inner)}
+	t := wrapTerminal(inner, o)
 	if err := t.Resize(o.Size); err != nil {
 		return nil, err
+	}
+	return t, nil
+}
+
+func wrapTerminal(inner *terminal.Terminal, o Options) *Terminal {
+	t := &Terminal{
+		terminal: inner,
+		handler:  terminal.NewHandler(inner),
+		size: Size{
+			Cols:       inner.Cols,
+			Rows:       inner.Rows,
+			CellWidth:  o.Size.CellWidth,
+			CellHeight: o.Size.CellHeight,
+		},
 	}
 
 	t.handler.APC.Disabled[apc.Glyph] = true
@@ -124,6 +168,8 @@ func New(o Options) (*Terminal, error) {
 	e.DesktopNotification = o.Events.Notification
 	e.RenderHold = o.Events.Hold
 	e.Reset = o.Events.Reset
+	e.ClipboardWrite = o.Events.ClipboardWrite
+	e.ClipboardRead = o.Events.ClipboardRead
 	e.DeviceAttributes = report.DefaultAttributes
 	e.Size = t.reportedSize
 	if f := o.Events.Title; f != nil {
@@ -135,8 +181,10 @@ func New(o Options) (*Terminal, error) {
 	if f := o.Events.ResizeRequest; f != nil {
 		e.ResizeWindow = func(rows, cols uint16) { f(int(cols), int(rows)) }
 	}
-	t.stream = stream.New(t.handler, stream.Options{})
-	return t, nil
+	t.stream = stream.New(t.handler, stream.Options{
+		ContinuationMaxBytes: o.ContinuationMaxBytes,
+	})
+	return t
 }
 
 func limit(n int) *int {
