@@ -39,7 +39,7 @@ git checkout FETCH_HEAD
 | 5 | modes、csi、设备报告、stream（连同 stream_continuation）、DCS、APC、Kitty 图片；Kitty 剪贴板、拖放 | 完成 |
 | 6 | Terminal、stream_terminal，连同粘贴和 TerminalFormatter；根包的公开接口 | 完成 |
 | 7 | snapshot、render（compress 随 PageList 完成） | 未开始 |
-| 8 | search、SelectionGesture、input（按键、鼠标编码） | input、SelectionGesture 完成，search 进行中 |
+| 8 | search、SelectionGesture、input（按键、鼠标编码） | 完成（`terminal/search/terminal.zig` 剩 1 个依赖 `snapshot` 的测试随第 7 层收尾） |
 
 `dcs.zig` 依赖 tmux 控制模式的入口，只去掉这一支。`apc/glyph` 依赖 `font/opentype/glyf.zig` 的解码，已列进对账范围并移植；`font/Glyph.zig` 是绘制，只取用到的字段，登记为不移植。
 
@@ -48,6 +48,8 @@ git checkout FETCH_HEAD
 input 只移植 libghostty-vt 导出的部分（`lib_vt.zig` 的 `input`）：按键、修饰键、按键编码、鼠标的动作和按钮、鼠标编码，都在 `internal/input`。`key_mods.zig` 的 `RemapSet` 是应用的 `key-remap` 配置，`mouse.zig` 的滚动修饰、惯性、压感是应用处理滚动和触控板用的，都不导出，不移植，测试登记在 `skipped.tsv`。鼠标编码要把像素换成格子，用到 `src/renderer/size.zig` 的尺寸和坐标换算：它不在取回的范围里，用 `git show` 读出，只搬用到的部分到 `internal/input/size.go`，不在对账范围，它的坐标换算用例放进 `extra_test.go`。
 
 来源在编译时按目标平台决定 macOS 的行为（option 键是否算 alt、command 键不输入文字）。Go 里由 `KeyOptions.MacOS` 决定：按键来自哪种键盘，由嵌入方说了算，终端内核可能与键盘不在同一台机器上。来源只在 macOS 上跑的测试设 `MacOS`；其余测试来源在所有平台都跑，Go 里两种取值各跑一遍。
+
+search 移植为 `internal/search`（`Active`、`PageList`、`Viewport`、`Screen`、`Terminal` 及内部滑动窗口 `slidingWindow`）。`search/Thread.zig` 在来源的 `libghostty-vt` 构建中本身是 `void`（它依赖应用的 `xev` 事件循环、定时器与全局锁），因此不移植；`search.Terminal` 已把访问终端的 `Feed`/`Select` 与不访问终端的 `Tick`/`ViewportMatches`/`Status` 拆开，调用方按需同步驱动或自行起 goroutine 配合锁使用。
 
 ### 测试和循环引用
 
@@ -282,12 +284,13 @@ Kitty 图片协议有四种传输方式。命令来自不可信的终端输出�
 | glyph 的 `Entry.Constraint` 只有用到的尺寸、对齐和边距 | 其余是绘制的默认值 |
 | 占位格的图片没有像素、网格为 0 时不画 | 来源把 NaN 转成整数，调试构建崩溃 |
 | 图片怎样从文件和共享内存读 | 见“图片从哪里读” |
-| 没有 `StringMap` | `SelectionString` 直接接受 `PinMap`；它的正则搜索用 oniguruma，随搜索决定 |
+| 没有 `StringMap` | `SelectionString` 直接接受 `PinMap`；来源的正则搜索依赖 C 库 oniguruma，libghostty-vt 构建本身也关闭它，调用方可直接对返回的字符串和 `PinMap` 用标准库 `regexp` |
 | macOS 的按键行为由 `KeyOptions.MacOS` 决定，不按编译目标 | 见第 8 层的说明。来源在 iOS 上只有 modifyOtherKeys 去掉 option 的那一处按 macOS 处理，其余按其他平台；Go 里 iOS 设了 `MacOS` 就全部按 macOS |
 | 没有 `KeyEvent.bindingHash`、`Key.imguiKey`、`Mods.keys`、修饰键别名 | 只给快捷键绑定和界面用 |
 | 鼠标“没有按钮”是零值 `ButtonNone`，`ButtonUnknown` 排在最后 | 来源用可空的按钮，未知按钮是 0。零值的事件与来源的默认事件相同 |
 | 鼠标位置换算时格子尺寸为 0 当作 1 像素，格子数、格子坐标夹到 65535 以内，像素坐标夹到 32 位以内，NaN 当作 0；UTF-8 格式的坐标落在代理区（第 55264 列起）时写 U+FFFD | 来源把浮点数直接转成整数，越界时调试构建崩溃；代理区编码失败走 `unreachable`。用例 `TestMouseClamp` |
 | `SelectionGesture` 放在独立包 `internal/gesture`（类型 `gesture.Selection`）；没有 `deinit`，丢弃前调 `Reset` 释放跟踪的 pin；时间用 `time.Time` 零值代表无时间、`RepeatInterval` 用 `time.Duration`；`Press.Behaviors == nil` 代表默认行为；公开字段改为 `Count()`、`Dragged()`、`Autoscroll()` 方法；`validatedLeftClickPin` 未导出 | 避免 `terminal` 循环依赖；Go 用标准时间类型和值语义 |
+| 没有 `search.Thread`；`internal/search` 没有分配失败返回和公开的 `deinitListInvalid`，改用 `Close`（`Terminal.Close` 接受可为 `nil` 的终端）释放跟踪的 pin；ASCII 忽略大小写匹配与来源 `std.ascii.findIgnoreCase` 一致 | `Thread` 在来源的 `libghostty-vt` 构建中为 `void`，依赖应用事件循环；Go 无显式分配器，只折叠 ASCII 以保持字节与格子下标一一对应 |
 | 引用计数超过 65535 时崩溃 | 来源的调试构建也崩溃，发布构建未定义 |
 
 ## 疑似来源缺陷

@@ -10,7 +10,7 @@
 | terminal/ScreenSet.zig | 73 | 2 | 2 | 已移植 | internal/screen/set.go |  | terminal/Screen, terminal/lib |
 | terminal/Selection.zig | 354 | 20 | 20 | 已移植 | internal/screen/selection.go |  | terminal/PageList, terminal/Screen, terminal/lib, terminal/page, terminal/point |
 | terminal/SelectionGesture.zig | 634 | 36 | 36 | 已移植 | internal/gesture/gesture.go | 没有 deinit，丢弃前用 Reset 释放跟踪的 pin | terminal/PageList, terminal/Screen, terminal/ScreenSet, terminal/Selection, terminal/Terminal, terminal/lib, terminal/point |
-| terminal/StringMap.zig | 77 | 3 | 0 | 未开始 |  |  | terminal/Screen, terminal/Selection, terminal/formatter, terminal/point |
+| terminal/StringMap.zig | 77 | 3 | 0 | 不移植 |  | libghostty-vt 关闭 oniguruma，字符串与位置映射由 Screen.SelectionString 和 formatter.PinMap 提供 | terminal/Screen, terminal/Selection, terminal/formatter, terminal/point |
 | terminal/Tabstops.zig | 115 | 7 | 6 | 已移植 | internal/tabstops/tabstops.go |  |  |
 | terminal/Terminal.zig | 3419 | 511 | 503 | 已移植 | internal/terminal/{terminal,print,cursor,edit,reset}.go | 没有分配失败；标题和工作目录是字符串 | simd/main, terminal/PageList, terminal/Screen, terminal/ScreenSet, terminal/Tabstops, terminal/ansi, terminal/apc/glyph, terminal/charsets, terminal/color, terminal/csi, terminal/hyperlink, terminal/kitty, terminal/lib, terminal/modes, terminal/mouse, terminal/osc, terminal/page, terminal/point, terminal/sgr, terminal/size, terminal/stream_terminal, terminal/style, terminal/xt_checksum, unicode/main |
 | terminal/UTF8Decoder.zig | 46 | 3 | 3 | 已移植 | internal/parser/utf8.go |  |  |
@@ -138,14 +138,14 @@
 | terminal/point.zig | 58 | 0 | 0 | 已移植 | internal/point/point.go |  | terminal/lib, terminal/size |
 | terminal/ref_counted_set.zig | 437 | 7 | 7 | 已移植 | internal/page/refset.go |  | terminal/size |
 | terminal/render.zig | 1668 | 63 | 0 | 未开始 |  |  | terminal/PageList, terminal/Screen, terminal/ScreenSet, terminal/Selection, terminal/Terminal, terminal/color, terminal/cursor, terminal/highlight, terminal/kitty, terminal/lib, terminal/page, terminal/point, terminal/size, terminal/style |
-| terminal/search/Thread.zig | 374 | 1 | 0 | 未开始 |  |  | terminal/ScreenSet, terminal/Terminal, terminal/highlight, terminal/point, terminal/search/screen, terminal/search/terminal |
-| terminal/search/active.zig | 50 | 2 | 0 | 未开始 |  |  | terminal/PageList, terminal/Terminal, terminal/highlight, terminal/point, terminal/search/sliding_window, terminal/size |
-| terminal/search/pagelist.zig | 64 | 10 | 0 | 未开始 |  |  | terminal/Terminal, terminal/highlight, terminal/main, terminal/search/sliding_window |
-| terminal/search/screen.zig | 565 | 24 | 0 | 未开始 |  |  | terminal/PageList, terminal/Screen, terminal/Terminal, terminal/highlight, terminal/point, terminal/search/active, terminal/search/pagelist, terminal/search/sliding_window, terminal/size |
-| terminal/search/sliding_window.zig | 418 | 26 | 0 | 未开始 |  |  | terminal/formatter, terminal/main |
+| terminal/search/Thread.zig | 374 | 1 | 0 | 不移植 |  | libghostty-vt 不包含（为 void），依赖应用的 xev 事件循环和定时器 | terminal/ScreenSet, terminal/Terminal, terminal/highlight, terminal/point, terminal/search/screen, terminal/search/terminal |
+| terminal/search/active.zig | 50 | 2 | 2 | 已移植 | internal/search/active.go |  | terminal/PageList, terminal/Terminal, terminal/highlight, terminal/point, terminal/search/sliding_window, terminal/size |
+| terminal/search/pagelist.zig | 64 | 10 | 10 | 已移植 | internal/search/pagelist.go |  | terminal/Terminal, terminal/highlight, terminal/main, terminal/search/sliding_window |
+| terminal/search/screen.zig | 565 | 24 | 22 | 已移植 | internal/search/screen.go |  | terminal/PageList, terminal/Screen, terminal/Terminal, terminal/highlight, terminal/point, terminal/search/active, terminal/search/pagelist, terminal/search/sliding_window, terminal/size |
+| terminal/search/sliding_window.zig | 418 | 26 | 26 | 已移植 | internal/search/{circbuf,window}.go |  | terminal/formatter, terminal/main |
 | terminal/search/terminal.zig | 263 | 7 | 0 | 未开始 |  |  | terminal/ScreenSet, terminal/Terminal, terminal/highlight, terminal/point, terminal/search/screen, terminal/search/viewport |
-| terminal/search/viewport.zig | 130 | 6 | 0 | 未开始 |  |  | terminal/PageList, terminal/Terminal, terminal/highlight, terminal/point, terminal/search/sliding_window, terminal/size |
-| terminal/search.zig | 10 | 1 | 0 | 未开始 |  |  | terminal/search/Thread, terminal/search/active, terminal/search/pagelist, terminal/search/screen, terminal/search/terminal, terminal/search/viewport |
+| terminal/search/viewport.zig | 130 | 6 | 6 | 已移植 | internal/search/viewport.go |  | terminal/PageList, terminal/Terminal, terminal/highlight, terminal/point, terminal/search/sliding_window, terminal/size |
+| terminal/search.zig | 10 | 1 | 0 | 已移植 | internal/search/ | 只是 import 汇总；没有 Thread | terminal/search/Thread, terminal/search/active, terminal/search/pagelist, terminal/search/screen, terminal/search/terminal, terminal/search/viewport |
 | terminal/selection_codepoints.zig | 23 | 0 | 0 | 已移植 | internal/screen/codepoints.go |  |  |
 | terminal/sgr.zig | 355 | 31 | 30 | 已移植 | internal/sgr/sgr.go |  | terminal/Parser, terminal/color, terminal/lib |
 | terminal/size.zig | 89 | 5 | 0 | 已移植 | internal/page/layout.go | 偏移改为切片下标，只留容量的整数类型 |  |

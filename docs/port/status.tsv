@@ -137,3 +137,11 @@ input/key_encode.zig	ported	internal/input/key_encode.go	平台由选项决定
 input/mouse.zig	ported	internal/input/mouse.go	只有 Action 和 Button；没有按钮是零值
 input/mouse_encode.zig	ported	internal/input/{mouse_encode,size}.go	越界的格子和像素夹紧
 terminal/SelectionGesture.zig	ported	internal/gesture/gesture.go	没有 deinit，丢弃前用 Reset 释放跟踪的 pin
+terminal/StringMap.zig	excluded		libghostty-vt 关闭 oniguruma，字符串与位置映射由 Screen.SelectionString 和 formatter.PinMap 提供
+terminal/search.zig	ported	internal/search/	只是 import 汇总；没有 Thread
+terminal/search/Thread.zig	excluded		libghostty-vt 不包含（为 void），依赖应用的 xev 事件循环和定时器
+terminal/search/sliding_window.zig	ported	internal/search/{circbuf,window}.go	
+terminal/search/active.zig	ported	internal/search/active.go	
+terminal/search/pagelist.zig	ported	internal/search/pagelist.go	
+terminal/search/viewport.zig	ported	internal/search/viewport.go	
+terminal/search/screen.zig	ported	internal/search/screen.go	

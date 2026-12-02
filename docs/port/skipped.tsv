@@ -102,3 +102,6 @@ input/key_mods.zig	RemapSet: formatEntry unsided creates two entries	RemapSet �
 input/key_mods.zig	RemapSet: formatEntry right sided	RemapSet 是应用的 key-remap 配置，libghostty-vt 不导出
 input/mouse.zig	(anonymous 1)	ScrollMods（滚动精度、惯性）由应用处理，libghostty-vt 不导出，不移植
 input/function_keys.zig	keys	测 Ghostty 应用 termio 写缓冲的大小，来源在 libghostty-vt 构建里也跳过
+terminal/search.zig	(anonymous 1)	空测试，只引用子文件以触发其测试
+terminal/search/screen.zig	reloadActive partial history cleanup on appendSlice error	测的是分配失败，Go 里没有这个状态
+terminal/search/screen.zig	reloadActive partial history cleanup on loop append error	测的是分配失败，Go 里没有这个状态
