@@ -1,15 +1,25 @@
-package vtcore_test
+package vtcore
 
 import (
 	"bytes"
 	"strings"
 	"testing"
 
-	"github.com/akazwz/vtcore"
+	"github.com/akazwz/vtcore/internal/page"
 )
 
+// disableSlowChecks restores production behavior (SlowChecks=false) during
+// benchmarks while leaving SlowChecks=true enabled for unit tests.
+func disableSlowChecks(b *testing.B) {
+	b.Helper()
+	prev := page.SlowChecks
+	page.SlowChecks = false
+	b.Cleanup(func() { page.SlowChecks = prev })
+}
+
 func BenchmarkWriteASCII(b *testing.B) {
-	tm, err := vtcore.New(vtcore.DefaultOptions(80, 24))
+	disableSlowChecks(b)
+	tm, err := New(DefaultOptions(80, 24))
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -23,7 +33,8 @@ func BenchmarkWriteASCII(b *testing.B) {
 }
 
 func BenchmarkWriteUTF8Wide(b *testing.B) {
-	tm, err := vtcore.New(vtcore.DefaultOptions(80, 24))
+	disableSlowChecks(b)
+	tm, err := New(DefaultOptions(80, 24))
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -37,7 +48,8 @@ func BenchmarkWriteUTF8Wide(b *testing.B) {
 }
 
 func BenchmarkWriteSGRHeavy(b *testing.B) {
-	tm, err := vtcore.New(vtcore.DefaultOptions(80, 24))
+	disableSlowChecks(b)
+	tm, err := New(DefaultOptions(80, 24))
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -51,14 +63,15 @@ func BenchmarkWriteSGRHeavy(b *testing.B) {
 }
 
 func BenchmarkRenderStateUpdatePartial(b *testing.B) {
-	tm, err := vtcore.New(vtcore.DefaultOptions(80, 24))
+	disableSlowChecks(b)
+	tm, err := New(DefaultOptions(80, 24))
 	if err != nil {
 		b.Fatal(err)
 	}
 	for range 24 {
 		_, _ = tm.Write([]byte("0123456789abcdef0123456789abcdef\r\n"))
 	}
-	rs := vtcore.NewRenderState()
+	rs := NewRenderState()
 	rs.Update(tm)
 	rs.Clean()
 
@@ -73,7 +86,8 @@ func BenchmarkRenderStateUpdatePartial(b *testing.B) {
 }
 
 func BenchmarkSnapshotEncodeDecode(b *testing.B) {
-	tm, err := vtcore.New(vtcore.DefaultOptions(80, 24))
+	disableSlowChecks(b)
+	tm, err := New(DefaultOptions(80, 24))
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -85,7 +99,7 @@ func BenchmarkSnapshotEncodeDecode(b *testing.B) {
 		b.Fatal(err)
 	}
 	raw := snap.Bytes()
-	opts := vtcore.DefaultSnapshotDecodeOptions()
+	opts := DefaultSnapshotDecodeOptions()
 	b.SetBytes(int64(len(raw)))
 	b.ReportAllocs()
 	b.ResetTimer()
@@ -94,7 +108,7 @@ func BenchmarkSnapshotEncodeDecode(b *testing.B) {
 		if err := tm.EncodeSnapshot(&snap); err != nil {
 			b.Fatal(err)
 		}
-		if _, err := vtcore.DecodeSnapshot(bytes.NewReader(snap.Bytes()), opts); err != nil {
+		if _, err := DecodeSnapshot(bytes.NewReader(snap.Bytes()), opts); err != nil {
 			b.Fatal(err)
 		}
 	}
