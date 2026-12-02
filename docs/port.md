@@ -39,7 +39,7 @@ git checkout FETCH_HEAD
 | 5 | modes、csi、设备报告、stream（连同 stream_continuation）、DCS、APC、Kitty 图片；Kitty 剪贴板、拖放 | 完成 |
 | 6 | Terminal、stream_terminal，连同粘贴和 TerminalFormatter；根包的公开接口 | 完成 |
 | 7 | snapshot、render（compress 随 PageList 完成） | 未开始 |
-| 8 | search、SelectionGesture、input（按键、鼠标编码） | input 完成，SelectionGesture 进行中（见 [handoff.md](handoff.md)），search 未开始 |
+| 8 | search、SelectionGesture、input（按键、鼠标编码） | input、SelectionGesture 完成，search 进行中 |
 
 `dcs.zig` 依赖 tmux 控制模式的入口，只去掉这一支。`apc/glyph` 依赖 `font/opentype/glyf.zig` 的解码，已列进对账范围并移植；`font/Glyph.zig` 是绘制，只取用到的字段，登记为不移植。
 
@@ -287,6 +287,7 @@ Kitty 图片协议有四种传输方式。命令来自不可信的终端输出�
 | 没有 `KeyEvent.bindingHash`、`Key.imguiKey`、`Mods.keys`、修饰键别名 | 只给快捷键绑定和界面用 |
 | 鼠标“没有按钮”是零值 `ButtonNone`，`ButtonUnknown` 排在最后 | 来源用可空的按钮，未知按钮是 0。零值的事件与来源的默认事件相同 |
 | 鼠标位置换算时格子尺寸为 0 当作 1 像素，格子数、格子坐标夹到 65535 以内，像素坐标夹到 32 位以内，NaN 当作 0；UTF-8 格式的坐标落在代理区（第 55264 列起）时写 U+FFFD | 来源把浮点数直接转成整数，越界时调试构建崩溃；代理区编码失败走 `unreachable`。用例 `TestMouseClamp` |
+| `SelectionGesture` 放在独立包 `internal/gesture`（类型 `gesture.Selection`）；没有 `deinit`，丢弃前调 `Reset` 释放跟踪的 pin；时间用 `time.Time` 零值代表无时间、`RepeatInterval` 用 `time.Duration`；`Press.Behaviors == nil` 代表默认行为；公开字段改为 `Count()`、`Dragged()`、`Autoscroll()` 方法；`validatedLeftClickPin` 未导出 | 避免 `terminal` 循环依赖；Go 用标准时间类型和值语义 |
 | 引用计数超过 65535 时崩溃 | 来源的调试构建也崩溃，发布构建未定义 |
 
 ## 疑似来源缺陷

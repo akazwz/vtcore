@@ -136,3 +136,4 @@ input/kitty.zig	ported	internal/input/kitty.go
 input/key_encode.zig	ported	internal/input/key_encode.go	平台由选项决定
 input/mouse.zig	ported	internal/input/mouse.go	只有 Action 和 Button；没有按钮是零值
 input/mouse_encode.zig	ported	internal/input/{mouse_encode,size}.go	越界的格子和像素夹紧
+terminal/SelectionGesture.zig	ported	internal/gesture/gesture.go	没有 deinit，丢弃前用 Reset 释放跟踪的 pin
