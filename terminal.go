@@ -56,6 +56,10 @@ type Options struct {
 	// images are rejected as unsupported.
 	DecodePNG PNGDecoder
 
+	// EnableGlyphs enables the custom glyph APC protocol. By default it is
+	// disabled so programs querying support get an unsupported response.
+	EnableGlyphs bool
+
 	// Events are called by the terminal.
 	Events Events
 }
@@ -113,6 +117,14 @@ type Events struct {
 	// ClipboardRead is called when a program reads from a clipboard. If nil,
 	// reads are denied.
 	ClipboardRead func(ClipboardRead) ClipboardReadResult
+
+	// Drop is called for changes of drops into the terminal. Without it
+	// programs cannot accept drops.
+	Drop func(DropEvent)
+
+	// Drag is called for changes of drags out of the terminal. Without it
+	// programs cannot offer drags.
+	Drag func(DragEvent)
 }
 
 // Terminal is a terminal: programs write to it, and it keeps the screen.
@@ -160,7 +172,7 @@ func wrapTerminal(inner *terminal.Terminal, o Options) *Terminal {
 		},
 	}
 
-	t.handler.APC.Disabled[apc.Glyph] = true
+	t.handler.APC.Disabled[apc.Glyph] = !o.EnableGlyphs
 	e := &t.handler.Effects
 	e.XTVersion = func() string { return "vtcore" }
 	e.WritePTY = o.Events.Reply
@@ -170,6 +182,8 @@ func wrapTerminal(inner *terminal.Terminal, o Options) *Terminal {
 	e.Reset = o.Events.Reset
 	e.ClipboardWrite = o.Events.ClipboardWrite
 	e.ClipboardRead = o.Events.ClipboardRead
+	e.Drop = o.Events.Drop
+	e.Drag = o.Events.Drag
 	e.DeviceAttributes = report.DefaultAttributes
 	e.Size = t.reportedSize
 	if f := o.Events.Title; f != nil {
