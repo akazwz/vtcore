@@ -108,3 +108,57 @@ func TestGlyphProtocolDisabledByDefaultAndEnabledViaOption(t *testing.T) {
 	}
 	tm2.ClearGlyphs()
 }
+
+func TestRenderRowClearsOverwrittenStyle(t *testing.T) {
+	tm, err := vtcore.New(vtcore.DefaultOptions(20, 3))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rs := vtcore.NewRenderState()
+
+	// 1. Write styled text across row 0.
+	_, _ = tm.Write([]byte("\x1b[1;31mhello\x1b[0m \x1b[32mkeep\x1b[0m"))
+	rs.Update(tm)
+	c0 := rs.Row(0).Cell(0)
+	if c0.Text != "h" || !c0.Style.Bold || c0.Style.Fg != (vtcore.Color{Kind: vtcore.ColorPalette, Index: 1}) {
+		t.Fatalf("initial col 0 = %+v, want bold red 'h'", c0)
+	}
+	c6 := rs.Row(0).Cell(6)
+	if c6.Text != "k" || c6.Style.Fg != (vtcore.Color{Kind: vtcore.ColorPalette, Index: 2}) {
+		t.Fatalf("initial col 6 = %+v, want green 'k'", c6)
+	}
+	rs.Clean()
+
+	// 2. Overwrite cols 0..4 with unstyled text while row 0 retains styled cells at cols 6..9.
+	_, _ = tm.Write([]byte("\rplain"))
+	rs.Update(tm)
+	c0 = rs.Row(0).Cell(0)
+	if c0.Text != "p" || c0.Style != (vtcore.Style{}) {
+		t.Fatalf("partial overwrite col 0 = %+v, want default style 'p'", c0)
+	}
+	c6 = rs.Row(0).Cell(6)
+	if c6.Text != "k" || c6.Style.Fg != (vtcore.Color{Kind: vtcore.ColorPalette, Index: 2}) {
+		t.Fatalf("partial overwrite col 6 = %+v, want green 'k'", c6)
+	}
+	rs.Clean()
+
+	// 3. Overwrite entire styled span with unstyled text (triggers !ManagedMemory fast path).
+	_, _ = tm.Write([]byte("\r0123456789"))
+	rs.Update(tm)
+	for _, x := range []int{0, 6} {
+		c := rs.Row(0).Cell(x)
+		if c.Style != (vtcore.Style{}) {
+			t.Fatalf("full overwrite col %d = %+v, want default style", x, c)
+		}
+	}
+	rs.Clean()
+
+	// 4. Background-only cells (ContentBgPalette without StyleID) still report Bg.
+	_, _ = tm.Write([]byte("\r\x1b[44m   \x1b[0m"))
+	rs.Update(tm)
+	bgCell := rs.Row(0).Cell(0)
+	wantBg := vtcore.Color{Kind: vtcore.ColorPalette, Index: 4}
+	if bgCell.Style.Bg != wantBg || bgCell.Style.Bold || bgCell.Style.Fg != (vtcore.Color{}) {
+		t.Fatalf("bg-only col 0 = %+v, want bg palette 4 only", bgCell)
+	}
+}

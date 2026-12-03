@@ -121,7 +121,9 @@ func (r RenderRow) Cell(x int) Cell {
 			out.Text += string(rune(g))
 		}
 	}
-	out.Style = styleOf(rc.Style)
+	if rc.Raw.StyleID() != 0 {
+		out.Style = styleOf(rc.Style)
+	}
 	switch rc.Raw.ContentTag() {
 	case page.ContentBgPalette:
 		out.Style.Bg = Color{Kind: ColorPalette, Index: rc.Raw.BgPalette()}
