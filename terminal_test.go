@@ -146,6 +146,30 @@ func TestEvents(t *testing.T) {
 	write(t, open(t, 80, 24), "\x07\x1b]2;a\x07\x1b]7;file:///\x07\x1b]777;notify;x;y\x07\x1b[8;3;4t\x1b[?2026h\x1bc\x1b[6n")
 }
 
+func TestProgressAndCommandEvents(t *testing.T) {
+	var list []string
+	add := func(format string, args ...any) { list = append(list, fmt.Sprintf(format, args...)) }
+	tm := openWith(t, 80, 24, Events{
+		Progress: func(p Progress) { add("progress %d %d %v", p.State, p.Percent, p.HasPercent) },
+		Command: func(c CommandStep) {
+			add("command %d %q %d %v", c.Kind, c.Command, c.ExitCode, c.HasExitCode)
+		},
+	})
+	write(t, tm,
+		"\x1b]9;4;1;40\x07\x1b]9;4;3\x07\x1b]9;4;2;10\x07\x1b]9;4;4;70\x07\x1b]9;4;0\x07",
+		"\x1b]133;A\x07$ \x1b]133;B\x07false\x1b]133;C\x07\r\n\x1b]133;D;1\x07",
+		"\x1b]133;D\x07",
+		"\x1b]9;4;1;5\x07\x1bc",
+	)
+	eq(t, list, []string{
+		"progress 1 40 true", "progress 3 0 false", "progress 2 10 true", "progress 4 70 true",
+		"progress 0 0 false",
+		`command 1 "" 0 false`, `command 2 "" 0 false`, `command 3 "" 0 false`,
+		`command 4 "" 1 true`, `command 4 "" 0 false`,
+		"progress 1 5 true", "progress 0 0 false",
+	})
+}
+
 func TestReentrant(t *testing.T) {
 	var tm *Terminal
 	for _, f := range []func(){func() { tm.Write(nil) }, func() { tm.Resize(Size{Cols: 1, Rows: 1}) }} {

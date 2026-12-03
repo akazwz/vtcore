@@ -4,6 +4,7 @@ import (
 	"github.com/akazwz/vtcore/internal/apc"
 	"github.com/akazwz/vtcore/internal/color"
 	"github.com/akazwz/vtcore/internal/mode"
+	"github.com/akazwz/vtcore/internal/osc"
 	"github.com/akazwz/vtcore/internal/report"
 	"github.com/akazwz/vtcore/internal/screen"
 	"github.com/akazwz/vtcore/internal/stream"
@@ -100,6 +101,15 @@ type Events struct {
 
 	// Notification is called if the program wants to show a notification.
 	Notification func(title, body string)
+
+	// Progress is called when a program reports how far it is (OSC 9;4), and
+	// with ProgressNone when the report ends, also by a full reset.
+	Progress func(Progress)
+
+	// Command is called for the steps of a command that a shell reports
+	// (OSC 133), after the terminal took them in: a prompt, its input, the
+	// output, and the end with the exit code.
+	Command func(CommandStep)
 
 	// ResizeRequest is called if the program wants another size. 0 keeps a
 	// dimension.
@@ -198,6 +208,16 @@ func wrapTerminal(inner *terminal.Terminal, o Options) *Terminal {
 	}
 	if f := o.Events.Pwd; f != nil {
 		e.PwdChanged = func() { f(inner.Pwd) }
+	}
+	if f := o.Events.Progress; f != nil {
+		e.ProgressReport = func(r osc.ConEmuProgressReport) { f(progressOf(r)) }
+	}
+	if f := o.Events.Command; f != nil {
+		e.SemanticPrompt = func(p terminal.SemanticPrompt) {
+			if step, ok := commandStepOf(p); ok {
+				f(step)
+			}
+		}
 	}
 	if f := o.Events.ResizeRequest; f != nil {
 		e.ResizeWindow = func(rows, cols uint16) { f(int(cols), int(rows)) }
