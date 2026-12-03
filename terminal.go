@@ -106,6 +106,11 @@ type Events struct {
 	// with ProgressNone when the report ends, also by a full reset.
 	Progress func(Progress)
 
+	// ProgramStatus is called for each valid report of the program status
+	// protocol (OSC 7501), and with ProgramClear by a full reset. Once it is
+	// set, programs that ask whether the protocol is supported are told it is.
+	ProgramStatus func(ProgramStatus)
+
 	// Command is called for the steps of a command that a shell reports
 	// (OSC 133), after the terminal took them in: a prompt, its input, the
 	// output, and the end with the exit code.
@@ -211,6 +216,9 @@ func wrapTerminal(inner *terminal.Terminal, o Options) *Terminal {
 	}
 	if f := o.Events.Progress; f != nil {
 		e.ProgressReport = func(r osc.ConEmuProgressReport) { f(progressOf(r)) }
+	}
+	if f := o.Events.ProgramStatus; f != nil {
+		e.ProgramStatus = func(r osc.ProgramStatusReport) { f(programStatusOf(r)) }
 	}
 	if f := o.Events.Command; f != nil {
 		e.SemanticPrompt = func(p terminal.SemanticPrompt) {

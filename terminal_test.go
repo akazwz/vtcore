@@ -170,6 +170,40 @@ func TestProgressAndCommandEvents(t *testing.T) {
 	})
 }
 
+func TestProgramStatusEvents(t *testing.T) {
+	var list []string
+	var replies []string
+	tm := openWith(t, 80, 24, Events{
+		Reply: func(b []byte) { replies = append(replies, string(b)) },
+		ProgramStatus: func(s ProgramStatus) {
+			list = append(list, fmt.Sprintf("%d %q %q %d %d %v %q %q",
+				s.State, s.ID, s.App, s.Kind, s.Progress, s.HasProgress, s.Title, s.Msg))
+		},
+	})
+	write(t, tm,
+		// Asked for support, then for the device attributes: the answers in that order.
+		"\x1b]7501;?\x1b\\\x1b[c",
+		// "UnVubmluZw==" is "Running", "V29ya2Vy" is "Worker".
+		"\x1b]7501;state=working:app=claude-code:progress=40:msg=UnVubmluZw==\x07",
+		"\x1b]7501;state=blocked:kind=permission:id=a/b:title=V29ya2Vy\x07",
+		"\x1b]7501;state=done:kind=question:progress=3\x07",
+		// Not a state, a control character in the text, a bad id: dropped whole.
+		"\x1b]7501;state=sleeping\x07\x1b]7501;state=done:msg=YQpi\x07\x1b]7501;state=idle:id=a//b\x07",
+		"\x1b]7501;state=clear:id=a\x07",
+		"\x1bc",
+	)
+	eq(t, list, []string{
+		`1 "" "claude-code" 0 40 true "" "Running"`,
+		`3 "a/b" "" 1 0 false "Worker" ""`,
+		`2 "" "" 0 0 false "" ""`,
+		`5 "a" "" 0 0 false "" ""`,
+		`5 "" "" 0 0 false "" ""`,
+	})
+	if len(replies) < 2 || !strings.HasPrefix(replies[0], "\x1b]7501;?") || !strings.HasPrefix(replies[1], "\x1b[?") {
+		t.Fatalf("replies %q", replies)
+	}
+}
+
 func TestReentrant(t *testing.T) {
 	var tm *Terminal
 	for _, f := range []func(){func() { tm.Write(nil) }, func() { tm.Resize(Size{Cols: 1, Rows: 1}) }} {
