@@ -60,6 +60,10 @@ type Options struct {
 	// disabled so programs querying support get an unsupported response.
 	EnableGlyphs bool
 
+	// Colors are the default colors. The zero value has no default
+	// foreground, background, or cursor, and the xterm palette.
+	Colors Colors
+
 	// Events are called by the terminal.
 	Events Events
 }
@@ -139,6 +143,7 @@ type Terminal struct {
 	stream   *stream.Stream
 	size     Size
 	busy     bool
+	scheme   ColorScheme
 }
 
 // New returns a terminal. The error is [ErrInvalidSize].
@@ -149,6 +154,7 @@ func New(o Options) (*Terminal, error) {
 	to.KittyImageLimit = &imgLimit
 	to.KittyImageLimits = o.ImageLimits
 	to.DecodePNG = o.DecodePNG
+	terminalColors(o.Colors, &to)
 	inner, err := terminal.New(to)
 	if err != nil {
 		return nil, err
@@ -186,6 +192,7 @@ func wrapTerminal(inner *terminal.Terminal, o Options) *Terminal {
 	e.Drag = o.Events.Drag
 	e.DeviceAttributes = report.DefaultAttributes
 	e.Size = t.reportedSize
+	e.ColorScheme = t.colorScheme
 	if f := o.Events.Title; f != nil {
 		e.TitleChanged = func() { f(inner.Title) }
 	}

@@ -221,6 +221,7 @@ Kitty 图片协议有四种传输方式。命令来自不可信的终端输出�
 | 输入 | `AppendKey`（按程序要的协议编码按键，`Keyboard` 说明键盘是否 Mac 的）、`AppendMouse`（按程序要的模式和格式编码鼠标，`Mouse` 记着窗口像素尺寸、内边距、上次报告的格子和按下的按钮）；`Paste`、`Focus`、`DropInput`、`DragInput` 改终端状态，经 `Reply` 发出。键、修饰键、按钮是 `internal/input` 的别名，键常量由 `keys.go` 列出，测试核对与内部一致 |
 | 选择与手势 | `Select`、`SelectWord`、`SelectLine`、`SelectOutput`、`SelectAll`、`ClearSelection`、`HasSelection`、`Selection`、`SelectedRange`、`SelectedText`；`SelectionGesture`（点击/双击/三击/拖拽/自动滚动/Force Click） |
 | 搜索 | `NewSearch`、`Search`（`Feed`、`Tick`、`Run`、`Status`、`Matches`、`ViewportMatches`、`Select`、`SelectedMatch`、`Close`） |
+| 颜色与外观 | `Options.Colors` 与 `SetColors(Colors)` 设默认前景、背景、光标色和调色板（nil 为未设：查询不回答；调色板 nil 为 xterm 默认）；程序用 OSC 4/10/11/12 改过的保留，重置回到新的默认；`DefaultColors` 读回默认值。`SetColorScheme(ColorScheme)` 回答 `CSI ? 996 n`，变化时若程序开了 mode 2031 经 `Reply` 推送 `CSI ? 997 ; Ps n`（对应来源里由界面层在外观变化时发送的报告）。`GeneratePalette` 按主题的 16 色和前景、背景在 CIELAB 里插值生成 256 色 |
 | 增量渲染 | `NewRenderState`、`RenderState`（`Update`、`Clean`、`Dirty`、`Row`、`AllRows`、`Colors`、`Cursor`、`SetOverscan`、`ImagePlacementsGeneration`） |
 | 快照 | `Terminal.EncodeSnapshot`、`DecodeSnapshot`、`NewSnapshotDecoder`（`Ready` + `Next` 增量恢复历史和图片负载，自动保留和回放未完成控制序列的 continuation） |
 | 图片与字形 | `Options.KittyImageLimit`（默认 0 禁用，按需设 `DefaultKittyImageLimit` 开启）、`ImageLimits`（默认只允许直接传输）、`DecodePNG`；`Image`、`Images`、`ImagePlacements`、`ImagesGeneration`。`Options.EnableGlyphs`（默认关闭）开启后可通过 `Glyph`、`GlyphCodepoints`、`ClearGlyphs` 读取自定义字形 |
