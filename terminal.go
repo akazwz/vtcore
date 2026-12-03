@@ -394,3 +394,17 @@ func (t *Terminal) ScrollBottom() { t.terminal.ScrollBottom() }
 
 // Scroll scrolls the viewport by a number of rows. Up is negative.
 func (t *Terminal) Scroll(rows int) { t.terminal.ScrollDelta(rows) }
+
+// CompressStep compresses a page of the scrollback that is neither visible nor
+// written to, which then takes a fraction of the memory; reading or changing it
+// later restores it. It reports whether there may be more to compress.
+// Compression takes time, so it is done while the terminal is idle, a step at
+// a time until there is no more; then again once [Terminal.CompressionActivity]
+// has changed, since a step after the last starts over and looks again.
+// Compressed pages count against the scrollback limit as if they were not.
+func (t *Terminal) CompressStep() (more bool) { return t.terminal.CompressStep() }
+
+// CompressionActivity returns a value that changes when [Terminal.CompressStep]
+// may have work again: when a page leaves the active area or the viewport, or
+// one was restored.
+func (t *Terminal) CompressionActivity() uint64 { return t.terminal.CompressionActivity() }
