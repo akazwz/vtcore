@@ -61,6 +61,11 @@ type Options struct {
 	// disabled so programs querying support get an unsupported response.
 	EnableGlyphs bool
 
+	// Name is the terminal's name and version, as it answers XTVERSION
+	// (CSI > q), such as "latch 0.1.0": the application's, which programs
+	// tell the terminal by. Empty is "vtcore".
+	Name string
+
 	// Colors are the default colors. The zero value has no default
 	// foreground, background, or cursor, and the xterm palette.
 	Colors Colors
@@ -195,7 +200,11 @@ func wrapTerminal(inner *terminal.Terminal, o Options) *Terminal {
 
 	t.handler.APC.Disabled[apc.Glyph] = !o.EnableGlyphs
 	e := &t.handler.Effects
-	e.XTVersion = func() string { return "vtcore" }
+	name := o.Name
+	if name == "" {
+		name = "vtcore"
+	}
+	e.XTVersion = func() string { return name }
 	e.WritePTY = o.Events.Reply
 	e.Bell = o.Events.Bell
 	e.DesktopNotification = o.Events.Notification

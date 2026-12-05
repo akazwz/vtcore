@@ -82,6 +82,19 @@ func TestNew(t *testing.T) {
 	eq(t, tm.Size(), Size{Cols: 1, Rows: 1})
 }
 
+// The application names the terminal: programs that ask (XTVERSION) are told
+// its name, not the library's.
+func TestReplyNamesTheApplication(t *testing.T) {
+	out := ""
+	o := DefaultOptions(80, 24)
+	o.Name = "latch 0.1.0"
+	o.Events = Events{Reply: func(b []byte) { out += string(b) }}
+	tm, err := New(o)
+	eq(t, err, nil)
+	write(t, tm, "\x1b[>q")
+	eq(t, out, "\x1bP>|latch 0.1.0\x1b\\")
+}
+
 func TestReply(t *testing.T) {
 	out := ""
 	tm := openWith(t, 80, 24, Events{Reply: func(b []byte) { out += string(b) }})
