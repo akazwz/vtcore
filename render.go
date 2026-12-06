@@ -2,6 +2,7 @@ package vtcore
 
 import (
 	"iter"
+	"unicode/utf8"
 
 	"github.com/akazwz/vtcore/internal/page"
 	"github.com/akazwz/vtcore/internal/point"
@@ -109,17 +110,48 @@ func (r RenderRow) Highlights() []RenderHighlight {
 func (r RenderRow) Cell(x int) Cell {
 	rc := r.inner.Cell(x)
 	var out Cell
+	fillCell(&out, &rc)
+	if cp := rc.Raw.Codepoint(); cp != 0 {
+		if cp < utf8.RuneSelf && len(rc.Grapheme) == 0 {
+			out.Text = string(rune(cp)) // one byte: no allocation
+		} else {
+			var buf [32]byte
+			out.Text = string(appendText(buf[:0], &rc))
+		}
+	}
+	return out
+}
+
+// AppendCell appends the text of the cell at column x to dst, in UTF-8, and
+// puts the rest of the cell in c, its Text left empty: a renderer that copies
+// every cell's text into a buffer of its own does so without a string a cell.
+func (r RenderRow) AppendCell(dst []byte, x int, c *Cell) []byte {
+	rc := r.inner.Cell(x)
+	*c = Cell{}
+	fillCell(c, &rc)
+	return appendText(dst, &rc)
+}
+
+// appendText appends a cell's codepoint and those of its grapheme to dst.
+func appendText(dst []byte, rc *render.Cell) []byte {
+	cp := rc.Raw.Codepoint()
+	if cp == 0 {
+		return dst
+	}
+	dst = utf8.AppendRune(dst, rune(cp))
+	for _, g := range rc.Grapheme {
+		dst = utf8.AppendRune(dst, rune(g))
+	}
+	return dst
+}
+
+// fillCell puts a cell's width and style in out, which is zero.
+func fillCell(out *Cell, rc *render.Cell) {
 	switch rc.Raw.Wide() {
 	case page.Narrow:
 		out.Width = 1
 	case page.WideChar:
 		out.Width = 2
-	}
-	if cp := rc.Raw.Codepoint(); cp != 0 {
-		out.Text = string(rune(cp))
-		for _, g := range rc.Grapheme {
-			out.Text += string(rune(g))
-		}
 	}
 	if rc.Raw.StyleID() != 0 {
 		out.Style = styleOf(rc.Style)
@@ -131,7 +163,6 @@ func (r RenderRow) Cell(x int) Cell {
 		cr, cg, cb := rc.Raw.BgRGB()
 		out.Style.Bg = Color{Kind: ColorRGB, RGB: RGB{cr, cg, cb}}
 	}
-	return out
 }
 
 // Cells yields all cells in this row with their column index.

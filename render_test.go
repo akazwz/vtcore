@@ -162,3 +162,49 @@ func TestRenderRowClearsOverwrittenStyle(t *testing.T) {
 		t.Fatalf("bg-only col 0 = %+v, want bg palette 4 only", bgCell)
 	}
 }
+
+// AppendCell gives the text Cell gives, into the caller's buffer, and the same
+// cell otherwise; with room in the buffer it allocates nothing.
+func TestAppendCellIsCellIntoABuffer(t *testing.T) {
+	tm, err := vtcore.New(vtcore.DefaultOptions(20, 2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Grapheme clustering on; then ASCII, a wide character, a combining accent,
+	// a ZWJ sequence, bold.
+	_, _ = tm.Write([]byte("\x1b[?2027ha终é\U0001F469‍\U0001F4BB\x1b[1mB"))
+	rs := vtcore.NewRenderState()
+	rs.Update(tm)
+	row := rs.Row(0)
+	var buf []byte
+	for x := range row.Len() {
+		want := row.Cell(x)
+		start := len(buf)
+		var got vtcore.Cell
+		buf = row.AppendCell(buf, x, &got)
+		if text := string(buf[start:]); text != want.Text {
+			t.Fatalf("cell %d text = %q, want %q", x, text, want.Text)
+		}
+		if got.Text != "" {
+			t.Fatalf("cell %d Text = %q, want it left empty", x, got.Text)
+		}
+		got.Text = want.Text
+		if got != want {
+			t.Fatalf("cell %d = %+v, want %+v", x, got, want)
+		}
+	}
+	if want := "a终é\U0001F469‍\U0001F4BBB"; string(buf) != want {
+		t.Fatalf("row text = %q, want %q", buf, want)
+	}
+	buf = make([]byte, 0, 256)
+	allocs := testing.AllocsPerRun(100, func() {
+		buf = buf[:0]
+		var c vtcore.Cell
+		for x := range row.Len() {
+			buf = row.AppendCell(buf, x, &c)
+		}
+	})
+	if allocs != 0 {
+		t.Fatalf("AppendCell allocated %v times a row, want 0", allocs)
+	}
+}

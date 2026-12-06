@@ -85,6 +85,48 @@ func BenchmarkRenderStateUpdatePartial(b *testing.B) {
 	}
 }
 
+// BenchmarkRenderRowCells reads every cell of a screen of mixed text (ASCII,
+// CJK, combining marks, a ZWJ sequence), as a renderer does each frame: as
+// strings (Cell), and into a buffer (AppendCell).
+func BenchmarkRenderRowCells(b *testing.B) {
+	disableSlowChecks(b)
+	tm, err := New(DefaultOptions(80, 24))
+	if err != nil {
+		b.Fatal(err)
+	}
+	_, _ = tm.Write([]byte("\x1b[?2027h"))
+	for range 24 {
+		_, _ = tm.Write([]byte("ls -la 终端 café e\u0301 \U0001F469\u200d\U0001F4BB \x1b[1mbold\x1b[0m done\r\n"))
+	}
+	rs := NewRenderState()
+	rs.Update(tm)
+	b.Run("Cell", func(b *testing.B) {
+		b.ReportAllocs()
+		for range b.N {
+			for y := range rs.Rows() {
+				row := rs.Row(y)
+				for x := range row.Len() {
+					_ = row.Cell(x)
+				}
+			}
+		}
+	})
+	b.Run("AppendCell", func(b *testing.B) {
+		buf := make([]byte, 0, 8192)
+		var c Cell
+		b.ReportAllocs()
+		for range b.N {
+			buf = buf[:0]
+			for y := range rs.Rows() {
+				row := rs.Row(y)
+				for x := range row.Len() {
+					buf = row.AppendCell(buf, x, &c)
+				}
+			}
+		}
+	})
+}
+
 func BenchmarkSnapshotEncodeDecode(b *testing.B) {
 	disableSlowChecks(b)
 	tm, err := New(DefaultOptions(80, 24))
