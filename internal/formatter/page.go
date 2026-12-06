@@ -8,6 +8,7 @@ package formatter
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -141,9 +142,12 @@ func (r *pageRun) at(start, x, y int) {
 		return
 	}
 	c := point.Coordinate{X: x, Y: y}
-	for range len(r.b) - start {
-		*r.Points = append(*r.Points, c)
+	n := len(r.b) - start
+	pts := slices.Grow(*r.Points, n)
+	for range n {
+		pts = append(pts, c)
 	}
+	*r.Points = pts
 }
 
 // atLast maps the bytes from start to the same as the byte before.
@@ -187,6 +191,9 @@ func (f PageFormatter) Append(b []byte) ([]byte, TrailingState) {
 
 	// Most pages have no hyperlinks.
 	links := f.Page.HyperlinkCount() > 0
+
+	// Plain text without replacements, as search formats every page.
+	plainRuns := format == Plain && len(f.Options.CodepointMap) == 0
 
 	for y := f.StartY; y <= endY; y++ {
 		row := f.Page.Row(y)
@@ -253,6 +260,16 @@ func (f PageFormatter) Append(b []byte) ([]byte, TrailingState) {
 		}
 
 		for i := 0; i < len(cells); i++ {
+			// Runs of visible ASCII in plain text are copied as they are, which
+			// is what the general path below does with them, cell by cell.
+			if plainRuns && blankCells == 0 {
+				if n := plainASCIIRun(cells[i:]); n > 0 {
+					r.plainASCII(cells[i:i+n], rowStart+i, y)
+					i += n - 1
+					continue
+				}
+			}
+
 			cell := cells[i]
 			x := rowStart + i
 			if w := cell.Wide(); w == page.SpacerTail || w == page.SpacerHead {
@@ -344,6 +361,38 @@ func (f PageFormatter) Append(b []byte) ([]byte, TrailingState) {
 		}
 	}
 	return r.b, TrailingState{blankRows, blankCells}
+}
+
+// plainASCIIRun returns how many cells from the first one are narrow, of a
+// single visible ASCII codepoint (not a space, which can be trimmed).
+func plainASCIIRun(cells []page.Cell) int {
+	for i, c := range cells {
+		if c.ContentTag() != page.ContentCodepoint || c.Wide() != page.Narrow {
+			return i
+		}
+		if cp := c.Codepoint(); cp <= ' ' || cp >= utf8.RuneSelf {
+			return i
+		}
+	}
+	return len(cells)
+}
+
+// plainASCII writes cells of a plainASCIIRun, which start at x in row y: a
+// byte and a point each.
+func (r *pageRun) plainASCII(cells []page.Cell, x, y int) {
+	b := slices.Grow(r.b, len(cells))
+	for _, c := range cells {
+		b = append(b, byte(c.Codepoint()))
+	}
+	r.b = b
+	if r.Points == nil {
+		return
+	}
+	pts := slices.Grow(*r.Points, len(cells))
+	for i := range cells {
+		pts = append(pts, point.Coordinate{X: x + i, Y: y})
+	}
+	*r.Points = pts
 }
 
 // header writes the colors of the screen, and for HTML the start of the block.

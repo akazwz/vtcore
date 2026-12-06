@@ -1,4 +1,4 @@
-# 交接（2026-12-02）
+# 交接（2026-12-06）
 
 写给接手移植的 agent。项目规则见仓库根目录的 `AGENTS.md`，方案、顺序和所有已定的决定见 [port.md](port.md)。动手前先读这两份。本文件只记录当前进度和下一步；做完一项就更新这里，旧进度直接替换，不往后追加。
 
@@ -29,6 +29,35 @@ cd oracle && go test -fuzz=FuzzOracleDifferential -fuzztime=60s ./...
 # 可选性能基准测试（请在空闲机器上跑）：
 go test -run=^$ -bench=. -benchmem -count=5 .
 ```
+
+## 性能（2026-12-06）
+
+条件：Apple M1 Max，Go 1.27.4，`page.SlowChecks` 关；终端按 latch 的选项建（`latchOptions`：回滚 16 MiB、延续 256 KiB），回滚先写满。改前改后两个测试二进制交替跑 4 轮、每轮 `-count 2`（n=8），benchstat p<0.05。WASM 一栏是 `GOOS=wasip1` 的测试二进制在 node 26 的 WASI 里跑，3 轮。
+
+| 基准（latch 的用法） | 改前 | 改后 |
+| --- | --- | --- |
+| `SearchTyping`：满回滚里逐字输入 8 个字母，每个前缀一次完整查找 | 323 ms，分配 1.7 GiB | 136 ms，89 MiB |
+| 同上，WASM | 1672 ms | 751 ms |
+| `SearchOutput`：查找开着时写一行再追上 | 901 µs，4.9 MiB | 360 µs，26 KiB |
+| `SnapshotDecodeFull/Plain`（120x40 满回滚，约 5 MB） | 7.49 ms，26.7 MiB，17.8k 次分配 | 6.95 ms，16.3 MiB，1.9k 次 |
+| `SnapshotDecodeFull/CompressHistory` | 14.0 ms，29.0 MiB | 13.5 ms，18.5 MiB |
+| `SnapshotEncodeFull` | 2.47 ms，16.6k 次分配 | 2.35 ms，773 次 |
+| `WriteSmallChunks/15`（`seq` 输出按 15 字节写） | 72.2 MiB/s，198 ns/次 | 74.5 MiB/s，192 ns/次 |
+| `WriteScrollbackFull`（彩色日志，4 KiB 一写） | 171 MiB/s | 178 MiB/s |
+| `WriteTUIRedraw/Whole`（120x40 备用屏全屏重画） | 77.0 MiB/s | 78.5 MiB/s |
+| `TUIFrame`（写一帧、`RenderState.Update`、读脏行每格） | 241 µs | 238 µs |
+
+改了什么：搜索的滑动窗口复用格式化缓冲和坐标表、纯文本格式化的 ASCII 直通路径（见 port.md 的实现差异表）；快照解码跨页复用暂存缓冲和编号映射表，编解码每行的行头不再逃逸；`Screen.AssertIntegrity` 拆成可内联的判断，检查关闭时不再付调用。
+
+还没做的，按收益排：
+
+1. 查找每敲一个字都把整个回滚重新格式化一遍（剩余时间的约 70%）。按页缓存格式化后的文字和坐标（与关键词无关，按节点和序号失效）可以让逐字输入只剩匹配，但这是来源没有的结构，要设计失效条件。
+2. 坐标表每个字节 16 B（`point.Coordinate` 是两个 int），格式化的写入量大半在它；改成紧凑类型牵涉全库。
+3. 写入路径没有超过 15% 的单点：`seq` 每行的成本在打印批次准备（`batch.begin`、`printSlice` 的模式判断）和换行滚屏（满回滚时回收页要清零整页，来源相同）；TUI 重画在 SGR 解析和样式集合（`page.Set` 查找约 8%）。
+4. `RenderRow.AppendCell` 逐格把内部样式转成公开 `Style`（每格约 8–12 ns）。按样式段给出的接口能省掉，但要 latch 改用；在共享的行上加缓存会让并发只读出现数据竞争，没做。
+5. WASM 比原生慢 4–5.5 倍，各项比例接近，没有发现只在 WASM 上慢的单项。
+
+复现：`go test -run '^$' -bench 'Search|Snapshot|Write|TUIFrame|Compress' -benchmem .`（基准在 `bench_test.go`，满回滚的那几项每次准备要几秒）。
 
 ## 做法
 

@@ -2,6 +2,8 @@ package vtcore
 
 import (
 	"bytes"
+	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -153,5 +155,333 @@ func BenchmarkSnapshotEncodeDecode(b *testing.B) {
 		if _, err := DecodeSnapshot(bytes.NewReader(snap.Bytes()), opts); err != nil {
 			b.Fatal(err)
 		}
+	}
+}
+
+// The benchmarks below are latch's uses: a terminal with its options (16 MiB
+// of scrollback, continuation tracking), fed output as a PTY hands it over.
+
+// latchOptions are the options latch makes its terminals with.
+func latchOptions(cols, rows int) Options {
+	opts := DefaultOptions(cols, rows)
+	opts.ScrollbackBytes = 16 * 1024 * 1024
+	opts.ScrollbackLines = -1
+	opts.ContinuationMaxBytes = 256 * 1024
+	opts.KittyImageLimit = DefaultKittyImageLimit
+	opts.Events = Events{Reply: func([]byte) {}, Title: func(string) {}, Pwd: func(string) {}, Bell: func() {}}
+	return opts
+}
+
+func latchTerminal(b *testing.B, cols, rows int) *Terminal {
+	b.Helper()
+	tm, err := New(latchOptions(cols, rows))
+	if err != nil {
+		b.Fatal(err)
+	}
+	return tm
+}
+
+// seqOutput is the output of `seq` from start through a PTY (ONLCR): about n
+// bytes of numbers, one a line.
+func seqOutput(start, n int) []byte {
+	out := make([]byte, 0, n+16)
+	for i := start; len(out) < n; i++ {
+		out = strconv.AppendInt(out, int64(i), 10)
+		out = append(out, '\r', '\n')
+	}
+	return out
+}
+
+// logOutput is about n bytes of colored log lines of varied lengths, as a
+// build or a server prints.
+func logOutput(n int) []byte {
+	words := []string{"request", "GET", "/api/v1/sessions", "200", "latency", "12ms", "user=alice", "trace_id=4f9c2a", "cache", "miss", "compiling", "vtcore", "internal/page", "ok"}
+	out := make([]byte, 0, n+256)
+	for i := 0; len(out) < n; i++ {
+		out = fmt.Appendf(out, "\x1b[2m2026-12-06T10:%02d:%02d\x1b[0m \x1b[32mINFO\x1b[0m ", i/60%60, i%60)
+		for j := range 3 + i%9 {
+			out = append(out, words[(i*7+j*3)%len(words)]...)
+			out = append(out, ' ')
+		}
+		out = append(out, '\r', '\n')
+	}
+	return out
+}
+
+// fillScrollback writes log lines until the scrollback is at its limit, so
+// that more output recycles its oldest pages.
+func fillScrollback(b *testing.B, tm *Terminal) {
+	b.Helper()
+	chunk := logOutput(1 << 20)
+	last := -1
+	for range 256 {
+		_, _ = tm.Write(chunk)
+		total := tm.Scrollbar().Total
+		if total <= last {
+			return
+		}
+		last = total
+	}
+	b.Fatal("scrollback did not fill")
+}
+
+// writeChunks writes out in pieces of n bytes.
+func writeChunks(tm *Terminal, out []byte, n int) {
+	for len(out) > 0 {
+		k := min(n, len(out))
+		_, _ = tm.Write(out[:k])
+		out = out[k:]
+	}
+}
+
+// BenchmarkWriteSmallChunks writes `seq` output in the pieces a macOS PTY gives
+// to a fast reader (about 15 bytes), with the scrollback full.
+func BenchmarkWriteSmallChunks(b *testing.B) {
+	disableSlowChecks(b)
+	for _, n := range []int{15, 4096} {
+		b.Run(strconv.Itoa(n), func(b *testing.B) {
+			tm := latchTerminal(b, 80, 24)
+			fillScrollback(b, tm)
+			out := seqOutput(1_000_000, 1<<20)
+			b.SetBytes(int64(len(out)))
+			b.ReportAllocs()
+			b.ResetTimer()
+			for range b.N {
+				writeChunks(tm, out, n)
+			}
+			b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(b.N)/float64((len(out)+n-1)/n), "ns/write")
+		})
+	}
+}
+
+// BenchmarkWriteScrollbackFull writes colored log lines in 4 KiB pieces with
+// the scrollback full, so pages are recycled.
+func BenchmarkWriteScrollbackFull(b *testing.B) {
+	disableSlowChecks(b)
+	tm := latchTerminal(b, 120, 40)
+	fillScrollback(b, tm)
+	out := logOutput(1 << 20)
+	b.SetBytes(int64(len(out)))
+	b.ReportAllocs()
+	b.ResetTimer()
+	for range b.N {
+		writeChunks(tm, out, 4096)
+	}
+}
+
+// tuiFrames are full-screen redraws of a cols x rows alternate screen, as htop,
+// vim, or an agent's TUI draw: each row positioned, colored runs, CJK text.
+func tuiFrames(cols, rows, frames int) [][]byte {
+	text := []string{"PID", "USER", "终端", "37.5%", "src/main.go", "│", "✓ done", "読み込み中", "func (t *Terminal) Write", "██▌", "error:", "⏺ Reading"}
+	out := make([][]byte, frames)
+	for f := range frames {
+		var buf []byte
+		buf = append(buf, "\x1b[?2026h\x1b[H"...)
+		for y := range rows {
+			buf = fmt.Appendf(buf, "\x1b[%d;1H", y+1)
+			w := 0
+			for k := 0; w < cols-12; k++ {
+				i := (f + y*5 + k*3) % len(text)
+				switch k % 4 {
+				case 0:
+					buf = fmt.Appendf(buf, "\x1b[38;5;%dm", (y*11+k+f)%256)
+				case 1:
+					buf = fmt.Appendf(buf, "\x1b[1;38;2;%d;%d;%dm", (y*40+f)%256, (k*30)%256, 200)
+				case 2:
+					buf = fmt.Appendf(buf, "\x1b[48;5;%dm", 234+(y+k)%6)
+				case 3:
+					buf = append(buf, "\x1b[0m"...)
+				}
+				buf = append(buf, text[i]...)
+				buf = append(buf, ' ')
+				w += uniseg(text[i]) + 1
+			}
+			buf = append(buf, "\x1b[0m\x1b[K"...)
+		}
+		buf = append(buf, "\x1b[?2026l"...)
+		out[f] = buf
+	}
+	return out
+}
+
+// uniseg is the width of s for tuiFrames: 2 a CJK rune, 1 the others.
+func uniseg(s string) int {
+	w := 0
+	for _, r := range s {
+		if r >= 0x3000 && r < 0xA000 {
+			w += 2
+		} else {
+			w++
+		}
+	}
+	return w
+}
+
+// BenchmarkWriteTUIRedraw writes full-screen redraws on the alternate screen,
+// whole, and in the 15-byte pieces of a macOS PTY.
+func BenchmarkWriteTUIRedraw(b *testing.B) {
+	disableSlowChecks(b)
+	frames := tuiFrames(120, 40, 8)
+	size := 0
+	for _, f := range frames {
+		size += len(f)
+	}
+	for _, n := range []int{1 << 20, 15} {
+		name := "Whole"
+		if n == 15 {
+			name = "15"
+		}
+		b.Run(name, func(b *testing.B) {
+			tm := latchTerminal(b, 120, 40)
+			_, _ = tm.Write([]byte("\x1b[?1049h"))
+			b.SetBytes(int64(size))
+			b.ReportAllocs()
+			b.ResetTimer()
+			for range b.N {
+				for _, f := range frames {
+					writeChunks(tm, f, n)
+				}
+			}
+		})
+	}
+}
+
+// BenchmarkTUIFrame is a client's frame of a full-screen redraw: the output
+// written, the render state updated, and every cell of the dirty rows read.
+func BenchmarkTUIFrame(b *testing.B) {
+	disableSlowChecks(b)
+	frames := tuiFrames(120, 40, 8)
+	tm := latchTerminal(b, 120, 40)
+	_, _ = tm.Write([]byte("\x1b[?1049h"))
+	rs := NewRenderState()
+	buf := make([]byte, 0, 1<<16)
+	var c Cell
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := range b.N {
+		_, _ = tm.Write(frames[i%len(frames)])
+		rs.Update(tm)
+		buf = buf[:0]
+		for y := range rs.Rows() {
+			row := rs.Row(y)
+			if !row.Dirty() {
+				continue
+			}
+			for x := range row.Len() {
+				buf = row.AppendCell(buf, x, &c)
+			}
+		}
+		rs.Clean()
+	}
+}
+
+// fullSnapshot is a snapshot of a 120x40 terminal with its scrollback full.
+func fullSnapshot(b *testing.B) (*Terminal, []byte) {
+	b.Helper()
+	tm := latchTerminal(b, 120, 40)
+	fillScrollback(b, tm)
+	var snap bytes.Buffer
+	if err := tm.EncodeSnapshot(&snap); err != nil {
+		b.Fatal(err)
+	}
+	return tm, snap.Bytes()
+}
+
+func BenchmarkSnapshotEncodeFull(b *testing.B) {
+	disableSlowChecks(b)
+	tm, raw := fullSnapshot(b)
+	var snap bytes.Buffer
+	snap.Grow(len(raw))
+	b.SetBytes(int64(len(raw)))
+	b.ReportAllocs()
+	b.ResetTimer()
+	for range b.N {
+		snap.Reset()
+		if err := tm.EncodeSnapshot(&snap); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkSnapshotDecodeFull(b *testing.B) {
+	disableSlowChecks(b)
+	_, raw := fullSnapshot(b)
+	for _, compress := range []bool{false, true} {
+		name := "Plain"
+		if compress {
+			name = "CompressHistory"
+		}
+		b.Run(name, func(b *testing.B) {
+			opts := DefaultSnapshotDecodeOptions()
+			opts.CompressHistory = compress
+			b.SetBytes(int64(len(raw)))
+			b.ReportAllocs()
+			b.ResetTimer()
+			for range b.N {
+				if _, err := DecodeSnapshot(bytes.NewReader(raw), opts); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
+// BenchmarkCompressScrollback compresses a full scrollback with CompressStep
+// until it is done; an op is the whole of it.
+func BenchmarkCompressScrollback(b *testing.B) {
+	disableSlowChecks(b)
+	_, raw := fullSnapshot(b)
+	opts := DefaultSnapshotDecodeOptions()
+	steps := 0
+	b.ReportAllocs()
+	b.ResetTimer()
+	for range b.N {
+		b.StopTimer()
+		tm, err := DecodeSnapshot(bytes.NewReader(raw), opts)
+		if err != nil {
+			b.Fatal(err)
+		}
+		b.StartTimer()
+		for tm.CompressStep() {
+			steps++
+		}
+	}
+	b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(max(steps, 1)), "ns/step")
+}
+
+// BenchmarkSearchTyping searches a full scrollback for each prefix of a word,
+// as someone types it into find.
+func BenchmarkSearchTyping(b *testing.B) {
+	disableSlowChecks(b)
+	tm := latchTerminal(b, 120, 40)
+	fillScrollback(b, tm)
+	word := "trace_id"
+	b.ReportAllocs()
+	b.ResetTimer()
+	for range b.N {
+		for i := 1; i <= len(word); i++ {
+			s := NewSearch(word[:i])
+			s.Run(tm)
+			s.Close(tm)
+		}
+	}
+}
+
+// BenchmarkSearchOutput writes a line while a search is open on a full
+// scrollback, and brings the search up to date, as a client does per frame.
+func BenchmarkSearchOutput(b *testing.B) {
+	disableSlowChecks(b)
+	tm := latchTerminal(b, 120, 40)
+	fillScrollback(b, tm)
+	s := NewSearch("latency")
+	s.Run(tm)
+	out := logOutput(1 << 16)
+	lines := bytes.SplitAfter(out, []byte("\r\n"))
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := range b.N {
+		_, _ = tm.Write(lines[i%len(lines)])
+		s.Feed(tm, true)
+		s.Run(tm)
 	}
 }

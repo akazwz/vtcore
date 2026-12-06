@@ -266,7 +266,9 @@ Kitty 图片协议有四种传输方式。命令来自不可信的终端输出�
 | 缩小列数和行数不再分两处设上限 | 来源的 `resizeWithoutReflow` 在不重排时自己设，重排时由外层设；Go 统一由 `Resize` 设 |
 | 没有 `Builder.deinit`、`PageList.deinit`、`MemoryPool` 共享 | 由 GC 回收 |
 | `highlight.zig` 的三种范围放在 `pagelist` 里（`Highlight`、`TrackedHighlight`、`FlatHighlight`） | 它们只由 pin 组成，跟踪属于 `List`；`List.SemanticHighlight` 返回其中一种，单独成包会循环引用 |
-| `formatter` 没有单独的快速路径，输出追加到 `[]byte` | 来源的快速路径省的是逐格调用 writer，Go 里没有 writer。来源注释写明两条路径输出相同，105 个测试都过 |
+| `formatter` 没有来源那条按样式成段的快速路径，输出追加到 `[]byte`；另有一条只给纯文本（无码点替换）的直通路径：连续的窄格可见 ASCII 直接成段复制字节和坐标 | 来源的快速路径省的是逐格调用 writer，Go 里没有 writer。直通路径是给搜索的：它每次都把整个回滚格式化一遍。两条路径对照测试 `TestPlainASCIIRunsMatchTheGeneralPath` |
+| 搜索的滑动窗口复用格式化缓冲，并留下被裁掉的页的坐标表（至多 8 份）给下一页 | 来源每页向分配器要新内存；Go 里这些是垃圾，查找时耗时大半在 GC。结果不变 |
+| 快照解码时，页负载的暂存缓冲和样式、链接的编号映射表（各 64K 项）放在 `sync.Pool` 里跨页复用；映射表还回时只清用过的项 | 来源每页分配；一个满回滚的快照有几十页 |
 | 光标不缓存行和格指针 | 见“Screen 的光标” |
 | 光标换到样式已满的页、同时带着链接时，样式和链接都保留 | 来源在这种情况下崩溃，见“疑似来源缺陷”。用例 `TestChangePageNoRoom` |
 | `cursorCopy` 失败时样式退到默认，编号为 0 | 来源恢复成已经释放的编号。用例 `TestCursorCopyNoRoom` |

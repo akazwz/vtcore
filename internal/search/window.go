@@ -44,7 +44,19 @@ type slidingWindow struct {
 	needle     []byte
 	direction  direction
 	overlapBuf []byte
+
+	// text and spareMaps are reused for the pages that are appended: text
+	// for the formatted page, which is copied into data, and spareMaps for
+	// the cell maps of pages that were pruned. A search formats every page
+	// of the scrollback, and without them most of its time went to the
+	// garbage collector.
+	text      []byte
+	spareMaps [][]point.Coordinate
 }
+
+// maxSpareMaps is the most cell maps kept for reuse. A window holds a few
+// pages at a time.
+const maxSpareMaps = 8
 
 func newSlidingWindow(dir direction, needle string) slidingWindow {
 	n := []byte(needle)
@@ -59,6 +71,9 @@ func newSlidingWindow(dir direction, needle string) slidingWindow {
 }
 
 func (w *slidingWindow) clearAndRetainCapacity() {
+	for i := range w.meta.len() {
+		w.spareMap(w.meta.at(i).cellMap)
+	}
 	w.meta.clear()
 	w.data.clear()
 	w.dataOffset = 0
@@ -130,7 +145,7 @@ func (w *slidingWindow) next() (pagelist.FlatHighlight, bool) {
 			for i := 0; i < pruneCount; i++ {
 				pruneDataLen += len(w.meta.at(i).cellMap)
 			}
-			w.meta.deleteOldest(pruneCount)
+			w.deleteOldestMeta(pruneCount)
 			w.data.deleteOldest(pruneDataLen)
 		}
 	} else {
@@ -237,7 +252,7 @@ func (w *slidingWindow) highlight(startOffset, length int) pagelist.FlatHighligh
 
 	if pruneMeta > 0 {
 		assert(w.meta.at(pruneMeta).node == w.chunkBuf[0].Node)
-		w.meta.deleteOldest(pruneMeta)
+		w.deleteOldestMeta(pruneMeta)
 		assert(pruneData > 0)
 		w.data.deleteOldest(pruneData)
 	}
@@ -277,11 +292,41 @@ func (w *slidingWindow) appendIfWrapped(node *pagelist.Node) (appendResult, bool
 	return w.appendPage(node, pg, lastRowWrapped), true
 }
 
+// deleteOldestMeta deletes the n oldest pages of meta, and keeps their cell
+// maps for reuse.
+func (w *slidingWindow) deleteOldestMeta(n int) {
+	for i := range min(n, w.meta.len()) {
+		w.spareMap(w.meta.at(i).cellMap)
+	}
+	w.meta.deleteOldest(n)
+}
+
+// spareMap keeps the cell map of a page that is no longer in the window for
+// another page.
+func (w *slidingWindow) spareMap(m []point.Coordinate) {
+	if cap(m) > 0 && len(w.spareMaps) < maxSpareMaps {
+		w.spareMaps = append(w.spareMaps, m[:0])
+	}
+}
+
+// takeMap returns an empty cell map, with room if one was kept.
+func (w *slidingWindow) takeMap() []point.Coordinate {
+	n := len(w.spareMaps)
+	if n == 0 {
+		return nil
+	}
+	m := w.spareMaps[n-1]
+	w.spareMaps[n-1] = nil
+	w.spareMaps = w.spareMaps[:n-1]
+	return m
+}
+
 func (w *slidingWindow) appendPage(node *pagelist.Node, pg *page.Page, lastRowWrapped bool) appendResult {
 	meta := windowMeta{
-		node:   node,
-		serial: node.Serial(),
-		rows:   int(pg.Size.Rows),
+		node:    node,
+		serial:  node.Serial(),
+		rows:    int(pg.Size.Rows),
+		cellMap: w.takeMap(),
 	}
 
 	f := formatter.NewPage(pg, formatter.Options{
@@ -290,8 +335,10 @@ func (w *slidingWindow) appendPage(node *pagelist.Node, pg *page.Page, lastRowWr
 		Trim:   true,
 	})
 	f.Points = &meta.cellMap
-	written, _ := f.Append(nil)
+	written, _ := f.Append(w.text[:0])
 	assert(len(meta.cellMap) == len(written))
+	// written is copied into data below; its memory is for the next page.
+	defer func() { w.text = written[:0] }()
 
 	if !lastRowWrapped {
 		written = append(written, '\n')
@@ -303,6 +350,7 @@ func (w *slidingWindow) appendPage(node *pagelist.Node, pg *page.Page, lastRowWr
 	}
 
 	if len(written) == 0 {
+		w.spareMap(meta.cellMap)
 		w.assertIntegrity()
 		return appendResult{contentLen: 0, lastRowWrapped: lastRowWrapped}
 	}

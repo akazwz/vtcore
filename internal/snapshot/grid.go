@@ -10,6 +10,7 @@ import (
 	"io"
 	"math"
 	"math/bits"
+	"sync"
 
 	"github.com/akazwz/vtcore/internal/page"
 )
@@ -107,7 +108,9 @@ func scanRow(cells []page.Cell) (count int, wordOr uint64) {
 }
 
 func encodeGrid(p *page.Page, w io.Writer) error {
+	// Both escape to the writer: declared here, they are made once a page.
 	var chunk [1024]byte
+	var hdr [3]byte
 	for y := range int(p.Size.Rows) {
 		row := p.Row(y)
 		cells := p.Cells(row)
@@ -134,7 +137,6 @@ func encodeGrid(p *page.Page, w io.Writer) error {
 		}
 
 		width := selectEncodedWidth(wordOr)
-		var hdr [3]byte
 		hdr[0] = encodeRowFlags(row, width)
 		binary.LittleEndian.PutUint16(hdr[1:3], uint16(count))
 		if err := writeAll(w, hdr[:]); err != nil {
@@ -300,6 +302,28 @@ func newIDRemap() idRemap {
 	}
 }
 
+// remapPool keeps remaps for the pages of a snapshot. A remap is 136 KiB,
+// more than the cells of most pages.
+var remapPool = sync.Pool{New: func() any {
+	m := newIDRemap()
+	return &m
+}}
+
+// takeIDRemap returns an empty remap, to give back with release.
+func takeIDRemap() *idRemap { return remapPool.Get().(*idRemap) }
+
+// release empties the remap and keeps it for another page.
+func (m *idRemap) release() {
+	for i, word := range m.seen {
+		for word != 0 {
+			m.entries[i*64+bits.TrailingZeros64(word)] = 0
+			word &= word - 1
+		}
+		m.seen[i] = 0
+	}
+	remapPool.Put(m)
+}
+
 func (m *idRemap) put(encoded, native uint16) {
 	m.entries[encoded] = native
 	m.seen[encoded/64] |= uint64(1) << (encoded % 64)
@@ -331,9 +355,10 @@ func (m *idRemap) forEachSeen(fn func(encoded, native uint16)) {
 }
 
 func decodeGrid(p *page.Page, r io.Reader, styleRemap, hyperlinkRemap *idRemap) error {
+	// Both escape to the reader: declared here, they are made once a page.
 	var chunk [1024]byte
+	var hdr [3]byte
 	for y := range int(p.Size.Rows) {
-		var hdr [3]byte
 		if err := readFull(r, hdr[:]); err != nil {
 			return err
 		}

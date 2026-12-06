@@ -168,9 +168,14 @@ func (s *Screen) SetNoScrollback(v bool) { s.noScrollback = v }
 // AssertIntegrity checks the state of the screen but not the pages, if
 // [page.SlowChecks] is set.
 func (s *Screen) AssertIntegrity() {
-	if !page.SlowChecks {
-		return
+	// Small enough to be inlined: the checks are off outside of tests, and
+	// this is called for every print and cursor move.
+	if page.SlowChecks {
+		s.assertIntegrity()
 	}
+}
+
+func (s *Screen) assertIntegrity() {
 	c := &s.Cursor
 	assert(c.X < s.Pages.Cols())
 	assert(c.Y < s.Pages.Rows())

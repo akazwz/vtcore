@@ -10,6 +10,7 @@ import (
 	"errors"
 	"io"
 	"math"
+	"sync"
 
 	"github.com/akazwz/vtcore/internal/page"
 )
@@ -201,6 +202,10 @@ func discardPage(r io.Reader, hdr RecordHeader) error {
 	return rr.finish()
 }
 
+// stagedPool keeps the buffers that page payloads are read into: a snapshot
+// has a page after another, of mostly the same size.
+var stagedPool = sync.Pool{New: func() any { return new([]byte) }}
+
 type pageDecoder struct {
 	rr     recordReader
 	header PageHeader
@@ -245,7 +250,12 @@ func (d *pageDecoder) decode(dst *page.Page) error {
 
 	remaining := d.rr.header.PayloadLen - pageHeaderLen
 	if remaining <= maxStagedPagePayload {
-		staged := make([]byte, remaining)
+		buf := stagedPool.Get().(*[]byte)
+		defer stagedPool.Put(buf)
+		if cap(*buf) < int(remaining) {
+			*buf = make([]byte, remaining)
+		}
+		staged := (*buf)[:remaining]
 		if err := readFull(d.rr.payloadReader(), staged); err != nil {
 			return err
 		}
@@ -294,13 +304,14 @@ func decodePagePayloadBody(r io.Reader, dst *page.Page, h PageHeader) error {
 	dst.PauseIntegrityChecks(true)
 	defer dst.PauseIntegrityChecks(false)
 
-	var styleRemap idRemap
+	styleRemap, hyperlinkRemap := &idRemap{}, &idRemap{}
 	if h.StyleCount > 0 {
-		styleRemap = newIDRemap()
+		styleRemap = takeIDRemap()
+		defer styleRemap.release()
 	}
-	var hyperlinkRemap idRemap
 	if h.HyperlinkCount > 0 {
-		hyperlinkRemap = newIDRemap()
+		hyperlinkRemap = takeIDRemap()
+		defer hyperlinkRemap.release()
 	}
 
 	for range h.StyleCount {
@@ -342,7 +353,7 @@ func decodePagePayloadBody(r io.Reader, dst *page.Page, h PageHeader) error {
 		hyperlinkRemap.put(nativeID, decodedID)
 	}
 
-	if err := decodeGrid(dst, r, &styleRemap, &hyperlinkRemap); err != nil {
+	if err := decodeGrid(dst, r, styleRemap, hyperlinkRemap); err != nil {
 		return err
 	}
 
