@@ -70,6 +70,12 @@ type Options struct {
 	// foreground, background, or cursor, and the xterm palette.
 	Colors Colors
 
+	// CursorBlink is whether the cursor blinks while the program has not
+	// chosen (DECSCUSR 0, and after a reset), as xterm's blinking block and
+	// Windows Terminal's cursor do. A program's choice, and DECSET 12, still
+	// win. See [Cursor.Blinking].
+	CursorBlink bool
+
 	// Events are called by the terminal.
 	Events Events
 }
@@ -174,6 +180,7 @@ func New(o Options) (*Terminal, error) {
 	to.KittyImageLimit = &imgLimit
 	to.KittyImageLimits = o.ImageLimits
 	to.DecodePNG = o.DecodePNG
+	to.DefaultCursorBlink = o.CursorBlink
 	terminalColors(o.Colors, &to)
 	inner, err := terminal.New(to)
 	if err != nil {
@@ -271,6 +278,11 @@ func (t *Terminal) begin() func() {
 	t.busy = true
 	return func() { t.busy = false }
 }
+
+// SetCursorBlink is [Options.CursorBlink] for a terminal made already, such as
+// one decoded from a snapshot (which keeps the value it was encoded with). A
+// cursor with its default appearance takes it at once.
+func (t *Terminal) SetCursorBlink(v bool) { t.terminal.SetDefaultCursorBlink(v) }
 
 // Write handles output of a program. It can be split anywhere. It always handles
 // all of it, and returns no error.
