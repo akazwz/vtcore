@@ -76,6 +76,11 @@ type Options struct {
 	// win. See [Cursor.Blinking].
 	CursorBlink bool
 
+	// CursorShape is the shape of the cursor while the program has not chosen
+	// one, as a terminal's setting: Windows Terminal's is a bar. A program's
+	// choice (DECSCUSR) still wins. See [Cursor.Shape].
+	CursorShape CursorShape
+
 	// Events are called by the terminal.
 	Events Events
 }
@@ -181,6 +186,7 @@ func New(o Options) (*Terminal, error) {
 	to.KittyImageLimits = o.ImageLimits
 	to.DecodePNG = o.DecodePNG
 	to.DefaultCursorBlink = o.CursorBlink
+	to.DefaultCursorShape = o.CursorShape.screen()
 	terminalColors(o.Colors, &to)
 	inner, err := terminal.New(to)
 	if err != nil {
@@ -284,6 +290,11 @@ func (t *Terminal) begin() func() {
 // cursor with its default appearance takes it at once.
 func (t *Terminal) SetCursorBlink(v bool) { t.terminal.SetDefaultCursorBlink(v) }
 
+// SetCursorShape is [Options.CursorShape] for a terminal made already, such as
+// one decoded from a snapshot (which keeps the shape it was encoded with). A
+// cursor with its default appearance takes it at once.
+func (t *Terminal) SetCursorShape(s CursorShape) { t.terminal.SetDefaultCursorShape(s.screen()) }
+
 // Write handles output of a program. It can be split anywhere. It always handles
 // all of it, and returns no error.
 func (t *Terminal) Write(p []byte) (int, error) {
@@ -351,6 +362,16 @@ const (
 	CursorBar
 	CursorUnderline
 )
+
+func (s CursorShape) screen() screen.CursorStyle {
+	switch s {
+	case CursorBar:
+		return screen.CursorBar
+	case CursorUnderline:
+		return screen.CursorUnderline
+	}
+	return screen.CursorBlock
+}
 
 // Cursor is the state of the cursor.
 type Cursor struct {
