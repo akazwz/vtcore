@@ -22,8 +22,10 @@ type Pin struct {
 	Garbage bool
 }
 
-// RowAndCell returns the row and the cell. They must not be kept: the memory
-// of a page can be replaced by any change of the list.
+// RowAndCell returns the row and the cell to change them. They must not be
+// kept: the memory of a page can be replaced by any change of the list. This
+// decompresses the page for good; to read use [Pin.ReadRow], [Pin.ReadCell]
+// and [Pin.ReadCells], which do not.
 func (p Pin) RowAndCell() (*page.Row, *page.Cell) { return p.Node.Page().RowAndCell(p.X, p.Y) }
 
 // Row returns the row, see [Pin.RowAndCell].
@@ -41,6 +43,23 @@ func (p Pin) Cells() []page.Cell {
 	return pg.Cells(pg.Row(p.Y))
 }
 
+// ReadRow returns the row. A compressed page stays compressed.
+func (p Pin) ReadRow() page.Row { return *p.Node.PagePreservingState().Row(p.Y) }
+
+// ReadCell returns the cell. A compressed page stays compressed.
+func (p Pin) ReadCell() page.Cell {
+	_, c := p.Node.PagePreservingState().RowAndCell(p.X, p.Y)
+	return *c
+}
+
+// ReadCells returns the cells of the row, which must not be changed. A
+// compressed page stays compressed. They are only valid as long as
+// [Node.PagePreservingState] is.
+func (p Pin) ReadCells() []page.Cell {
+	pg := p.Node.PagePreservingState()
+	return pg.Cells(pg.Row(p.Y))
+}
+
 // CellsLeft returns the cells up to and including the one of the pin.
 func (p Pin) CellsLeft() []page.Cell { return p.Cells()[:p.X+1] }
 
@@ -49,12 +68,12 @@ func (p Pin) CellsRight() []page.Cell { return p.Cells()[p.X:] }
 
 // Grapheme returns the codepoints of the cell after the first.
 func (p Pin) Grapheme() []uint32 {
-	pg := p.Node.Page()
+	pg := p.Node.PagePreservingState()
 	return pg.LookupGrapheme(pg.Row(p.Y), p.X)
 }
 
 // Style returns the style of a cell in the page of the pin.
-func (p Pin) Style(c page.Cell) page.Style { return styleOf(p.Node.Page(), c) }
+func (p Pin) Style(c page.Cell) page.Style { return styleOf(p.Node.PagePreservingState(), c) }
 
 func styleOf(pg *page.Page, c page.Cell) page.Style {
 	id := c.StyleID()
@@ -66,7 +85,7 @@ func styleOf(pg *page.Page, c page.Cell) page.Style {
 
 // Dirty reports whether the page or the row is dirty.
 func (p Pin) Dirty() bool {
-	pg := p.Node.Page()
+	pg := p.Node.PagePreservingState()
 	return pg.Dirty || pg.Row(p.Y).Dirty()
 }
 

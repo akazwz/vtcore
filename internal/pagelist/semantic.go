@@ -32,7 +32,7 @@ func (l *List) SemanticHighlight(at Pin, content page.SemanticContent) (_ Highli
 	if content == page.SemanticPromptContent {
 		// All input lines are included.
 		h := Highlight{at.Left(at.X), at}
-		for p, ok := it.Next(); ok && p.Cell().SemanticContent() != page.SemanticOutput; p, ok = it.Next() {
+		for p, ok := it.Next(); ok && p.ReadCell().SemanticContent() != page.SemanticOutput; p, ok = it.Next() {
 			h.End = p
 		}
 		return h, true
@@ -41,7 +41,7 @@ func (l *List) SemanticHighlight(at Pin, content page.SemanticContent) (_ Highli
 	// Cells are output by default, so only the ones with text count.
 	var h Highlight
 	for p, ok := it.Next(); ok; p, ok = it.Next() {
-		c := *p.Cell()
+		c := p.ReadCell()
 		s := c.SemanticContent()
 		if content == page.SemanticOutput {
 			if s == page.SemanticOutput {

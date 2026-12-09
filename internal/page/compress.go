@@ -111,11 +111,27 @@ func (p *Page) RestoreClone(encoded []byte) (*Page, error) {
 	return &c, nil
 }
 
+// RestoreCloneInto is like [Page.RestoreClone], but puts the contents into dst
+// and uses its memory where it is large enough. dst must not be p. If it
+// returns an error, dst has no contents.
+func (p *Page) RestoreCloneInto(encoded []byte, dst *Page) error {
+	assert(dst != p)
+	dst.Recycle(p.capacity)
+	memory := *dst
+	*dst = *p
+	return p.restoreWith(encoded, &memory, dst)
+}
+
 func (p *Page) restore(encoded []byte, dst *Page) error {
+	return p.restoreWith(encoded, New(p.capacity), dst)
+}
+
+// restoreWith decodes the contents into fresh, a page with the capacity of p,
+// and gives its memory to dst.
+func (p *Page) restoreWith(encoded []byte, fresh, dst *Page) error {
 	b := compressPool.Get().(*compressBuffers)
 	defer compressPool.Put(b)
 
-	fresh := New(p.capacity)
 	b.raw = sized(b.raw, fresh.rawSize())
 	if err := lz4.Decompress(encoded, b.raw); err != nil {
 		return err

@@ -78,7 +78,7 @@ func encodeHistory(s *screen.Screen, key screen.Key, dst *recordWriter, kittyPla
 	}
 
 	for n := first; n != nil; n = n.Prev() {
-		if err := encodePage(n.Page(), dst); err != nil {
+		if err := encodePage(n.PagePreservingState(), dst); err != nil {
 			return err
 		}
 		if kittyPlan != nil {

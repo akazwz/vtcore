@@ -920,3 +920,40 @@ func TestScreenDecodeIgnoresPageWithEmptyHyperlinkURI(t *testing.T) {
 		t.Fatalf("cell should remain unlinked after resize")
 	}
 }
+
+// zig: terminal/snapshot/screen.zig: SCREEN encoding preserves a compressed suffix page
+func TestScreenEncodingPreservesACompressedSuffixPage(t *testing.T) {
+	s := screen.New(screen.Options{Cols: 8, Rows: 2, MaxScrollbackBytes: zeroIntPtr()})
+	top := s.Pages.TopLeft(point.Active)
+	_, c := top.RowAndCell()
+	*c = page.NewCell('A')
+
+	// The list only compresses history. This models a change of that.
+	node := top.Node
+	if !node.CompressForTest() {
+		t.Fatal("the page was not compressed")
+	}
+
+	var dst bytes.Buffer
+	rw := newRecordWriter(&dst)
+	if err := encodeScreen(s, screen.Primary, &rw); err != nil {
+		t.Fatal(err)
+	}
+	// Encoding reads a copy and does not change the page.
+	if !node.Compressed() {
+		t.Fatal("encoding decompressed the page")
+	}
+
+	src := bytes.NewReader(dst.Bytes())
+	hdr, err := nextHeader(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoded, err := decodeScreen(src, hdr, screen.Options{Cols: 8, Rows: 2, MaxScrollbackBytes: zeroIntPtr()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, c := decoded.Screen.Pages.TopLeft(point.Active).RowAndCell(); c.Codepoint() != 'A' {
+		t.Fatalf("decoded cell = %#x, want 'A'", c.Codepoint())
+	}
+}

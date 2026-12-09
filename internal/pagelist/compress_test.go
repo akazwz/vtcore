@@ -793,6 +793,9 @@ func TestColdCompressionContinuesAfterAnIncompressiblePage(t *testing.T) {
 }
 
 // zig: terminal/PageList.zig: PageList compression restores through page access
+//
+// The last step differs: Clone only reads the source pages, so the page stays
+// compressed here (see "与来源的已知差异" in docs/port.md).
 func TestCompressionRestoresThroughPageAccess(t *testing.T) {
 	s := newList(t, Options{Cols: 80, Rows: 24})
 
@@ -831,11 +834,12 @@ func TestCompressionRestoresThroughPageAccess(t *testing.T) {
 	expect(t, !node.Compressed())
 	bytesEqual(t, contents(node.Page()), expected)
 
-	// Read-only PageList operations restore through the same boundary.
+	// Read-only PageList operations read a copy and leave the page compressed.
 	expect(t, compressNode(node))
 	cloned := cloneList(t, s, CloneOptions{Top: point.Screen.At(0, 0)})
-	expect(t, !node.Compressed())
+	expect(t, node.Compressed())
 	expectEq(t, rowAndCell(cloned.pages.first.Page(), 3, 2).cell.Codepoint(), 'X')
+	expect(t, cloned.pages.first.Page().Dirty)
 }
 
 // zig: terminal/PageList.zig: PageList compression uses temporary scratch for oversized pages

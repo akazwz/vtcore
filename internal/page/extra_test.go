@@ -1,12 +1,14 @@
 package page
 
 import (
+	"bytes"
 	"math"
 	"math/rand/v2"
 	"slices"
 	"testing"
 
 	"github.com/akazwz/vtcore/internal/color"
+	"github.com/akazwz/vtcore/internal/lz4"
 	"github.com/akazwz/vtcore/internal/sgr"
 )
 
@@ -1328,4 +1330,57 @@ func TestRecycle(t *testing.T) {
 		eq(t, p.Dirty, false)
 		eq(t, p.Usage(), want.Usage())
 	}
+}
+
+func TestRestoreCloneIntoReusesTheMemory(t *testing.T) {
+	c := NewCapacity(12, 9)
+	c.Styles, c.GraphemeBytes, c.StringBytes = 8, 128, 128
+	p := New(c)
+	p.Size = Size{10, 7}
+	p.Dirty = true
+	row, cell := p.RowAndCell(2, 3)
+	*cell = NewCell('A')
+	noErr(t, p.AppendGrapheme(row, 2, 0x0301))
+	cell.SetStyleID(must[StyleID](t)(p.Styles.Add(Style{Flags: Bold})))
+	row.SetStyled(true)
+	link := must[HyperlinkID](t)(p.InsertHyperlink(Hyperlink{ID: "id", URI: "https://example.com"}))
+	noErr(t, p.SetHyperlink(row, 2, link))
+	expected := p.raw()
+	encoded, compressed := p.Compress()
+	ok(t, compressed)
+	p.Discard()
+
+	// Into a new page, a page of another capacity, and the same page again,
+	// with contents of its own.
+	dst := new(Page)
+	other := New(NewCapacity(30, 20))
+	other.Size = Size{30, 20}
+	_, oc := other.RowAndCell(0, 0)
+	*oc = NewCell('Z')
+	for _, d := range []*Page{dst, other, dst} {
+		noErr(t, p.RestoreCloneInto(encoded, d))
+		ok(t, p.discarded())
+		ok(t, bytes.Equal(d.raw(), expected))
+		eq(t, d.Size, p.Size)
+		eq(t, d.Capacity(), c)
+		ok(t, d.Dirty)
+		noErr(t, d.VerifyIntegrity())
+	}
+
+	// The memory of a page with the same capacity is reused.
+	cells := &dst.cells[0]
+	noErr(t, p.RestoreCloneInto(encoded, dst))
+	ok(t, &dst.cells[0] == cells)
+
+	// The copy does not share memory with the compressed page.
+	noErr(t, p.Restore(encoded))
+	r, _ := dst.RowAndCell(2, 3)
+	r.SetDirty(true)
+	r, _ = p.RowAndCell(2, 3)
+	ok(t, !r.Dirty())
+
+	// On an error the copy has no contents.
+	p.Discard()
+	isErr(t, p.RestoreCloneInto([]byte{0xF0}, dst), lz4.ErrTruncatedInput)
+	ok(t, dst.discarded())
 }

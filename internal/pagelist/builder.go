@@ -49,7 +49,7 @@ type PageAllocation struct {
 // AllocatePage returns a page without rows that can be filled and added to the
 // list.
 func (l *List) AllocatePage(c page.Capacity) *PageAllocation {
-	n := l.pool.create(c, false)
+	n := l.pool.create(l, c, false)
 	l.InvalidateNodeLayout(n)
 	return &PageAllocation{l, n}
 }

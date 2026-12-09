@@ -42,7 +42,7 @@ func (s *Screen) SelectLine(o SelectLine) (_ Selection, ok bool) {
 	// Otherwise output that is wrapped onto the prompt would include it.
 	var content page.SemanticContent
 	if o.SemanticBoundary {
-		content = o.Pin.Cell().SemanticContent()
+		content = o.Pin.ReadCell().SemanticContent()
 	}
 
 	startPin := lineStart(o, content)
@@ -59,13 +59,13 @@ func (s *Screen) SelectLine(o SelectLine) (_ Selection, ok bool) {
 	}
 	start, ok := findCell(startPin.CellIterator(pagelist.RightDown, endPin), func(p pagelist.Pin) (found, stop bool) {
 		// The iterator only limits the row.
-		return isText(*p.Cell()), endPin.Before(p)
+		return isText(p.ReadCell()), endPin.Before(p)
 	})
 	if !ok {
 		return Selection{}, false
 	}
 	end, ok := findCell(endPin.CellIterator(pagelist.LeftUp, startPin), func(p pagelist.Pin) (found, stop bool) {
-		return isText(*p.Cell()), false
+		return isText(p.ReadCell()), false
 	})
 	if !ok {
 		return Selection{}, false
@@ -93,7 +93,7 @@ func lineStart(o SelectLine, content page.SemanticContent) pagelist.Pin {
 	prev, _ := it.Next()
 
 	if o.SemanticBoundary {
-		cells := prev.Cells()
+		cells := prev.ReadCells()
 		for x := o.Pin.X; x >= 0; x-- {
 			if cells[x].SemanticContent() != content {
 				prev.X = x + 1
@@ -103,14 +103,14 @@ func lineStart(o SelectLine, content page.SemanticContent) pagelist.Pin {
 	}
 
 	for p, ok := it.Next(); ok; p, ok = it.Next() {
-		if !p.Row().Wrap() {
+		if !p.ReadRow().Wrap() {
 			break
 		}
 		if !o.SemanticBoundary {
 			prev = p
 			continue
 		}
-		cells := p.Cells()
+		cells := p.ReadCells()
 		for x := len(cells) - 1; x >= 0; x-- {
 			if cells[x].SemanticContent() != content {
 				return prev
@@ -127,7 +127,7 @@ func lineEnd(o SelectLine, content page.SemanticContent) (_ pagelist.Pin, ok boo
 	it := o.Pin.RowIterator(pagelist.RightDown, pagelist.Pin{})
 	for p, ok := it.Next(); ok; p, ok = it.Next() {
 		if o.SemanticBoundary {
-			cells := p.Cells()
+			cells := p.ReadCells()
 
 			// The start of the line is known, so the row of the pin only has to
 			// be searched from there.
@@ -144,7 +144,7 @@ func lineEnd(o SelectLine, content page.SemanticContent) (_ pagelist.Pin, ok boo
 				}
 			}
 		}
-		if !p.Row().Wrap() {
+		if !p.ReadRow().Wrap() {
 			return lastX(p), true
 		}
 	}
@@ -155,7 +155,7 @@ func lineEnd(o SelectLine, content page.SemanticContent) (_ pagelist.Pin, ok boo
 // there is nothing.
 func (s *Screen) SelectAll() (_ Selection, ok bool) {
 	isText := func(p pagelist.Pin) (found, stop bool) {
-		c := *p.Cell()
+		c := p.ReadCell()
 		return c.HasText() && !slices.Contains(DefaultLineWhitespace, c.Codepoint()), false
 	}
 	top := point.Screen.At(0, 0)
@@ -207,7 +207,7 @@ func (s *Screen) SelectWord(pin pagelist.Pin, boundaries []uint32) (_ Selection,
 	it := pin.CellIterator(pagelist.RightDown, pagelist.Pin{})
 	it.Next()
 	for p, ok := it.Next(); ok; p, ok = it.Next() {
-		if end.X == end.Node.Cols()-1 && !end.Row().Wrap() || !in(p) {
+		if end.X == end.Node.Cols()-1 && !end.ReadRow().Wrap() || !in(p) {
 			break
 		}
 		end = p
@@ -217,7 +217,7 @@ func (s *Screen) SelectWord(pin pagelist.Pin, boundaries []uint32) (_ Selection,
 	it = pin.CellIterator(pagelist.LeftUp, pagelist.Pin{})
 	it.Next()
 	for p, ok := it.Next(); ok; p, ok = it.Next() {
-		if p.X == p.Node.Cols()-1 && !p.Row().Wrap() || !in(p) {
+		if p.X == p.Node.Cols()-1 && !p.ReadRow().Wrap() || !in(p) {
 			break
 		}
 		start = p
@@ -228,16 +228,16 @@ func (s *Screen) SelectWord(pin pagelist.Pin, boundaries []uint32) (_ Selection,
 // wordCodepoint returns the codepoint of a cell. For spacers it is the one of
 // the wide character.
 func wordCodepoint(p pagelist.Pin) (_ uint32, ok bool) {
-	c := *p.Cell()
+	c := p.ReadCell()
 	switch c.Wide() {
 	case page.SpacerTail:
-		c = *p.Left(1).Cell()
+		c = p.Left(1).ReadCell()
 	case page.SpacerHead:
 		next, ok := p.Down(1)
 		if !ok {
 			return 0, false
 		}
-		c = next.Cells()[0]
+		c = next.ReadCells()[0]
 		if c.Wide() != page.WideChar {
 			return 0, false
 		}
@@ -248,7 +248,7 @@ func wordCodepoint(p pagelist.Pin) (_ uint32, ok bool) {
 // SelectOutput returns the output of the command of a pin, by the marks of the
 // shell. ok is false if the pin is in a prompt or input.
 func (s *Screen) SelectOutput(pin pagelist.Pin) (_ Selection, ok bool) {
-	if pin.Cell().SemanticContent() != page.SemanticOutput {
+	if pin.ReadCell().SemanticContent() != page.SemanticOutput {
 		return Selection{}, false
 	}
 
@@ -276,7 +276,7 @@ func (s *Screen) SelectOutput(pin pagelist.Pin) (_ Selection, ok bool) {
 	cells := h.End.CellIterator(pagelist.LeftUp, h.Start)
 	for p, ok := cells.Next(); ok; p, ok = cells.Next() {
 		h.End = p
-		if p.Cell().HasText() {
+		if p.ReadCell().HasText() {
 			break
 		}
 	}
@@ -346,7 +346,7 @@ func (s *Screen) promptClickLine(click pagelist.Pin) PromptClickMove {
 	if cursor.Before(click) {
 		it := cursor.RowIterator(pagelist.RightDown, click)
 		for p, ok := it.Next(); ok; p, ok = it.Next() {
-			row, cells := *p.Row(), p.Cells()
+			row, cells := p.ReadRow(), p.ReadCells()
 			if !isCursorRow(p) && row.SemanticPrompt() != page.PromptContinuation {
 				break
 			}
@@ -381,7 +381,7 @@ func (s *Screen) promptClickLine(click pagelist.Pin) PromptClickMove {
 
 	it := cursor.RowIterator(pagelist.LeftUp, click)
 	for p, ok := it.Next(); ok; p, ok = it.Next() {
-		row, cells := *p.Row(), p.Cells()
+		row, cells := p.ReadRow(), p.ReadCells()
 		end := len(cells)
 		if isCursorRow(p) {
 			end = cursor.X

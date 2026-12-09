@@ -84,16 +84,22 @@ func (t *Terminal) Text(a Area) string {
 type Row struct{ pin pagelist.Pin }
 
 // Wrapped reports whether the next row continues this one.
-func (r Row) Wrapped() bool { return r.pin.Row().Wrap() }
+func (r Row) Wrapped() bool { return r.pin.ReadRow().Wrap() }
 
 // Cells yields the cells with their columns, from 0. Cells after a wide
 // character and before a wrapped one are included, with a width of 0.
 func (r Row) Cells() iter.Seq2[int, Cell] {
 	return func(yield func(int, Cell) bool) {
-		pg := r.pin.Node.Page()
-		row := pg.Row(r.pin.Y)
-		for x, c := range pg.Cells(row) {
-			if !yield(x, newCell(pg, row, x, c)) {
+		n := r.pin.Node
+		pg, generation := n.PagePreservingState(), n.ReadGeneration()
+		for x := range n.Cols() {
+			// A compressed page is a copy, which the caller can make the list
+			// reuse by reading other pages meanwhile.
+			if n.ReadGeneration() != generation {
+				pg, generation = n.PagePreservingState(), n.ReadGeneration()
+			}
+			row := pg.Row(r.pin.Y)
+			if !yield(x, newCell(pg, row, x, pg.Cells(row)[x])) {
 				return
 			}
 		}

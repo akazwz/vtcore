@@ -26,7 +26,7 @@ func (l *List) createPage(c page.Capacity) *Node {
 // createPageExt is like createPage. If exactSize is set, the page counts for
 // its layout even if it would fit in a page of the standard size.
 func (l *List) createPageExt(c page.Capacity, exactSize bool) *Node {
-	n := l.pool.create(c, exactSize)
+	n := l.pool.create(l, c, exactSize)
 	l.InvalidateNodeLayout(n)
 	l.pageSize += n.size()
 	return n

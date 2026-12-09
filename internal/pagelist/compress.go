@@ -238,3 +238,8 @@ func (l *List) MemoryUsage() MemoryUsage {
 		CompressedBytes: s.EncodedBytes,
 	}
 }
+
+// CompressForTest compresses a page, even one that is in use, and reports
+// whether it did. It is for tests of other packages that must see a page in a
+// state that the list itself does not make.
+func (n *Node) CompressForTest() bool { return compressNode(n) }

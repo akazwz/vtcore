@@ -173,8 +173,8 @@ func (l *List) scrollDeltaPrompt(n int) {
 		if start, ok = top.Down(1); !ok {
 			return
 		}
-		if top.Row().SemanticPrompt() != page.PromptNone {
-			for start.Row().SemanticPrompt() == page.PromptContinuation {
+		if top.ReadRow().SemanticPrompt() != page.PromptNone {
+			for start.ReadRow().SemanticPrompt() == page.PromptContinuation {
 				next, ok := start.Down(1)
 				if !ok {
 					break

@@ -426,6 +426,50 @@ func BenchmarkSnapshotDecodeFull(b *testing.B) {
 	}
 }
 
+// BenchmarkReadCompressedScrollback reads a full scrollback that is
+// compressed, as latch does for a client that connects (a snapshot) or copies
+// all of it. An op is one read; before each the scrollback is compressed again,
+// untimed, if the read decompressed it. resident-MiB is the memory of the pages
+// that are not compressed after the reads.
+func BenchmarkReadCompressedScrollback(b *testing.B) {
+	disableSlowChecks(b)
+	tm, raw := fullSnapshot(b)
+	var snap bytes.Buffer
+	snap.Grow(len(raw))
+	reads := []struct {
+		name string
+		read func()
+	}{
+		{"Snapshot", func() {
+			snap.Reset()
+			if err := tm.EncodeSnapshot(&snap); err != nil {
+				b.Fatal(err)
+			}
+		}},
+		{"Text", func() { _ = tm.Text(All) }},
+		{"SelectedText", func() {
+			tm.SelectAll()
+			_ = tm.SelectedText(false)
+		}},
+	}
+	for _, r := range reads {
+		b.Run(r.name, func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for range b.N {
+				b.StopTimer()
+				for tm.CompressStep() {
+				}
+				b.StartTimer()
+				r.read()
+			}
+			b.StopTimer()
+			stats := tm.terminal.Screen().Pages.MemoryStats()
+			b.ReportMetric(float64(stats.ResidentBackingBytes)/(1<<20), "resident-MiB")
+		})
+	}
+}
+
 // BenchmarkCompressScrollback compresses a full scrollback with CompressStep
 // until it is done; an op is the whole of it.
 func BenchmarkCompressScrollback(b *testing.B) {

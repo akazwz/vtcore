@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"testing"
 
@@ -292,5 +293,90 @@ func TestHistoryRejectsInvalidRoutingAndIncompleteSequences(t *testing.T) {
 		}
 		s.Pages.AssertIntegrity()
 		s.AssertIntegrity()
+	}
+}
+
+// zig: terminal/snapshot/history.zig: HISTORY decode compresses history pages when requested
+func TestHistoryDecodeCompressesHistoryPagesWhenRequested(t *testing.T) {
+	o := screen.Options{Cols: 80, Rows: 24}
+
+	// Numbered lines until there are several pages of history, so that the
+	// comparison of the contents also checks that pages are restored in order.
+	src := screen.New(o)
+	for line := 0; countListPages(src.Pages) < 5; line++ {
+		writeTestStringToScreen(src, fmt.Sprintf("line %d\n", line))
+	}
+	dump := func(s *screen.Screen) string {
+		bottom, _ := s.Pages.BottomRight(point.Screen)
+		return s.DumpString(s.Pages.TopLeft(point.Screen), bottom, false)
+	}
+	expected := dump(src)
+
+	var dst bytes.Buffer
+	rw := newRecordWriter(&dst)
+	if err := encodeScreen(src, screen.Primary, &rw); err != nil {
+		t.Fatal(err)
+	}
+	if err := encodeHistory(src, screen.Primary, &rw, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, compress := range []bool{false, true} {
+		r := bytes.NewReader(dst.Bytes())
+		hdr, err := nextHeader(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ds, err := decodeScreen(r, hdr, o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		restored := ds.Screen
+		if hdr, err = nextHeader(r); err != nil {
+			t.Fatal(err)
+		}
+		if err := decodeHistory(r, hdr, screen.Primary, restored, HistoryDecodeOptions{Compress: compress}); err != nil {
+			t.Fatal(err)
+		}
+		if got, want := countListPages(restored.Pages), countListPages(src.Pages); got != want {
+			t.Fatalf("compress=%v: %d pages, want %d", compress, got, want)
+		}
+
+		// The viewport shows the active area, so every history page is off
+		// screen and can be compressed. Pages in the active area never are.
+		storage := func() {
+			t.Helper()
+			active := restored.Pages.TopLeft(point.Active).Node
+			historyPages := 0
+			for n := restored.Pages.First(); n != active; n = n.Next() {
+				historyPages++
+				if n.Compressed() != compress {
+					t.Fatalf("compress=%v: a history page is compressed: %v", compress, n.Compressed())
+				}
+			}
+			if historyPages < 3 {
+				t.Fatalf("%d history pages", historyPages)
+			}
+			for n := active; n != nil; n = n.Next() {
+				if n.Compressed() {
+					t.Fatalf("compress=%v: an active page is compressed", compress)
+				}
+			}
+			want := 0
+			if compress {
+				want = historyPages
+			}
+			if got := restored.Pages.MemoryStats().CompressedPages; got != want {
+				t.Fatalf("compress=%v: %d compressed pages, want %d", compress, got, want)
+			}
+		}
+		storage()
+
+		if got := dump(restored); got != expected {
+			t.Fatalf("compress=%v: restored contents differ", compress)
+		}
+		// The source restores the pages to format them. Here formatting reads
+		// copies, so they stay compressed.
+		storage()
 	}
 }

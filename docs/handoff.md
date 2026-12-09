@@ -59,6 +59,21 @@ go test -run=^$ -bench=. -benchmem -count=5 .
 
 复现：`go test -run '^$' -bench 'Search|Snapshot|Write|TUIFrame|Compress' -benchmem .`（基准在 `bench_test.go`，满回滚的那几项每次准备要几秒）。
 
+## 只读访问不解压回滚（2026-12-09）
+
+以前快照编码、格式化（全选复制、`Text`）、`Rows`、按提示符滚动、选词选行这些只读的路径用 `Node.Page()`，一读就把整个回滚永久解压。latch 只在终端有输出后才重新压缩，十个满回滚的终端压缩后 8 MB，重连一次（每个终端编码一份快照）又回到约 158 MB。现在只有要改页面的路径才解压，只读的地方读一份副本（`PagePreservingState`、`Pin.ReadRow`/`ReadCell`/`ReadCells`），副本在列表的两页内存里轮流复用，读完由 GC 回收。见 port.md 的“页压缩”和差异表。
+
+`BenchmarkReadCompressedScrollback`：120x40、16 MiB 满回滚，先压缩，每次读之前不计时地重新压缩。条件：Apple M1 Max，Go 1.27.5，改前改后两个测试二进制交替跑 2 轮，每组 10 次读、`-count 2`（n=4）。
+
+| 读一次压缩的回滚 | 改前 | 改后 |
+| --- | --- | --- |
+| 快照编码 | 7.2–7.3 ms，分配 16.4 MB，读完常驻 15.9 MiB | 6.7–6.9 ms，0.4 MB，0.38 MiB（只剩活动区） |
+| 全选取文本 | 10.7–10.8 ms，24.2 MB | 10.0–10.1 ms，8.6 MB |
+| `Text(All)` | 32.8–33.1 ms，33.7 MB | 34.3–34.7 ms，18.3 MB |
+| `SnapshotEncodeFull`（没压缩的回滚） | 2.37–2.41 ms | 2.38–2.41 ms |
+
+`Text(All)` 慢约 5%：根包的 `Row` 只有 pin，每行的 `Wrapped`、`Cells` 各查一次读缓存（命中要取弱引用），`Cells` 每格还要看副本有没有被换掉（`ReadGeneration`）。每格都重新取页时是 54 ms。
+
 ## 做法
 
 - 每个移植的测试上方写 `// zig: <src 下的路径>: <测试名>`。同名的测试只写一行；不移植的测试写进 `docs/port/skipped.tsv`，写明原因。

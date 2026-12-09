@@ -246,7 +246,7 @@ func (s *Selection) Adjust(sc *Screen, a Adjustment) {
 	case AdjustDown:
 		// The next row with text.
 		p, ok := end.Down(1)
-		for ok && !page.HasTextAny(p.Cells()) {
+		for ok && !page.HasTextAny(p.ReadCells()) {
 			p, ok = p.Down(1)
 		}
 		move(p, ok, AdjustEndOfLine)
@@ -260,7 +260,7 @@ func (s *Selection) Adjust(sc *Screen, a Adjustment) {
 		it := end.CellIterator(d, pagelist.Pin{})
 		it.Next()
 		for p, ok := it.Next(); ok; p, ok = it.Next() {
-			if p.Cell().HasText() {
+			if p.ReadCell().HasText() {
 				*end = p
 				return
 			}
@@ -281,7 +281,7 @@ func (s *Selection) Adjust(sc *Screen, a Adjustment) {
 		// The last row with text.
 		it := sc.Pages.RowIterator(pagelist.LeftUp, point.Screen.At(0, 0), nil)
 		for p, ok := it.Next(); ok; p, ok = it.Next() {
-			if cells := p.Cells(); page.HasTextAny(cells) {
+			if cells := p.ReadCells(); page.HasTextAny(cells) {
 				p.X = len(cells) - 1
 				*end = p
 				return

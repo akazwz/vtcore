@@ -22,6 +22,9 @@ func assert(ok bool) {
 type Node struct {
 	prev, next *Node
 
+	// list is the list that made the node.
+	list *List
+
 	// page is nil once the node is destroyed, so that using it panics.
 	page *page.Page
 
@@ -47,8 +50,9 @@ func (n *Node) Next() *Node { return n.next }
 // the page change their meaning.
 func (n *Node) Serial() uint64 { return n.serial }
 
-// Page returns the page. This decompresses it. For the size and the capacity
-// use the other methods, which do not.
+// Page returns the page to change it. This decompresses it for good. To read
+// it use [Node.PagePreservingState], and for the size and the capacity the
+// other methods, which do not.
 func (n *Node) Page() *page.Page {
 	if n.encoded != nil {
 		n.restore()
@@ -64,18 +68,15 @@ func (n *Node) PageIfResident() *page.Page {
 	return n.page
 }
 
-// PagePreservingState returns the page if it is not compressed, and otherwise
-// a decompressed copy. It must not be changed, and is only valid until the
-// list changes.
+// PagePreservingState returns the page to read it. A compressed page stays
+// compressed: this returns a decompressed copy, in memory that the list reuses.
+// The copy must not be changed. It is only valid until the list changes, or
+// until two other compressed pages of the list are read (see [readCache]).
 func (n *Node) PagePreservingState() *page.Page {
 	if n.encoded == nil {
 		return n.page
 	}
-	p, err := n.page.RestoreClone(n.encoded)
-	if err != nil {
-		panic("pagelist: cloning a compressed page: " + err.Error())
-	}
-	return p
+	return n.list.reads.page(n)
 }
 
 // Compressed reports whether the page is compressed.
@@ -178,11 +179,11 @@ type pool struct{ free []*page.Page }
 // advance, which costs only address space there.
 const poolLimit = 4
 
-// create returns a page without rows.
-func (p *pool) create(c page.Capacity, exactSize bool) *Node {
+// create returns a page of a list without rows.
+func (p *pool) create(l *List, c page.Capacity, exactSize bool) *Node {
 	size := page.NewLayout(c).TotalSize
 	assert(size <= maxPageSize)
-	n := &Node{pooled: !exactSize && size <= stdPageSize()}
+	n := &Node{list: l, pooled: !exactSize && size <= stdPageSize()}
 	if last := len(p.free) - 1; n.pooled && last >= 0 {
 		n.page = p.free[last]
 		p.free[last] = nil

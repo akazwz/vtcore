@@ -44,6 +44,9 @@ type List struct {
 	pool  pool
 	pages nodeList
 
+	// reads are copies of compressed pages, see [Node.PagePreservingState].
+	reads readCache
+
 	// pageSerial is the next generation, see [Node.Serial].
 	pageSerial uint64
 
@@ -318,7 +321,7 @@ func (l *List) Clone(o CloneOptions) *List {
 	for chunk, ok := it.Next(); ok; chunk, ok = it.Next() {
 		n := c.createPageExt(chunk.Node.Capacity(), false)
 		c.pages.append(n)
-		dst, src := n.page, chunk.Node.Page()
+		dst, src := n.page, chunk.Node.PagePreservingState()
 		dst.Size = page.Size{Cols: src.Size.Cols, Rows: uint16(chunk.End - chunk.Start)}
 		if err := dst.CloneFrom(src, chunk.Start, chunk.End); err != nil {
 			panic("pagelist: clone: " + err.Error())

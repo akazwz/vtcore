@@ -103,7 +103,7 @@ func (f ListFormatter) Append(b []byte) []byte {
 
 	// If the end is a spacer head, move it to the wide character, which can be
 	// in another page.
-	if f.Options.Unwrap && !f.Rectangle && br.Cell().Wide() == page.SpacerHead {
+	if f.Options.Unwrap && !f.Rectangle && br.ReadCell().Wide() == page.SpacerHead {
 		if p, ok := br.RightWrap(1); ok {
 			br = p
 		}
@@ -115,7 +115,7 @@ func (f ListFormatter) Append(b []byte) []byte {
 	for c, ok := it.Next(); ok; c, ok = it.Next() {
 		assert(c.Start < c.End)
 		pages = true
-		pf := NewPage(c.Node.Page(), f.Options)
+		pf := NewPage(c.Node.PagePreservingState(), f.Options)
 		pf.StartY, pf.EndY = c.Start, c.End-1
 		pf.Trailing = state
 		pf.Rectangle = f.Rectangle

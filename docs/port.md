@@ -140,7 +140,7 @@ search 移植为 `internal/search`（`Active`、`PageList`、`Viewport`、`Scree
 
 - **压缩什么**：一页的全部切片（行、格子、样式表和项、链接表和项、字符串和字素及其位图、两个哈希表的元数据、键、值），按固定顺序写成小端字节，再用 LZ4 块格式压缩（`internal/lz4`，逐函数移植）。`Page` 结构本身（大小、容量、脏标记、各集合的计数）不压缩，留在节点里，所以行数、列数、容量不用恢复就能读。
 - **怎样释放**：编码成功且更小之后，把那些切片置空，由 GC 回收；物理内存何时还给系统由 Go 运行时的 scavenger 决定，不主动调用 `debug.FreeOSMemory`。编码只保留恰好大小的一份拷贝。
-- **怎样恢复**：`Node.Page()` 发现是压缩状态就按容量重新分配切片、解码、丢掉编码。`*Page` 的地址不变，只有切片换了。不恢复而只读内容用 `PagePreservingState`，它解码到一个独立的页。
+- **怎样恢复**：只有要改页面时才恢复：`Node.Page()` 发现是压缩状态就按容量重新分配切片、解码、丢掉编码。`*Page` 的地址不变，只有切片换了。只读的地方一律用 `Node.PagePreservingState` 和 `Pin.ReadRow`、`ReadCell`、`ReadCells`（`Pin.Style`、`Grapheme`、`Dirty` 本来就只读，也走它）：压缩页解码成一份副本，节点保持压缩。副本放在列表的两页内存里轮流复用（`readCache`，按节点和编码认出同一页，最近用过的两页一直有效），用弱引用持有，读完没人用就由 GC 回收，所以不读的列表不占解压的内存。拿着副本、同时让别人去读的地方（根包 `Row.Cells` 把控制权交给调用方）看 `Node.ReadGeneration`，变了就重新取。
 - **临时缓冲**：原始字节、输出和 16 KiB 散列表放在 `sync.Pool`，GC 时释放；解码同样借用它。来源从页池借缓冲。
 - **不划算就不压**：编码加上一个切片头要严格小于序列化后的原始字节数，与来源的判定相同，只是结构开销换成 Go 的切片头。
 - **恢复失败**：只可能是程序错误，与来源一样崩溃。
@@ -262,6 +262,8 @@ Kitty 图片协议有四种传输方式。命令来自不可信的终端输出�
 | `pagelist` 只能在 64 位平台编译 | 一页最大 4 GiB，按 `int` 计算。来源在 wasm32 上也能用 |
 | 没有 `PageList.diagram` | 来源里只有注释掉的调试代码用它 |
 | 系统页大小固定为 4096 | 见“内存布局” |
+| 只读的遍历不解压压缩页：格式化（`ListFormatter`，也就是 `SelectionString`）、根包的 `Rows`/`Text`、`List.Clone` 读源页、提示符遍历和按语义取范围、选词选行选输出和调整选区、校验和、链接所在的格 | 来源在这些地方用 `node.page()`，一次只读操作（全选复制、按提示符滚动）就把整个回滚永久解压；使用方只在有输出后才重新压缩，安静的终端就一直占着解压的内存。快照编码和搜索来源本来就用 `pagePreservingState`。用例 `TestReadingKeepsScrollbackCompressed`、`TestReadingLeavesPagesCompressed`；`TestCompressionRestoresThroughPageAccess` 的最后一步（克隆后源页仍压缩）因此与来源相反 |
+| `PagePreservingState` 解码到列表复用的两页内存，不是每次新分配 | 来源每次向调用方的分配器要一页、用完释放；Go 里那是满回滚几十页的垃圾。用例 `TestReadingUsesTheMemoryOfTwoPages`、`TestRestoreCloneIntoReusesTheMemory` |
 | 增加容量、压紧、拆页、重排里 pin 的归属比较节点，不比较页 | 来源在拆页和重排拆行时取 `node.page()` 比较，会顺带把无关的压缩页解压。结果相同，不解压 |
 | 缩小列数和行数不再分两处设上限 | 来源的 `resizeWithoutReflow` 在不重排时自己设，重排时由外层设；Go 统一由 `Resize` 设 |
 | 没有 `Builder.deinit`、`PageList.deinit`、`MemoryPool` 共享 | 由 GC 回收 |

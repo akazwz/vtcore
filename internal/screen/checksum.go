@@ -69,7 +69,7 @@ func (s *Screen) Checksum(sel *Selection, f report.ChecksumFlags) uint16 {
 			break
 		}
 		// Pages can be narrower than the rectangle.
-		cells := row.Cells()
+		cells := row.ReadCells()
 		left := min(tl.X, len(cells))
 		right := max(left, min(br.X+1, len(cells)))
 		for x, cell := range cells[left:right] {

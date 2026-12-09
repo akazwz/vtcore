@@ -190,7 +190,7 @@ func (it *PromptIterator) nextDown(p Pin) (_ Pin, ok bool) {
 	it.current = Pin{}
 	for ok = true; ok; p, ok = p.Down(1) {
 		atLimit := it.atLimit(p)
-		if p.Row().SemanticPrompt() == page.PromptNone {
+		if p.ReadRow().SemanticPrompt() == page.PromptNone {
 			if atLimit {
 				break
 			}
@@ -205,7 +205,7 @@ func (it *PromptIterator) nextDown(p Pin) (_ Pin, ok bool) {
 
 		// Skip the continuation.
 		for next, ok := p.Down(1); ok; next, ok = next.Down(1) {
-			if next.Row().SemanticPrompt() != page.PromptContinuation {
+			if next.ReadRow().SemanticPrompt() != page.PromptContinuation {
 				it.current = next
 				break
 			}
@@ -222,7 +222,7 @@ func (it *PromptIterator) nextUp(p Pin) (_ Pin, ok bool) {
 	it.current = Pin{}
 	for ok = true; ok; p, ok = p.Up(1) {
 		atLimit := it.atLimit(p)
-		switch p.Row().SemanticPrompt() {
+		switch p.ReadRow().SemanticPrompt() {
 		case page.PromptNone:
 			if atLimit {
 				return Pin{}, false
@@ -246,7 +246,7 @@ func (it *PromptIterator) nextUp(p Pin) (_ Pin, ok bool) {
 				if it.atLimit(prior) {
 					break
 				}
-				switch prior.Row().SemanticPrompt() {
+				switch prior.ReadRow().SemanticPrompt() {
 				case page.PromptNone:
 					it.current = prior
 					return end.Left(end.X), true

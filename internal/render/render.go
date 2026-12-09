@@ -421,7 +421,7 @@ func (s *State) BeginUpdate(t *terminal.Terminal) {
 			tl := tlPt.Coordinate
 
 			brPin := cache.brPin
-			if !sel.Rectangle && brPin.Cell().Wide() == page.SpacerHead {
+			if !sel.Rectangle && brPin.ReadCell().Wide() == page.SpacerHead {
 				if next, ok := brPin.RightWrap(1); ok {
 					brPin = next
 				}
@@ -450,7 +450,7 @@ func (s *State) BeginUpdate(t *terminal.Terminal) {
 				assert(start.Node == end.Node && start.X <= end.X && start.Y == end.Y)
 
 				startX := start.X
-				if startX > 0 && start.Cell().Wide() == page.SpacerTail {
+				if startX > 0 && start.ReadCell().Wide() == page.SpacerTail {
 					startX--
 				}
 				r.HasSelection = true
@@ -648,7 +648,7 @@ func (s *State) LinkCells(vpPoint point.Coordinate) []point.Coordinate {
 	rows := s.RowData[vpStart : vpStart+s.Rows]
 
 	linkPin := rows[vpPoint.Y].Pin
-	linkPage := linkPin.Node.Page()
+	linkPage := linkPin.Node.PagePreservingState()
 	linkRow, linkCell := linkPage.RowAndCell(vpPoint.X, linkPin.Y)
 	if !linkCell.Hyperlink() {
 		return nil
@@ -669,7 +669,7 @@ func (s *State) LinkCells(vpPoint point.Coordinate) []point.Coordinate {
 				continue
 			}
 			if otherPage == nil {
-				otherPage = r.Pin.Node.Page()
+				otherPage = r.Pin.Node.PagePreservingState()
 				otherRow = otherPage.Row(r.Pin.Y)
 			}
 			otherID, ok := otherPage.LookupHyperlink(otherRow, x)

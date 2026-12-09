@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"math/rand/v2"
+	"runtime"
 	"testing"
 
 	"github.com/akazwz/vtcore/internal/lz4"
@@ -1564,4 +1565,99 @@ func TestHighlight(t *testing.T) {
 	expectEq(t, tr.End.Y, h.End.Y-1)
 	tr.Untrack(l)
 	expectEq(t, len(l.TrackedPins()), n)
+}
+
+// historyWithPrompts returns a list with n pages of history, each with a
+// prompt in its first row that starts with 'A', 'B', ... and output after it,
+// all compressed.
+func historyWithPrompts(t *testing.T, n int) (*List, []*Node) {
+	l := newList(t, Options{Cols: 80, Rows: 24})
+	growColdPages(l, n)
+	var history []*Node
+	for node := l.pages.first; node != l.TopLeft(point.Active).Node; node = node.next {
+		pg := node.Page()
+		c := page.NewCell(uint32('A' + len(history)))
+		c.SetSemanticContent(page.SemanticPromptContent)
+		rac := rowAndCell(pg, 0, 0)
+		*rac.cell = c
+		rac.row.SetSemanticPrompt(page.PromptPrimary)
+		*rowAndCell(pg, 0, 1).cell = page.NewCell('o')
+		history = append(history, node)
+	}
+	l.CompressAll()
+	for _, node := range history {
+		expect(t, node.Compressed())
+	}
+	return l, history
+}
+
+func TestReadingLeavesPagesCompressed(t *testing.T) {
+	l, history := historyWithPrompts(t, 4)
+
+	for i, node := range history {
+		p := Pin{Node: node}
+		expectEq(t, p.ReadCell().Codepoint(), uint32('A'+i))
+		expectEq(t, p.ReadRow().SemanticPrompt(), page.PromptPrimary)
+		expectEq(t, len(p.ReadCells()), 80)
+		expectEq(t, p.Style(p.ReadCell()), page.Style{})
+		expectEq(t, len(p.Grapheme()), 0)
+		p.Dirty()
+	}
+
+	// Prompts and the output of each, over all of the history.
+	it := Pin{Node: l.pages.first}.PromptIterator(RightDown, Pin{})
+	prompts := 0
+	for p, ok := it.Next(); ok && p.Node != l.TopLeft(point.Active).Node; p, ok = it.Next() {
+		h := must(l.SemanticHighlight(p, page.SemanticOutput))
+		expectEq(t, h.Start.ReadCell().Codepoint(), uint32('o'))
+		prompts++
+	}
+	expectEq(t, prompts, len(history))
+	it = must(l.BottomRight(point.Screen)).PromptIterator(LeftUp, Pin{})
+	for _, ok := it.Next(); ok; _, ok = it.Next() {
+	}
+	l.ScrollDeltaPrompt(-len(history))
+	expectEq(t, l.TopLeft(point.Viewport).Node, history[0])
+
+	clone := cloneList(t, l, CloneOptions{Top: point.Screen.At(0, 0)})
+	y := 0
+	for i, node := range history {
+		expect(t, node.Compressed())
+		expectEq(t, must(clone.Pin(point.Screen.At(0, y))).rac().cell.Codepoint(), uint32('A'+i))
+		y += node.Rows()
+	}
+}
+
+func TestReadingUsesTheMemoryOfTwoPages(t *testing.T) {
+	_, history := historyWithPrompts(t, 3)
+	a := history[0].PagePreservingState()
+	b := history[1].PagePreservingState()
+	expect(t, a != b)
+	generation := history[0].ReadGeneration()
+	expect(t, history[0].PagePreservingState() == a)
+	expectEq(t, history[0].ReadGeneration(), generation)
+
+	// a was used last, so c takes the memory of b.
+	c := history[2].PagePreservingState()
+	expect(t, c == b)
+	expect(t, history[0].ReadGeneration() != generation)
+	expectEq(t, rowAndCell(c, 0, 0).cell.Codepoint(), uint32('C'))
+	expectEq(t, rowAndCell(a, 0, 0).cell.Codepoint(), uint32('A'))
+	for _, node := range history {
+		expect(t, node.Compressed())
+	}
+
+	// A page that is changed and compressed again is not read from the old
+	// copy.
+	*rowAndCell(history[0].Page(), 0, 0).cell = page.NewCell('Z')
+	expect(t, compressNode(history[0]))
+	expectEq(t, (Pin{Node: history[0]}).ReadCell().Codepoint(), uint32('Z'))
+
+	// Nothing keeps the copies once they are not used.
+	l := history[0].list
+	runtime.GC()
+	for _, s := range l.reads.slots {
+		expect(t, s.page.Value() == nil)
+	}
+	expectEq(t, (Pin{Node: history[1]}).ReadCell().Codepoint(), uint32('B'))
 }

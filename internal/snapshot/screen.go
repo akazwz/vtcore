@@ -614,7 +614,7 @@ func encodeScreen(s *screen.Screen, key screen.Key, dst *recordWriter) error {
 	}
 
 	for n := first; n != nil; n = n.Next() {
-		if err := encodePage(n.Page(), dst); err != nil {
+		if err := encodePage(n.PagePreservingState(), dst); err != nil {
 			return err
 		}
 	}
@@ -775,7 +775,7 @@ func deriveSemanticPromptSeen(s *screen.Screen) bool {
 		return true
 	}
 	for n := s.Pages.First(); n != nil; n = n.Next() {
-		p := n.Page()
+		p := n.PagePreservingState()
 		rows := p.Rows()
 		for y := range rows {
 			row := &rows[y]
