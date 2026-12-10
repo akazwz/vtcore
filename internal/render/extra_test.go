@@ -409,3 +409,24 @@ func TestOverscanRequestMovedAcrossTheViewportRedraws(t *testing.T) {
 		t.Fatalf("String = %q, want the three rows", got)
 	}
 }
+
+// A new overscan request changes nothing that is read before the next update:
+// the rows, and where the viewport starts among them, are those of the last
+// one.
+func TestANewOverscanRequestMovesNoRowUntilTheUpdate(t *testing.T) {
+	tm := newTermScrollback(t, 2, 3, -1)
+	feedStr(newStream(tm), "a\r\nb\r\nc\r\nd")
+
+	state := New()
+	state.OverscanRequest = Overscan{Above: 1}
+	state.Update(tm)
+	for _, when := range []string{"after the update", "after a new request"} {
+		if vp := state.ViewportStart(); vp != 1 {
+			t.Fatalf("ViewportStart = %d %s, want 1", vp, when)
+		}
+		if got := state.String(nil); got != "b\x00\nc\x00\nd\x00\n" {
+			t.Fatalf("String = %q %s", got, when)
+		}
+		state.OverscanRequest = Overscan{Below: 1}
+	}
+}

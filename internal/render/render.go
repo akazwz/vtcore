@@ -527,9 +527,10 @@ func (s *State) Clean() {
 	}
 }
 
-// ViewportStart returns the index in [State.RowData] of viewport row 0.
+// ViewportStart returns the index in [State.RowData] of viewport row 0. It is
+// that of the last update: a new request moves no row until the next one.
 func (s *State) ViewportStart() int {
-	return s.OverscanRequest.Above
+	return s.requested.Above
 }
 
 // ViewportY converts a [State.RowData] index into a viewport-relative row
