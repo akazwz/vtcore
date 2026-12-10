@@ -16,9 +16,14 @@ func NewActive(needle string) *Active {
 	return &Active{window: newSlidingWindow(dirForward, needle)}
 }
 
-// Update copies the active area pages (plus any soft-wrapped overlap) into the
-// search window. It returns the first page (in reverse order) covered by the
-// active area, or nil if the search is inactive or the list is empty.
+// Update copies the pages of the active area into the search window. It
+// returns the first of them, or nil if the search is inactive.
+//
+// The window searches forward, so the pages go in the order of the list. The
+// first page can have rows of the history: the history search starts at it
+// and skips matches that start in it, so this search has the matches that
+// start in that page or later, and the history search those that start
+// before.
 func (a *Active) Update(list *pagelist.List) *pagelist.Node {
 	a.window.clearAndRetainCapacity()
 
@@ -26,33 +31,14 @@ func (a *Active) Update(list *pagelist.List) *pagelist.Node {
 		return nil
 	}
 
-	rem := list.Rows()
-	node := list.Last()
-	var lastNode *pagelist.Node
-	for node != nil {
-		a.window.append(node)
-		lastNode = node
-
-		if rem <= node.Rows() {
-			node = node.Prev()
-			break
-		}
-		rem -= node.Rows()
-		node = node.Prev()
+	first := list.Last()
+	for rem := list.Rows(); rem > first.Rows(); first = first.Prev() {
+		rem -= first.Rows()
 	}
-
-	for node != nil {
-		appended, ok := a.window.appendIfWrapped(node)
-		if !ok {
-			break
-		}
-		if appended.contentLen >= len(a.window.needle)-1 {
-			break
-		}
-		node = node.Prev()
+	for n := first; n != nil; n = n.Next() {
+		a.window.append(n)
 	}
-
-	return lastNode
+	return first
 }
 
 // Next returns the next match in the active area.

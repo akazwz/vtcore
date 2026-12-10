@@ -339,4 +339,4 @@ Kitty 图片协议有四种传输方式。命令来自不可信的终端输出�
 | `Handler.resize` | 报告模式 2048 只在给了像素尺寸时发；启用该模式时却由 `size` 回调决定，没有像素也会报 0 | 不知道像素大小的嵌入方 | `TestReply`，Go 相同 |
 | `Handler.windowTitle` | 按字节截到 1024，可能切开一个 UTF-8 字符 | 很长的标题 | `TestTitleChanged`，Go 相同 |
 | `kitty.dnd` 的 `resetDrop`、`unregister` | 注销后请求编号从 1 重新开始，旧请求的迟到回答可能答到新注册的请求上，与“编号从不重用”的说明不符 | 注销后马上再注册、拖放、请求 | 无，Go 相同 |
-| `ActiveSearch.update` | `SlidingWindow` 方向为 `.forward`，却从 `list.pages.last` 逆序向前（`node.prev`）追加页（含 `appendIfWrapped`），活动区跨两页或从上一页软折行时窗口内页顺序颠倒 | 活动区跨多页且首页仅有少量行，或活动区首行由上一页软折行延续 | `TestTerminalFeedAfterCompletePrependedPages`，Go 相同 |
+| `ActiveSearch.update` | `SlidingWindow` 方向为 `.forward`（它的说明要求按链表顺序追加），却从 `list.pages.last` 逆序向前追加页，再在后面追加上一页软折行的页。活动区跨两页时，跨页的匹配在窗口里不连续，找不到；回滚区搜索从活动区第一页开始、跳过起点在这页的匹配，也不找它，直到这页离开活动区。活动区的结果也不再从上到下，`matches` 和无回滚屏幕的剪枝都假定它有序。追加的软折行页里的匹配回滚区搜索也有，算两次。用官方库核对过（80 列第一页 592 行，`a\nb` 跨页时 0 个，软折行页里的匹配 3 个而不是 2 个） | 活动区跨两页；或活动区从一页的第一行开始、上一页最后一行软折行 | `TestActiveMatchAcrossItsPages`、`TestActiveMatchesOnTwoPagesAreInOrder`、`TestActiveLeavesTheHistoryItsMatches`，Go 按链表顺序只追加活动区所在的页：起点在第一页及以后的匹配归活动区，之前的归回滚区 |

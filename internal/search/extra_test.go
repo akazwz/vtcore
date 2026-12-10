@@ -8,6 +8,7 @@ import (
 	"github.com/akazwz/vtcore/internal/pagelist"
 	"github.com/akazwz/vtcore/internal/point"
 	"github.com/akazwz/vtcore/internal/screen"
+	"github.com/akazwz/vtcore/internal/terminal"
 )
 
 func TestTerminalFeedAfterCompletePrependedPages(t *testing.T) {
@@ -268,4 +269,84 @@ func TestTerminalScreenGenerationCheck(t *testing.T) {
 	}
 	// Restore generation so deferred Close untracks cleanly.
 	s.screenGen[screen.Primary]--
+}
+
+// newTwoPageActive returns a terminal of 80×5 whose first page ends at row p-1
+// of the screen, and that row and the rows after it written with text.
+func newTwoPageActive(t *testing.T, text string) (tm *terminal.Terminal, p int) {
+	t.Helper()
+	tm = newTermScrollback(t, 80, 5, -1)
+	list := tm.Screen().Pages
+	p = int(list.First().Capacity().Rows)
+	feedStr(newStream(tm), strings.Repeat("\r\n", p-1)+text)
+	if totalPages(list) != 2 {
+		t.Fatalf("pages = %d, want 2", totalPages(list))
+	}
+	return tm, p
+}
+
+// A match that goes from the first page of the active area into the next is
+// in the active area. When output moves the first page into the history, it
+// is in the history, still once.
+func TestActiveMatchAcrossItsPages(t *testing.T) {
+	tm, p := newTwoPageActive(t, "a\r\nb")
+	list := tm.Screen().Pages
+
+	s := NewScreen(tm.Screen(), "a\nb")
+	defer s.Close()
+	s.SearchAll()
+	matches := s.Matches()
+	if len(matches) != 1 {
+		t.Fatalf("matches = %d, want 1", len(matches))
+	}
+	expectHighlight(t, list, point.Screen, matches[0], 0, p-1, 0, p)
+
+	feedStr(newStream(tm), strings.Repeat("\r\n", 2*list.Rows()))
+	s.ReloadActive()
+	s.SearchAll()
+	matches = s.Matches()
+	if len(matches) != 1 {
+		t.Fatalf("matches after output = %d, want 1", len(matches))
+	}
+	expectHighlight(t, list, point.Screen, matches[0], 0, p-1, 0, p)
+}
+
+// Matches of the active area are in the order of all matches, the last first,
+// when it is on two pages.
+func TestActiveMatchesOnTwoPagesAreInOrder(t *testing.T) {
+	tm, p := newTwoPageActive(t, "Fizz\r\nX\r\nFizz")
+	list := tm.Screen().Pages
+
+	s := NewScreen(tm.Screen(), "Fizz")
+	defer s.Close()
+	s.SearchAll()
+	matches := s.Matches()
+	if len(matches) != 2 {
+		t.Fatalf("matches = %d, want 2", len(matches))
+	}
+	expectHighlight(t, list, point.Screen, matches[0], 0, p+1, 3, p+1)
+	expectHighlight(t, list, point.Screen, matches[1], 0, p-1, 3, p-1)
+}
+
+// The history search has the matches that start before the page where the
+// active area starts, also if a soft-wrapped line goes from that page into the
+// active area. The active area search does not have them again.
+func TestActiveLeavesTheHistoryItsMatches(t *testing.T) {
+	tm := newTermScrollback(t, 80, 5, -1)
+	list := tm.Screen().Pages
+	p := int(list.First().Capacity().Rows)
+	feedStr(newStream(tm), "bc"+strings.Repeat("\r\n", p-1)+strings.Repeat("x", 78)+"abcd"+strings.Repeat("\r\n", 4))
+	if top, _ := list.PointFromPin(point.Screen, list.TopLeft(point.Active)); top.Y != p {
+		t.Fatalf("active area starts at row %d, want %d", top.Y, p)
+	}
+
+	s := NewScreen(tm.Screen(), "bc")
+	defer s.Close()
+	s.SearchAll()
+	matches := s.Matches()
+	if len(matches) != 2 {
+		t.Fatalf("matches = %d, want 2", len(matches))
+	}
+	expectHighlight(t, list, point.Screen, matches[0], 79, p-1, 0, p)
+	expectHighlight(t, list, point.Screen, matches[1], 0, 0, 1, 0)
 }
