@@ -162,6 +162,10 @@ type State struct {
 	OverscanRequest Overscan
 	Overscan        Overscan
 
+	// requested is the OverscanRequest of the last update: the rows are laid
+	// out by it, so a new request redraws them all.
+	requested Overscan
+
 	// Inline storage for pointer fields to avoid per-frame allocations.
 	cursorRGB color.RGB
 	cursorVP  CursorViewport
@@ -231,11 +235,13 @@ func (s *State) BeginUpdate(t *terminal.Terminal) {
 		s.Rows != sc.Pages.Rows() ||
 		s.Cols != sc.Pages.Cols() ||
 		len(s.RowData) != rowDataLen ||
+		s.requested != s.OverscanRequest ||
 		s.Overscan != (Overscan{Above: topAbove, Below: below}) ||
 		(s.hasViewportPin && !s.viewportPin.Eql(vpPin))
 
 	s.Rows = sc.Pages.Rows()
 	s.Cols = sc.Pages.Cols()
+	s.requested = s.OverscanRequest
 	s.viewportPin = vpPin
 	s.hasViewportPin = true
 

@@ -380,3 +380,32 @@ func TestKittyPendingImageAndZeroCellSizeSkipped(t *testing.T) {
 		t.Fatalf("zero cell size produced %d placements, want 0", n)
 	}
 }
+
+// An overscan request that moves rows from one side of the viewport to the
+// other redraws every row, even with as many rows in all and none to capture
+// on either side: the viewport starts where the new request puts it, so each
+// row is at a new place.
+func TestOverscanRequestMovedAcrossTheViewportRedraws(t *testing.T) {
+	tm := newTerm(t, 2, 3)
+	feedStr(newStream(tm), "a\r\nb\r\nc")
+
+	state := New()
+	state.OverscanRequest = Overscan{Above: 2}
+	state.Update(tm)
+	state.Clean()
+	if got := state.String(nil); got != "a\x00\nb\x00\nc\x00\n" {
+		t.Fatalf("String = %q before the move", got)
+	}
+
+	state.OverscanRequest = Overscan{Below: 2}
+	state.Update(tm)
+	if state.Dirty != DirtyFull {
+		t.Fatalf("Dirty = %v, want DirtyFull", state.Dirty)
+	}
+	if state.Overscan != (Overscan{}) || state.ViewportStart() != 0 {
+		t.Fatalf("Overscan = %+v, ViewportStart = %d", state.Overscan, state.ViewportStart())
+	}
+	if got := state.String(nil); got != "a\x00\nb\x00\nc\x00\n" {
+		t.Fatalf("String = %q, want the three rows", got)
+	}
+}
