@@ -710,6 +710,10 @@ func decodeScreen(r io.Reader, hdr RecordHeader, opts screen.Options) (DecodedSc
 		Y:    rowPin.Y,
 	})
 
+	// The terminal never clears to the end of the line after output
+	// (Terminal.Index asserts it); a snapshot can say so anyway.
+	clearEOL := sh.CursorFlags.SemanticContentClearEOL &&
+		sh.CursorFlags.SemanticContent != page.SemanticOutput
 	result := &screen.Screen{
 		Pages: pages,
 		Cursor: screen.Cursor{
@@ -721,7 +725,7 @@ func decodeScreen(r io.Reader, hdr RecordHeader, opts screen.Options) (DecodedSc
 			Style:                   sh.CursorPen,
 			HyperlinkImplicitID:     sh.HyperlinkImplicitID,
 			SemanticContent:         sh.CursorFlags.SemanticContent,
-			SemanticContentClearEOL: sh.CursorFlags.SemanticContentClearEOL,
+			SemanticContentClearEOL: clearEOL,
 			Pin:                     pin,
 		},
 		Charset:       sh.Charset,

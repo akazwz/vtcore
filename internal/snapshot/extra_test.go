@@ -305,3 +305,26 @@ func TestSnapshotDecoderRejectsSecondReadyCall(t *testing.T) {
 	}()
 	_, _ = dec.Ready(testSnapDecodeOpts)
 }
+
+// The terminal clears to the end of the line only after input (OSC 133;B with
+// clear-eol), and Index asserts that output never has it. A snapshot can say
+// so anyway; the restored cursor then does not.
+func TestRestoredOutputCursorDoesNotClearToTheEndOfTheLine(t *testing.T) {
+	tm := testSnapHistoryTerminal(t, 1)
+	c := &tm.Screen().Cursor
+	c.SemanticContent = page.SemanticOutput
+	c.SemanticContentClearEOL = true
+	var enc bytes.Buffer
+	if err := Encode(&enc, tm, testSnapEncodeOpts); err != nil {
+		t.Fatal(err)
+	}
+	d, err := Decode(bytes.NewReader(enc.Bytes()), testSnapDecodeOpts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rc := d.Terminal.Screen().Cursor
+	if rc.SemanticContent != page.SemanticOutput || rc.SemanticContentClearEOL {
+		t.Fatalf("restored cursor: content %v, clear EOL %v", rc.SemanticContent, rc.SemanticContentClearEOL)
+	}
+	d.Terminal.Index()
+}
