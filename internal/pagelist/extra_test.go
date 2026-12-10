@@ -1690,55 +1690,65 @@ func TestReflowUnwrapsBelowAScreenWithAViewportPin(t *testing.T) {
 
 // A cell with only a background color has nothing else when the terminal
 // makes it, but a snapshot can give it a style, a hyperlink or a width: the
-// page allows them (see page_test.go in snapshot). Reflow keeps them.
+// page allows them (see page_test.go in snapshot). Reflow keeps them, cell by
+// cell in a row with pins (row 0 has the viewport's) and in runs in one
+// without.
 func TestReflowKeepsWhatABackgroundCellHas(t *testing.T) {
-	for _, kind := range []string{"style", "hyperlink", "wide"} {
-		s := newList(t, Options{Cols: 4, Rows: 2})
-		write(s, 0, "ab")
-		p := must(s.Pin(point.Screen.At(2, 0)))
-		pg := p.Node.Page()
-		row, cell := p.RowAndCell()
-		*cell = page.NewBgRGBCell(1, 2, 3)
-		switch kind {
-		case "style":
-			id := noErr2(pg.Styles.Add(page.Style{Flags: page.Bold}))
-			cell.SetStyleID(id)
-			row.SetStyled(true)
-		case "hyperlink":
-			id := noErr2(pg.InsertHyperlink(page.Hyperlink{Implicit: 1, URI: "u"}))
-			noErr(t, pg.SetHyperlink(row, 2, id))
-		case "wide":
-			cell.SetWide(page.WideChar)
-			_, tail := must(s.Pin(point.Screen.At(3, 0))).RowAndCell()
-			*tail = page.NewBgRGBCell(1, 2, 3)
-			tail.SetWide(page.SpacerTail)
+	for _, y := range []int{0, 1} {
+		for _, kind := range []string{"style", "hyperlink", "wide"} {
+			t.Run(fmt.Sprintf("%d/%s", y, kind), func(t *testing.T) {
+				reflowBackgroundCell(t, y, kind)
+			})
 		}
-		pg.AssertIntegrity()
+	}
+}
 
-		// At 3 columns a wide cell at x 2 goes to the next row.
-		at := point.Screen.At(2, 0)
-		if kind == "wide" {
-			s.Resize(Resize{Cols: 3})
-			at = point.Screen.At(0, 1)
-			expectEq(t, must(s.GetCell(point.Screen.At(2, 0))).Cell.Wide(), page.SpacerHead)
-			expectEq(t, must(s.GetCell(point.Screen.At(1, 1))).Cell.Wide(), page.SpacerTail)
-		} else {
-			s.Resize(Resize{Cols: 6})
-		}
-		s.AssertIntegrity()
-		p = must(s.Pin(at))
-		c := *p.Cell()
-		expectEq(t, c.ContentTag(), page.ContentBgRGB)
-		r, g, b := c.BgRGB()
-		expectEq(t, [3]uint8{r, g, b}, [3]uint8{1, 2, 3})
-		switch kind {
-		case "style":
-			expectEq(t, p.Style(c), page.Style{Flags: page.Bold})
-		case "hyperlink":
-			id := must(p.Node.Page().LookupHyperlink(p.Row(), p.X))
-			expectEq(t, p.Node.Page().Hyperlink(id).URI, "u")
-		case "wide":
-			expectEq(t, c.Wide(), page.WideChar)
-		}
+func reflowBackgroundCell(t *testing.T, y int, kind string) {
+	s := newList(t, Options{Cols: 4, Rows: 2})
+	write(s, y, "ab")
+	p := must(s.Pin(point.Screen.At(2, y)))
+	pg := p.Node.Page()
+	row, cell := p.RowAndCell()
+	*cell = page.NewBgRGBCell(1, 2, 3)
+	switch kind {
+	case "style":
+		id := noErr2(pg.Styles.Add(page.Style{Flags: page.Bold}))
+		cell.SetStyleID(id)
+		row.SetStyled(true)
+	case "hyperlink":
+		id := noErr2(pg.InsertHyperlink(page.Hyperlink{Implicit: 1, URI: "u"}))
+		noErr(t, pg.SetHyperlink(row, 2, id))
+	case "wide":
+		cell.SetWide(page.WideChar)
+		_, tail := must(s.Pin(point.Screen.At(3, y))).RowAndCell()
+		*tail = page.NewBgRGBCell(1, 2, 3)
+		tail.SetWide(page.SpacerTail)
+	}
+	pg.AssertIntegrity()
+
+	// At 3 columns a wide cell at x 2 goes to the next row.
+	at := point.Screen.At(2, y)
+	if kind == "wide" {
+		s.Resize(Resize{Cols: 3})
+		at = point.Screen.At(0, y+1)
+		expectEq(t, must(s.GetCell(point.Screen.At(2, y))).Cell.Wide(), page.SpacerHead)
+		expectEq(t, must(s.GetCell(point.Screen.At(1, y+1))).Cell.Wide(), page.SpacerTail)
+	} else {
+		s.Resize(Resize{Cols: 6})
+	}
+	s.AssertIntegrity()
+	p = must(s.Pin(at))
+	c := *p.Cell()
+	expectEq(t, c.ContentTag(), page.ContentBgRGB)
+	r, g, b := c.BgRGB()
+	expectEq(t, [3]uint8{r, g, b}, [3]uint8{1, 2, 3})
+	switch kind {
+	case "style":
+		expectEq(t, p.Style(c), page.Style{Flags: page.Bold})
+	case "hyperlink":
+		id := must(p.Node.Page().LookupHyperlink(p.Row(), p.X))
+		expectEq(t, p.Node.Page().Hyperlink(id).URI, "u")
+	case "wide":
+		expectEq(t, c.Wide(), page.WideChar)
 	}
 }

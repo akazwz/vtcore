@@ -234,8 +234,9 @@ func canRun(c page.Cell) bool {
 	case page.ContentGrapheme:
 		return false
 	}
-	// These have no style, but make sure of it.
-	return !c.HasStyling()
+	// The terminal makes these with no style or hyperlink, but a snapshot can
+	// give them those (see writeCell).
+	return !c.HasStyling() && !c.Hyperlink()
 }
 
 // runLength returns the number of cells at the start that copyRun can copy.
