@@ -374,7 +374,7 @@ func TestRowOfFourByteCellsIsDecodedAsCellByCell(t *testing.T) {
 			case k == 2:
 				w = page.KittyPlaceholder << gridContentShift
 			case k == 3:
-				w = 0xD800<<gridContentShift | 1
+				w = uint32(0xD800+rng.IntN(0x800))<<gridContentShift | uint32(rng.IntN(2))
 			}
 			if rng.IntN(12) == 0 {
 				style = uint32(rng.IntN(min(64, 4+round%61)))
@@ -385,11 +385,14 @@ func TestRowOfFourByteCellsIsDecodedAsCellByCell(t *testing.T) {
 			binary.LittleEndian.PutUint32(wire[4*x:], w)
 		}
 
+		// Rows of any length, so that groups of eight leave cells over.
+		n := cols - rng.IntN(16)
+		wire = wire[:4*n]
 		fast, slow := pages[0], pages[1]
 		fastRow, slowRow := fast.Row(0), slow.Row(0)
-		decodeRowFour(fast, fastRow, fast.Cells(fastRow), wire, &remap)
+		decodeRowFour(fast, fastRow, fast.Cells(fastRow)[:n], wire, &remap)
 		var noLinks idRemap
-		for x := range cols {
+		for x := range n {
 			applyCell(slow, slowRow, slow.Cells(slowRow), x, uint64(binary.LittleEndian.Uint32(wire[4*x:])), &remap, &noLinks)
 		}
 		if *fastRow != *slowRow {
@@ -452,6 +455,79 @@ func TestRecordPrefixCRCIsCRC32C(t *testing.T) {
 		binary.LittleEndian.PutUint32(prefix[2:6], n)
 		if got, want := crc32cPrefix(tag, n), crc32.Update(0, crc32cTable, prefix[:]); got != want {
 			t.Fatalf("crc32cPrefix(%d, %d) = %#x, want %#x", tag, n, got, want)
+		}
+	}
+}
+
+// decodeRowEight decodes as applyCell does cell by cell: the cells, the row
+// flags, and the references of the styles.
+func TestRowOfEightByteCellsIsDecodedAsCellByCell(t *testing.T) {
+	const cols = 100
+	rng := rand.New(rand.NewPCG(15, 16))
+	for round := range 300 {
+		pages := [2]*page.Page{}
+		remap := newIDRemap()
+		for i := range pages {
+			pages[i] = page.New(page.Capacity{Cols: cols, Rows: 1, Styles: 64})
+			for s := range 20 {
+				id, err := pages[i].Styles.Add(page.Style{Fg: page.PaletteColor(uint8(s + 1))})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if i == 0 && s%3 != 0 {
+					remap.put(uint16(s+1), id)
+				}
+			}
+		}
+		n := cols - rng.IntN(16)
+		style := uint64(0)
+		wire := make([]byte, 8*n)
+		for x := range n {
+			var w uint64
+			switch k := rng.IntN(20); {
+			case k >= 6:
+				w = uint64('a'+rng.IntN(0x7F00)) << gridContentShift
+			case k == 0: // empty
+			case k == 1:
+				w = rng.Uint64() &^ (gridHyperlinkBit | gridLinkIDMask)
+			case k == 2:
+				w = page.KittyPlaceholder << gridContentShift
+			case k == 3:
+				w = uint64(0xD800+rng.IntN(0x800))<<gridContentShift | uint64(rng.IntN(2))
+			case k == 4:
+				w = uint64(rng.IntN(4))<<gridWideShift | uint64(0x4E00+rng.IntN(0x100))<<gridContentShift
+			case k == 5:
+				w = uint64(rng.IntN(4))<<gridSemanticShift | 'x'<<gridContentShift
+			}
+			if rng.IntN(12) == 0 {
+				style = uint64(rng.IntN(min(64, 4+round%61)))
+			}
+			if w != 0 && w&gridStyleMask == 0 {
+				w |= style << gridStyleShift
+			}
+			binary.LittleEndian.PutUint64(wire[8*x:], w)
+		}
+
+		fast, slow := pages[0], pages[1]
+		fastRow, slowRow := fast.Row(0), slow.Row(0)
+		var noLinks idRemap
+		decodeRowEight(fast, fastRow, fast.Cells(fastRow)[:n], wire, &remap, &noLinks)
+		for x := range n {
+			applyCell(slow, slowRow, slow.Cells(slowRow), x, binary.LittleEndian.Uint64(wire[8*x:]), &remap, &noLinks)
+		}
+		if *fastRow != *slowRow {
+			t.Fatalf("round %d: row %x, want %x", round, *fastRow, *slowRow)
+		}
+		if got, want := fast.Cells(fastRow), slow.Cells(slowRow); !slices.Equal(got, want) {
+			t.Fatalf("round %d: cells differ", round)
+		}
+		for id := range uint16(21) {
+			if id == 0 {
+				continue
+			}
+			if got, want := fast.Styles.RefCount(id), slow.Styles.RefCount(id); got != want {
+				t.Fatalf("round %d: style %d has %d references, want %d", round, id, got, want)
+			}
 		}
 	}
 }

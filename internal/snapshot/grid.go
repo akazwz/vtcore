@@ -458,13 +458,7 @@ func decodeGridPrompt(p *page.Page, r io.Reader, styleRemap, hyperlinkRemap *idR
 		case gridWidthFour:
 			decodeRowFour(p, row, cells[:count], b, styleRemap)
 		case gridWidthEight:
-			var rowOr uint64
-			for j := range count {
-				bitsWire := binary.LittleEndian.Uint64(b)
-				b = b[8:]
-				rowOr |= bitsWire
-				applyCell(p, row, cells, j, bitsWire, styleRemap, hyperlinkRemap)
-			}
+			rowOr := decodeRowEight(p, row, cells[:count], b, styleRemap, hyperlinkRemap)
 			if rowOr&gridWideMask != 0 {
 				for x := range count {
 					normalizeWide(row, cells, x)
@@ -530,14 +524,54 @@ func decodeRowFour(p *page.Page, row *page.Row, cells []page.Cell, b []byte, sty
 			r.uses += 8
 		}
 	}
-	for ; j < len(cells); j++ {
-		cells[j] = r.cell(row, binary.LittleEndian.Uint32(b))
+	// The cells after the groups: those of the run, as in a group, without
+	// a call.
+	for ; j < len(cells) && len(b) >= 4; j++ {
+		w := binary.LittleEndian.Uint32(b)
 		b = b[4:]
+		if w&(groupSlowBits&0xFFFFFFFF) == 0 && uint16(w>>gridStyleShift) == r.encoded {
+			cells[j] = page.Cell(uint64(w)&(1<<gridStyleShift-1) | r.bits)
+			if r.native != 0 {
+				r.uses++
+			}
+			continue
+		}
+		cells[j] = r.cell(row, w)
 	}
 	r.flush()
 	if r.styled {
 		row.SetStyled(true)
 	}
+}
+
+// decodeRowEight decodes cells of eight bytes, which is what applyCell does for
+// them, and returns the OR of their bits. Cells with a codepoint below 0x8000
+// and no link, which are most, are put together directly, and the references
+// of a run of a style are taken at once.
+func decodeRowEight(p *page.Page, row *page.Row, cells []page.Cell, b []byte, styleRemap, hyperlinkRemap *idRemap) (rowOr uint64) {
+	const slow = gridKindMask | gridContentMask&^(0x7FFF<<gridContentShift) | gridHyperlinkBit | gridLinkIDMask
+	r := styleRun{p: p, remap: styleRemap}
+	for j := 0; j < len(cells) && len(b) >= 8; j++ {
+		w := binary.LittleEndian.Uint64(b)
+		b = b[8:]
+		rowOr |= w
+		if w&slow == 0 && w&gridSemanticMask != gridSemanticMask {
+			if e := uint16(w >> gridStyleShift); e != r.encoded {
+				r.set(e)
+			}
+			cells[j] = page.Cell(w&^gridStyleMask | r.bits)
+			if r.native != 0 {
+				r.uses++
+			}
+			continue
+		}
+		applyCell(p, row, cells, j, w, styleRemap, hyperlinkRemap)
+	}
+	r.flush()
+	if r.styled {
+		row.SetStyled(true)
+	}
+	return rowOr
 }
 
 // In two cells of four bytes in a word, the bits of a tag and of a codepoint
