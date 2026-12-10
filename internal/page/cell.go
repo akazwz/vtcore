@@ -200,6 +200,32 @@ func (c Cell) IsBlank() bool { return !c.HasText() && c.Wide() == Narrow }
 // HasGrapheme reports whether the cell has more than one codepoint.
 func (c Cell) HasGrapheme() bool { return c.ContentTag() == ContentGrapheme }
 
+// ASCII returns the codepoint of a narrow cell with a single codepoint below
+// 0x80, which is 0 if the cell is empty. ok is false for other cells. It is
+// one test of the bits.
+func (c Cell) ASCII() (_ byte, ok bool) {
+	const others = cellTagMask | cellWideMask | cellCodepointMask&^(0x7F<<cellContentShift)
+	return byte(c >> cellContentShift), c&others == 0
+}
+
+// LastNonZero returns the number of cells up to the last one that is not the
+// zero value. Cells at the end of a row mostly are, so they are checked eight
+// at a time.
+func LastNonZero(cells []Cell) int {
+	n := len(cells)
+	for n >= 8 {
+		g := cells[n-8 : n]
+		if g[0]|g[1]|g[2]|g[3]|g[4]|g[5]|g[6]|g[7] != 0 {
+			break
+		}
+		n -= 8
+	}
+	for n > 0 && cells[n-1] == 0 {
+		n--
+	}
+	return n
+}
+
 // HasTextAny reports whether any of the cells has text.
 func HasTextAny(cells []Cell) bool {
 	// Check groups at once. A group without codepoint bits has no text. Only a

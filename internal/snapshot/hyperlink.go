@@ -5,6 +5,7 @@
 package snapshot
 
 import (
+	"bytes"
 	"errors"
 	"io"
 	"math"
@@ -31,7 +32,7 @@ var (
 	ErrStringTooLong = errors.New("snapshot: string too long")
 )
 
-func encodeHyperlink(h page.Hyperlink, w io.Writer) error {
+func encodeHyperlink(h page.Hyperlink, w *bytes.Buffer) error {
 	if len(h.URI) == 0 {
 		return ErrInvalidURI
 	}
@@ -51,13 +52,13 @@ func encodeHyperlink(h page.Hyperlink, w io.Writer) error {
 		if err := writeU32(w, uint32(len(h.ID))); err != nil {
 			return err
 		}
-		if err := writeAll(w, []byte(h.ID)); err != nil {
+		if err := writeString(w, h.ID); err != nil {
 			return err
 		}
 		if err := writeU32(w, uint32(len(h.URI))); err != nil {
 			return err
 		}
-		return writeAll(w, []byte(h.URI))
+		return writeString(w, h.URI)
 	}
 
 	if err := writeByte(w, hyperlinkKindImplicit); err != nil {
@@ -69,7 +70,7 @@ func encodeHyperlink(h page.Hyperlink, w io.Writer) error {
 	if err := writeU32(w, uint32(len(h.URI))); err != nil {
 		return err
 	}
-	return writeAll(w, []byte(h.URI))
+	return writeString(w, h.URI)
 }
 
 func decodeHyperlink(r io.Reader) (page.Hyperlink, error) {

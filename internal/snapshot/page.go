@@ -70,7 +70,7 @@ func hyperlinkCapacityBytes(c page.Capacity) uint16 {
 	return uint16(min(hint, math.MaxUint16))
 }
 
-func (h PageHeader) encode(w io.Writer) error {
+func (h PageHeader) encode(w *bytes.Buffer) error {
 	var buf [pageHeaderLen]byte
 	binary.LittleEndian.PutUint16(buf[0:2], h.Columns)
 	binary.LittleEndian.PutUint16(buf[2:4], h.Rows)
@@ -80,7 +80,7 @@ func (h PageHeader) encode(w io.Writer) error {
 	binary.LittleEndian.PutUint16(buf[10:12], h.HyperlinkCapacityBytes)
 	binary.LittleEndian.PutUint32(buf[12:16], h.GraphemeCapacityBytes)
 	binary.LittleEndian.PutUint32(buf[16:20], h.StringCapacityBytes)
-	return writeAll(w, buf[:])
+	return writeBytes(w, buf[:])
 }
 
 func decodePageHeader(r io.Reader) (PageHeader, error) {
@@ -139,7 +139,7 @@ func encodePage(p *page.Page, dst *recordWriter) error {
 	return dst.finish()
 }
 
-func encodePagePayload(p *page.Page, w io.Writer) error {
+func encodePagePayload(p *page.Page, w *bytes.Buffer) error {
 	if err := pageHeaderFromPage(p).encode(w); err != nil {
 		return err
 	}
@@ -210,6 +210,9 @@ type pageDecoder struct {
 	rr     recordReader
 	header PageHeader
 	cap    page.Capacity
+
+	// hasPrompt is set by decode, see pageHasSemanticPrompt.
+	hasPrompt bool
 }
 
 func (d *pageDecoder) init(r io.Reader, hdr RecordHeader) error {
@@ -259,17 +262,21 @@ func (d *pageDecoder) decode(dst *page.Page) error {
 		if err := readFull(d.rr.payloadReader(), staged); err != nil {
 			return err
 		}
-		sr := bytes.NewReader(staged)
-		if err := decodePagePayloadBody(sr, dst, d.header); err != nil {
+		sr := &memReader{staged}
+		hasPrompt, err := decodePagePayloadBody(sr, dst, d.header)
+		if err != nil {
 			return err
 		}
-		if sr.Len() != 0 {
+		if len(sr.b) != 0 {
 			return ErrPayloadNotExhausted
 		}
+		d.hasPrompt = hasPrompt
 	} else {
-		if err := decodePagePayloadBody(d.rr.payloadReader(), dst, d.header); err != nil {
+		hasPrompt, err := decodePagePayloadBody(d.rr.payloadReader(), dst, d.header)
+		if err != nil {
 			return err
 		}
+		d.hasPrompt = hasPrompt
 	}
 
 	if err := d.rr.finish(); err != nil {
@@ -294,13 +301,15 @@ func decodePagePayload(r io.Reader) (*page.Page, error) {
 		return nil, err
 	}
 	dst := page.New(cap)
-	if err := decodePagePayloadBody(r, dst, h); err != nil {
+	if _, err := decodePagePayloadBody(r, dst, h); err != nil {
 		return nil, err
 	}
 	return dst, nil
 }
 
-func decodePagePayloadBody(r io.Reader, dst *page.Page, h PageHeader) error {
+// decodePagePayloadBody decodes the rest of a page payload. hasPrompt reports
+// what pageHasSemanticPrompt would.
+func decodePagePayloadBody(r io.Reader, dst *page.Page, h PageHeader) (hasPrompt bool, _ error) {
 	dst.PauseIntegrityChecks(true)
 	defer dst.PauseIntegrityChecks(false)
 
@@ -317,11 +326,11 @@ func decodePagePayloadBody(r io.Reader, dst *page.Page, h PageHeader) error {
 	for range h.StyleCount {
 		nativeID, err := readU16(r)
 		if err != nil {
-			return err
+			return false, err
 		}
 		val, ok, err := decodeStyleOrNull(r)
 		if err != nil {
-			return err
+			return false, err
 		}
 		if nativeID == 0 || styleRemap.contains(nativeID) {
 			continue
@@ -338,11 +347,11 @@ func decodePagePayloadBody(r io.Reader, dst *page.Page, h PageHeader) error {
 	for range h.HyperlinkCount {
 		nativeID, err := readU16(r)
 		if err != nil {
-			return err
+			return false, err
 		}
 		decodedID, err := decodePageHyperlink(dst, r)
 		if err != nil {
-			return err
+			return false, err
 		}
 		if nativeID == 0 || hyperlinkRemap.contains(nativeID) {
 			if decodedID != 0 {
@@ -353,8 +362,9 @@ func decodePagePayloadBody(r io.Reader, dst *page.Page, h PageHeader) error {
 		hyperlinkRemap.put(nativeID, decodedID)
 	}
 
-	if err := decodeGrid(dst, r, styleRemap, hyperlinkRemap); err != nil {
-		return err
+	hasPrompt, err := decodeGridPrompt(dst, r, styleRemap, hyperlinkRemap)
+	if err != nil {
+		return false, err
 	}
 
 	styleRemap.forEachSeen(func(_, id uint16) {
@@ -367,5 +377,5 @@ func decodePagePayloadBody(r io.Reader, dst *page.Page, h PageHeader) error {
 			dst.Hyperlinks.Release(id)
 		}
 	})
-	return nil
+	return hasPrompt, nil
 }

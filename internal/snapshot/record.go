@@ -100,10 +100,14 @@ var (
 
 func (h RecordHeader) encode(w io.Writer) error {
 	var buf [RecordHeaderLen]byte
+	h.put(&buf)
+	return writeAll(w, buf[:])
+}
+
+func (h RecordHeader) put(buf *[RecordHeaderLen]byte) {
 	binary.LittleEndian.PutUint16(buf[0:2], uint16(h.Tag))
 	binary.LittleEndian.PutUint32(buf[2:6], h.PayloadLen)
 	binary.LittleEndian.PutUint32(buf[6:10], h.CRC32C)
-	return writeAll(w, buf[:])
 }
 
 func decodeRecordHeader(r io.Reader) (RecordHeader, error) {
@@ -123,6 +127,7 @@ func decodeRecordHeader(r io.Reader) (RecordHeader, error) {
 type recordWriter struct {
 	dst       io.Writer
 	scratch   bytes.Buffer
+	header    [RecordHeaderLen]byte // memory for the header, which goes to dst
 	hasActive bool
 	activeTag RecordTag
 }
@@ -161,7 +166,8 @@ func (w *recordWriter) finish() error {
 		PayloadLen: payloadLen,
 		CRC32C:     crc,
 	}
-	if err := hdr.encode(w.dst); err != nil {
+	hdr.put(&w.header)
+	if err := writeAll(w.dst, w.header[:]); err != nil {
 		return err
 	}
 	return writeAll(w.dst, payload)

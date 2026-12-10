@@ -285,7 +285,7 @@ func (s SavedCursorPayload) toNative(cols, rows int) screen.SavedCursor {
 	}
 }
 
-func (s SavedCursorPayload) encode(w io.Writer) error {
+func (s SavedCursorPayload) encode(w *bytes.Buffer) error {
 	flagByte, err := s.Flags.toByte()
 	if err != nil {
 		return err
@@ -379,7 +379,7 @@ func screenHeaderFromScreen(s *screen.Screen, key screen.Key, pageCount uint16) 
 	}
 }
 
-func (h ScreenHeader) encode(w io.Writer) error {
+func (h ScreenHeader) encode(w *bytes.Buffer) error {
 	cursorFlagByte, err := h.CursorFlags.toByte()
 	if err != nil {
 		return err
@@ -437,7 +437,7 @@ func (h ScreenHeader) encode(w io.Writer) error {
 	for i, f := range h.KittyKeyboard.Flags {
 		kf[i] = byte(f)
 	}
-	if err := writeAll(w, kf[:]); err != nil {
+	if err := writeBytes(w, kf[:]); err != nil {
 		return err
 	}
 	if err := writeByte(w, byte(h.SemanticClick.Kind)); err != nil {
@@ -550,7 +550,7 @@ func decodeScreenHeader(r io.Reader) (ScreenHeader, error) {
 	}, nil
 }
 
-func encodeCursorHyperlink(h *page.Hyperlink, w io.Writer) error {
+func encodeCursorHyperlink(h *page.Hyperlink, w *bytes.Buffer) error {
 	if h == nil {
 		return writeByte(w, 0)
 	}
@@ -582,7 +582,7 @@ func decodeCursorHyperlink(r io.Reader) (*page.Hyperlink, error) {
 	return &h, nil
 }
 
-func encodeScreenPayload(s *screen.Screen, key screen.Key, pageCount uint16, w io.Writer) error {
+func encodeScreenPayload(s *screen.Screen, key screen.Key, pageCount uint16, w *bytes.Buffer) error {
 	if err := screenHeaderFromScreen(s, key, pageCount).encode(w); err != nil {
 		return err
 	}

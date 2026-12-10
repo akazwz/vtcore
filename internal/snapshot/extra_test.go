@@ -2,8 +2,11 @@ package snapshot
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"io"
+	"math/rand/v2"
+	"slices"
 	"strings"
 	"testing"
 
@@ -327,4 +330,80 @@ func TestRestoredOutputCursorDoesNotClearToTheEndOfTheLine(t *testing.T) {
 		t.Fatalf("restored cursor: content %v, clear EOL %v", rc.SemanticContent, rc.SemanticContentClearEOL)
 	}
 	d.Terminal.Index()
+}
+
+// TestRowOfFourByteCellsIsDecodedAsCellByCell checks that decodeRowFour does
+// what applyCell does for each cell of four bytes: the cells, the flags of the
+// row, and the references of the styles.
+func TestRowOfFourByteCellsIsDecodedAsCellByCell(t *testing.T) {
+	const cols = 200
+	rng := rand.New(rand.NewPCG(1, 2))
+	for round := range 200 {
+		pages := [2]*page.Page{}
+		remap := newIDRemap()
+		for i := range pages {
+			pages[i] = page.New(page.Capacity{Cols: cols, Rows: 1, Styles: 64})
+			for s := range 20 {
+				id, err := pages[i].Styles.Add(page.Style{Fg: page.PaletteColor(uint8(s + 1))})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if i == 0 && s%3 != 0 {
+					remap.put(uint16(s+1), id)
+				}
+			}
+		}
+		// Encoded styles 21-63 are not in the remap, as are some below.
+		// Styles go on for runs of cells, so that there are groups of eight
+		// with one style. Every other round has only plain text.
+		plain := round%2 == 0
+		style := uint32(0)
+		wire := make([]byte, 4*cols)
+		for x := range cols {
+			var w uint32
+			switch k := rng.IntN(16); {
+			case plain || k >= 4:
+				w = uint32('a'+rng.IntN(26)) << gridContentShift
+				if k == 15 {
+					w = uint32(0x7F00+rng.IntN(0x200)) << gridContentShift
+				}
+			case k == 0: // empty
+			case k == 1:
+				w = uint32(rng.IntN(4)) | uint32(rng.IntN(1<<24))<<gridContentShift
+			case k == 2:
+				w = page.KittyPlaceholder << gridContentShift
+			case k == 3:
+				w = 0xD800<<gridContentShift | 1
+			}
+			if rng.IntN(12) == 0 {
+				style = uint32(rng.IntN(min(64, 4+round%61)))
+			}
+			if w != 0 {
+				w |= style << gridStyleShift
+			}
+			binary.LittleEndian.PutUint32(wire[4*x:], w)
+		}
+
+		fast, slow := pages[0], pages[1]
+		fastRow, slowRow := fast.Row(0), slow.Row(0)
+		decodeRowFour(fast, fastRow, fast.Cells(fastRow), wire, &remap)
+		var noLinks idRemap
+		for x := range cols {
+			applyCell(slow, slowRow, slow.Cells(slowRow), x, uint64(binary.LittleEndian.Uint32(wire[4*x:])), &remap, &noLinks)
+		}
+		if *fastRow != *slowRow {
+			t.Fatalf("round %d: row %x, want %x", round, *fastRow, *slowRow)
+		}
+		if got, want := fast.Cells(fastRow), slow.Cells(slowRow); !slices.Equal(got, want) {
+			t.Fatalf("round %d: cells differ", round)
+		}
+		for id := range uint16(21) {
+			if id == 0 {
+				continue
+			}
+			if got, want := fast.Styles.RefCount(id), slow.Styles.RefCount(id); got != want {
+				t.Fatalf("round %d: style %d has %d references, want %d", round, id, got, want)
+			}
+		}
+	}
 }

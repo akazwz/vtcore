@@ -5,6 +5,7 @@
 package snapshot
 
 import (
+	"bytes"
 	"cmp"
 	"errors"
 	"io"
@@ -20,7 +21,7 @@ import (
 // ErrUnexpectedKittyKey means a Kitty graphics record names an unknown or mismatched screen key.
 var ErrUnexpectedKittyKey = errors.New("snapshot: unexpected kitty screen key")
 
-func encodeKittyKey(w io.Writer, key screen.Key) error {
+func encodeKittyKey(w *bytes.Buffer, key screen.Key) error {
 	return writeU16(w, uint16(key))
 }
 
@@ -536,7 +537,7 @@ func (p *kittyScreenPlan) encodePagePlacements(node *pagelist.Node, dst *recordW
 	return nil
 }
 
-func encodeKittyImage(w io.Writer, img *graphics.Image) error {
+func encodeKittyImage(w *bytes.Buffer, img *graphics.Image) error {
 	if err := writeU32(w, img.ID); err != nil {
 		return err
 	}
@@ -602,7 +603,7 @@ func encodeKittyImage(w io.Writer, img *graphics.Image) error {
 	return nil
 }
 
-func encodePlacementKey(w io.Writer, key graphics.PlacementKey) error {
+func encodePlacementKey(w *bytes.Buffer, key graphics.PlacementKey) error {
 	if err := writeU32(w, key.Image); err != nil {
 		return err
 	}
@@ -616,7 +617,7 @@ func encodePlacementKey(w io.Writer, key graphics.PlacementKey) error {
 	return writeU32(w, key.ID.ID)
 }
 
-func encodeKittyPlacement(w io.Writer, pl plannedPlacement, isStorage bool, firstResident uint32) error {
+func encodeKittyPlacement(w *bytes.Buffer, pl plannedPlacement, isStorage bool, firstResident uint32) error {
 	p := pl.placement
 	if err := encodePlacementKey(w, pl.key); err != nil {
 		return err
@@ -670,7 +671,7 @@ func encodeKittyPlacement(w io.Writer, pl plannedPlacement, isStorage bool, firs
 	return nil
 }
 
-func encodeKittyLoading(w io.Writer, loading *graphics.LoadingImage) error {
+func encodeKittyLoading(w *bytes.Buffer, loading *graphics.LoadingImage) error {
 	snap := loading.Snapshot()
 	img := &snap.Image
 	if err := writeU32(w, img.ID); err != nil {
@@ -790,7 +791,7 @@ func encodeKittyLoading(w io.Writer, loading *graphics.LoadingImage) error {
 	if err := writeU32(w, uint32(len(snap.Data))); err != nil {
 		return err
 	}
-	return writeAll(w, snap.Data)
+	return writeBytes(w, snap.Data)
 }
 
 func encodeKittyPayload(dst *recordWriter, key screen.Key, pl plannedPayload) error {
@@ -812,7 +813,7 @@ func encodeKittyPayload(dst *recordWriter, key screen.Key, pl plannedPayload) er
 		dst.cancel()
 		return err
 	}
-	if err := writeAll(w, data); err != nil {
+	if err := writeBytes(w, data); err != nil {
 		dst.cancel()
 		return err
 	}

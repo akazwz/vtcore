@@ -5,6 +5,7 @@
 package snapshot
 
 import (
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"io"
@@ -31,11 +32,11 @@ type HistoryHeader struct {
 	PageCount uint32
 }
 
-func (h HistoryHeader) encode(w io.Writer) error {
+func (h HistoryHeader) encode(w *bytes.Buffer) error {
 	var buf [historyHeaderLen]byte
 	binary.LittleEndian.PutUint16(buf[0:2], uint16(h.Key))
 	binary.LittleEndian.PutUint32(buf[2:6], h.PageCount)
-	return writeAll(w, buf[:])
+	return writeBytes(w, buf[:])
 }
 
 func decodeHistoryHeader(r io.Reader) (HistoryHeader, error) {
@@ -102,7 +103,10 @@ func decodeHistoryPage(r io.Reader, hdr RecordHeader, s *screen.Screen, opts His
 		return 0, err
 	}
 	rows := int(alloc.Page().Size.Rows)
-	hasPrompt := pageHasSemanticPrompt(alloc.Page())
+	hasPrompt := dec.hasPrompt
+	if page.SlowChecks {
+		assert(hasPrompt == pageHasSemanticPrompt(alloc.Page()))
+	}
 	if err := alloc.Prepend(opts.Compress); err != nil {
 		return 0, err
 	}

@@ -5,6 +5,7 @@
 package snapshot
 
 import (
+	"encoding/binary"
 	"errors"
 	"io"
 )
@@ -29,10 +30,10 @@ var (
 )
 
 func encodeEnvelope(w io.Writer) error {
-	if err := writeAll(w, []byte(Magic)); err != nil {
-		return err
-	}
-	return writeU16(w, Version)
+	var b [len(Magic) + 2]byte
+	copy(b[:], Magic)
+	binary.LittleEndian.PutUint16(b[len(Magic):], Version)
+	return writeAll(w, b[:])
 }
 
 func decodeEnvelope(r io.Reader) error {

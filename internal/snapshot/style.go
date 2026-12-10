@@ -5,6 +5,7 @@
 package snapshot
 
 import (
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"io"
@@ -74,10 +75,10 @@ func encodeStyleBuf(dst *[styleEncodedLen]byte, s page.Style) {
 	binary.LittleEndian.PutUint16(dst[12:14], flags)
 }
 
-func encodeStyle(s page.Style, w io.Writer) error {
+func encodeStyle(s page.Style, w *bytes.Buffer) error {
 	var buf [styleEncodedLen]byte
 	encodeStyleBuf(&buf, s)
-	return writeAll(w, buf[:])
+	return writeBytes(w, buf[:])
 }
 
 func decodeStyle(r io.Reader) (page.Style, error) {

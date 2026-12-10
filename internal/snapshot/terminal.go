@@ -5,6 +5,7 @@
 package snapshot
 
 import (
+	"bytes"
 	"errors"
 	"io"
 	"math"
@@ -208,10 +209,10 @@ func encodeBoolByte(v bool) byte {
 	return 0
 }
 
-func encodeRGB(c color.RGB, w io.Writer) error {
+func encodeRGB(c color.RGB, w *bytes.Buffer) error {
 	var buf [3]byte
 	buf[0], buf[1], buf[2] = c.R, c.G, c.B
-	return writeAll(w, buf[:])
+	return writeBytes(w, buf[:])
 }
 
 func decodeRGB(r io.Reader) (color.RGB, error) {
@@ -222,7 +223,7 @@ func decodeRGB(r io.Reader) (color.RGB, error) {
 	return color.RGB{R: buf[0], G: buf[1], B: buf[2]}, nil
 }
 
-func encodeDynamicRGB(v color.DynamicRGB, w io.Writer) error {
+func encodeDynamicRGB(v color.DynamicRGB, w *bytes.Buffer) error {
 	var buf [8]byte
 	if v.HasDefault {
 		buf[0] = 1
@@ -232,7 +233,7 @@ func encodeDynamicRGB(v color.DynamicRGB, w io.Writer) error {
 		buf[4] = 1
 		buf[5], buf[6], buf[7] = v.Override.R, v.Override.G, v.Override.B
 	}
-	return writeAll(w, buf[:])
+	return writeBytes(w, buf[:])
 }
 
 func decodeDynamicRGB(r io.Reader) (color.DynamicRGB, error) {
@@ -282,7 +283,7 @@ func nativeScrollbackLimit(v *uint64) *int {
 	return &n
 }
 
-func (h TerminalHeader) encode(w io.Writer) error {
+func (h TerminalHeader) encode(w *bytes.Buffer) error {
 	if err := h.validate(); err != nil {
 		return err
 	}
@@ -629,7 +630,7 @@ func encodeTerminalPayload(
 	ts *tabstops.Stops,
 	pal *color.DynamicPalette,
 	pwd, title string,
-	w io.Writer,
+	w *bytes.Buffer,
 ) error {
 	if err := h.validate(); err != nil {
 		return err
@@ -684,7 +685,7 @@ func encodeTerminalPayload(
 		}
 		maskBytes[byteIdx] = raw
 	}
-	if err := writeAll(w, maskBytes[:]); err != nil {
+	if err := writeBytes(w, maskBytes[:]); err != nil {
 		return err
 	}
 	for i := range 256 {
@@ -698,13 +699,13 @@ func encodeTerminalPayload(
 	if err := writeU32(w, uint32(len(pwd))); err != nil {
 		return err
 	}
-	if err := writeAll(w, []byte(pwd)); err != nil {
+	if err := writeString(w, pwd); err != nil {
 		return err
 	}
 	if err := writeU32(w, uint32(len(title))); err != nil {
 		return err
 	}
-	return writeAll(w, []byte(title))
+	return writeString(w, title)
 }
 
 func decodeTerminalPayload(r io.Reader) (decodedTerminalPayload, error) {

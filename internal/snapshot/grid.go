@@ -5,11 +5,13 @@
 package snapshot
 
 import (
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"io"
 	"math"
 	"math/bits"
+	"slices"
 	"sync"
 
 	"github.com/akazwz/vtcore/internal/page"
@@ -96,116 +98,39 @@ func cellWireBits(c page.Cell, linkID page.HyperlinkID) uint64 {
 	return word
 }
 
+// scanRow returns the number of cells up to the last that is not zero, and the
+// bits of all of them.
 func scanRow(cells []page.Cell) (count int, wordOr uint64) {
-	count = len(cells)
-	for count > 0 && cells[count-1].IsZero() {
-		count--
-	}
-	for i := range count {
-		wordOr |= uint64(cells[i])
+	count = page.LastNonZero(cells)
+	for _, c := range cells[:count] {
+		wordOr |= uint64(c)
 	}
 	return count, wordOr
 }
 
-func encodeGrid(p *page.Page, w io.Writer) error {
-	// Both escape to the writer: declared here, they are made once a page.
-	var chunk [1024]byte
-	var hdr [3]byte
+func encodeGrid(p *page.Page, w *bytes.Buffer) error {
+	// Rows are appended to the free memory of the payload. When it runs out,
+	// what is there is committed with Write, a copy onto itself, and the
+	// payload grows as for a Write of the row.
+	b := w.AvailableBuffer()
 	for y := range int(p.Size.Rows) {
 		row := p.Row(y)
 		cells := p.Cells(row)
 		count, wordOr := scanRow(cells)
-
 		if wordOr&gridWideMask != 0 {
-			for x := range count {
-				switch cells[x].Wide() {
-				case page.Narrow:
-				case page.WideChar:
-					if x+1 == len(cells) || cells[x+1].Wide() != page.SpacerTail {
-						return ErrInvalidWideCell
-					}
-				case page.SpacerTail:
-					if x == 0 || cells[x-1].Wide() != page.WideChar {
-						return ErrInvalidWideCell
-					}
-				case page.SpacerHead:
-					if x+1 != len(cells) || !row.Wrap() {
-						return ErrInvalidWideCell
-					}
-				}
+			if err := checkWide(row, cells, count); err != nil {
+				return err
 			}
 		}
-
 		width := selectEncodedWidth(wordOr)
-		hdr[0] = encodeRowFlags(row, width)
-		binary.LittleEndian.PutUint16(hdr[1:3], uint16(count))
-		if err := writeAll(w, hdr[:]); err != nil {
-			return err
+		if n := 3 + count*width.size(); cap(b)-len(b) < n {
+			w.Write(b)
+			w.Grow(n)
+			b = w.AvailableBuffer()
 		}
-		if count == 0 {
-			continue
-		}
-
-		switch width {
-		case gridWidthOne:
-			for i := 0; i < count; {
-				n := min(count-i, len(chunk))
-				for j := range n {
-					chunk[j] = byte(uint64(cells[i+j]) >> gridContentShift)
-				}
-				if err := writeAll(w, chunk[:n]); err != nil {
-					return err
-				}
-				i += n
-			}
-		case gridWidthTwo:
-			const maxPerChunk = len(chunk) / 2
-			for i := 0; i < count; {
-				n := min(count-i, maxPerChunk)
-				for j := range n {
-					binary.LittleEndian.PutUint16(chunk[j*2:j*2+2], uint16(uint64(cells[i+j])>>gridContentShift))
-				}
-				if err := writeAll(w, chunk[:n*2]); err != nil {
-					return err
-				}
-				i += n
-			}
-		case gridWidthFour:
-			const maxPerChunk = len(chunk) / 4
-			for i := 0; i < count; {
-				n := min(count-i, maxPerChunk)
-				for j := range n {
-					binary.LittleEndian.PutUint32(chunk[j*4:j*4+4], uint32(cells[i+j]))
-				}
-				if err := writeAll(w, chunk[:n*4]); err != nil {
-					return err
-				}
-				i += n
-			}
-		case gridWidthEight:
-			const maxPerChunk = len(chunk) / 8
-			for i := 0; i < count; {
-				n := min(count-i, maxPerChunk)
-				for j := range n {
-					x := i + j
-					c := cells[x]
-					var linkID page.HyperlinkID
-					if c.Hyperlink() {
-						id, ok := p.LookupHyperlink(row, x)
-						if !ok {
-							panic("snapshot: hyperlink cell missing entry")
-						}
-						linkID = id
-					}
-					binary.LittleEndian.PutUint64(chunk[j*8:j*8+8], cellWireBits(c, linkID))
-				}
-				if err := writeAll(w, chunk[:n*8]); err != nil {
-					return err
-				}
-				i += n
-			}
-		}
+		b = appendRow(b, p, row, cells[:count], width)
 	}
+	w.Write(b)
 
 	if err := encodeGraphemes(p, w); err != nil {
 		return err
@@ -214,7 +139,76 @@ func encodeGrid(p *page.Page, w io.Writer) error {
 	return nil
 }
 
-func encodeGraphemes(p *page.Page, w io.Writer) error {
+// checkWide checks that the wide characters of the first count cells have
+// their spacers.
+func checkWide(row *page.Row, cells []page.Cell, count int) error {
+	for x := range count {
+		switch cells[x].Wide() {
+		case page.Narrow:
+		case page.WideChar:
+			if x+1 == len(cells) || cells[x+1].Wide() != page.SpacerTail {
+				return ErrInvalidWideCell
+			}
+		case page.SpacerTail:
+			if x == 0 || cells[x-1].Wide() != page.WideChar {
+				return ErrInvalidWideCell
+			}
+		case page.SpacerHead:
+			if x+1 != len(cells) || !row.Wrap() {
+				return ErrInvalidWideCell
+			}
+		}
+	}
+	return nil
+}
+
+// appendRow appends a row: its header, and its cells up to the last that is not
+// zero, in a width that holds them all.
+func appendRow(b []byte, p *page.Page, row *page.Row, cells []page.Cell, width gridEncodedWidth) []byte {
+	b = append(b, encodeRowFlags(row, width))
+	b = binary.LittleEndian.AppendUint16(b, uint16(len(cells)))
+	if len(cells) == 0 {
+		return b
+	}
+
+	start := len(b)
+	n := len(cells) * width.size()
+	b = slices.Grow(b, n)[:start+n]
+	dst := b[start:]
+	switch width {
+	case gridWidthOne:
+		dst = dst[:len(cells)]
+		for i, c := range cells {
+			dst[i] = byte(uint64(c) >> gridContentShift)
+		}
+	case gridWidthTwo:
+		for _, c := range cells {
+			binary.LittleEndian.PutUint16(dst, uint16(uint64(c)>>gridContentShift))
+			dst = dst[2:]
+		}
+	case gridWidthFour:
+		for _, c := range cells {
+			binary.LittleEndian.PutUint32(dst, uint32(c))
+			dst = dst[4:]
+		}
+	case gridWidthEight:
+		for x, c := range cells {
+			var linkID page.HyperlinkID
+			if c.Hyperlink() {
+				id, ok := p.LookupHyperlink(row, x)
+				if !ok {
+					panic("snapshot: hyperlink cell missing entry")
+				}
+				linkID = id
+			}
+			binary.LittleEndian.PutUint64(dst, cellWireBits(c, linkID))
+			dst = dst[8:]
+		}
+	}
+	return b
+}
+
+func encodeGraphemes(p *page.Page, w *bytes.Buffer) error {
 	entries := p.GraphemeCount()
 	if err := writeU32(w, uint32(entries)); err != nil {
 		return err
@@ -244,7 +238,7 @@ func encodeGraphemes(p *page.Page, w io.Writer) error {
 
 			needed := 6 + len(cps)*4
 			if len(buf)-used < needed {
-				if err := writeAll(w, buf[:used]); err != nil {
+				if err := writeBytes(w, buf[:used]); err != nil {
 					return err
 				}
 				used = 0
@@ -278,7 +272,7 @@ func encodeGraphemes(p *page.Page, w io.Writer) error {
 		}
 	}
 	if used > 0 {
-		if err := writeAll(w, buf[:used]); err != nil {
+		if err := writeBytes(w, buf[:used]); err != nil {
 			return err
 		}
 	}
@@ -355,12 +349,41 @@ func (m *idRemap) forEachSeen(fn func(encoded, native uint16)) {
 }
 
 func decodeGrid(p *page.Page, r io.Reader, styleRemap, hyperlinkRemap *idRemap) error {
-	// Both escape to the reader: declared here, they are made once a page.
-	var chunk [1024]byte
-	var hdr [3]byte
+	_, err := decodeGridPrompt(p, r, styleRemap, hyperlinkRemap)
+	return err
+}
+
+// gridReader hands out the bytes of rows: from memory without a copy if the
+// payload is there, otherwise read into a buffer.
+type gridReader struct {
+	mem *memReader
+	r   io.Reader
+	buf []byte
+}
+
+func (g *gridReader) next(n int) ([]byte, error) {
+	if g.mem != nil {
+		return g.mem.next(n)
+	}
+	if cap(g.buf) < n {
+		g.buf = make([]byte, max(n, 1024))
+	}
+	b := g.buf[:n]
+	return b, readFull(g.r, b)
+}
+
+// decodeGridPrompt decodes the rows, and reports whether one of them is a
+// prompt or has prompt content (see pageHasSemanticPrompt), which it finds
+// while decoding.
+func decodeGridPrompt(p *page.Page, r io.Reader, styleRemap, hyperlinkRemap *idRemap) (hasPrompt bool, _ error) {
+	g := gridReader{r: r}
+	if m, ok := r.(*memReader); ok {
+		g.mem = m
+	}
 	for y := range int(p.Size.Rows) {
-		if err := readFull(r, hdr[:]); err != nil {
-			return err
+		hdr, err := g.next(3)
+		if err != nil {
+			return false, err
 		}
 		flags := hdr[0]
 		count := int(binary.LittleEndian.Uint16(hdr[1:3]))
@@ -378,71 +401,47 @@ func decodeGrid(p *page.Page, r io.Reader, styleRemap, hyperlinkRemap *idRemap) 
 		} else {
 			row.SetSemanticPrompt(page.PromptNone)
 		}
+		if row.SemanticPrompt() != page.PromptNone {
+			hasPrompt = true
+		}
 
 		cells := p.Cells(row)
 		if count > len(cells) {
-			return ErrInvalidRowCellCount
+			return false, ErrInvalidRowCellCount
 		}
 		if count == 0 {
 			continue
 		}
 
 		width := gridEncodedWidth((flags >> 4) & 3)
+		b, err := g.next(count * width.size())
+		if err != nil {
+			return false, err
+		}
 		switch width {
 		case gridWidthOne:
-			for i := 0; i < count; {
-				n := min(count-i, len(chunk))
-				if err := readFull(r, chunk[:n]); err != nil {
-					return err
-				}
-				for j := range n {
-					cells[i+j] = page.Cell(uint64(chunk[j]) << gridContentShift)
-				}
-				i += n
+			b = b[:count]
+			for j, c := range b {
+				cells[j] = page.Cell(uint64(c) << gridContentShift)
 			}
 		case gridWidthTwo:
-			const maxPerChunk = len(chunk) / 2
-			for i := 0; i < count; {
-				n := min(count-i, maxPerChunk)
-				if err := readFull(r, chunk[:n*2]); err != nil {
-					return err
+			for j := range cells[:count] {
+				cp := uint32(binary.LittleEndian.Uint16(b))
+				b = b[2:]
+				if !validScalar(cp) {
+					cp = 0xFFFD
 				}
-				for j := range n {
-					cp := uint32(binary.LittleEndian.Uint16(chunk[j*2 : j*2+2]))
-					if !validScalar(cp) {
-						cp = 0xFFFD
-					}
-					cells[i+j] = page.Cell(uint64(cp) << gridContentShift)
-				}
-				i += n
+				cells[j] = page.Cell(uint64(cp) << gridContentShift)
 			}
 		case gridWidthFour:
-			const maxPerChunk = len(chunk) / 4
-			for i := 0; i < count; {
-				n := min(count-i, maxPerChunk)
-				if err := readFull(r, chunk[:n*4]); err != nil {
-					return err
-				}
-				for j := range n {
-					bitsWire := uint64(binary.LittleEndian.Uint32(chunk[j*4 : j*4+4]))
-					applyCell(p, row, cells, i+j, bitsWire, styleRemap, hyperlinkRemap)
-				}
-				i += n
-			}
+			decodeRowFour(p, row, cells[:count], b, styleRemap)
 		case gridWidthEight:
-			const maxPerChunk = len(chunk) / 8
 			var rowOr uint64
-			for i := 0; i < count; {
-				n := min(count-i, maxPerChunk)
-				if err := readFull(r, chunk[:n*8]); err != nil {
-					return err
-				}
-				for j := range n {
-					bitsWire := binary.LittleEndian.Uint64(chunk[j*8 : j*8+8])
-					rowOr |= bitsWire
-					applyCell(p, row, cells, i+j, bitsWire, styleRemap, hyperlinkRemap)
-				}
-				i += n
+			for j := range count {
+				bitsWire := binary.LittleEndian.Uint64(b)
+				b = b[8:]
+				rowOr |= bitsWire
+				applyCell(p, row, cells, j, bitsWire, styleRemap, hyperlinkRemap)
 			}
 			if rowOr&gridWideMask != 0 {
 				for x := range count {
@@ -452,10 +451,148 @@ func decodeGrid(p *page.Page, r io.Reader, styleRemap, hyperlinkRemap *idRemap) 
 			if count < len(cells) && cells[count-1].Wide() == page.WideChar {
 				cells[count-1].SetWide(page.Narrow)
 			}
+			// Only these cells have the bits of semantic content.
+			if !hasPrompt && rowOr&gridSemanticMask != 0 {
+				for _, c := range cells[:count] {
+					if c.SemanticContent() == page.SemanticPromptContent {
+						hasPrompt = true
+						break
+					}
+				}
+			}
 		}
 	}
 
-	return decodeGraphemes(p, r)
+	return hasPrompt, decodeGraphemes(p, r)
+}
+
+// decodeRowFour decodes cells of four bytes, which is what applyCell does for
+// them: they only have a tag, content, and a style below 64. Adjacent cells
+// mostly have the same style, so its ID is mapped once for a run of them, and
+// their references are taken at once. Groups of eight cells that only need
+// their style mapped are decoded together.
+func decodeRowFour(p *page.Page, row *page.Row, cells []page.Cell, b []byte, styleRemap *idRemap) {
+	r := styleRun{p: p, remap: styleRemap}
+	j := 0
+	for ; j+8 <= len(cells) && len(b) >= 32; j += 8 {
+		x0 := binary.LittleEndian.Uint64(b[0:])
+		x1 := binary.LittleEndian.Uint64(b[8:])
+		x2 := binary.LittleEndian.Uint64(b[16:])
+		x3 := binary.LittleEndian.Uint64(b[24:])
+		e := uint16(uint32(x0) >> gridStyleShift)
+		style := uint64(e)<<gridStyleShift | uint64(e)<<(32+gridStyleShift)
+		if (x0|x1|x2|x3)&groupSlowBits != 0 ||
+			((x0^style)|(x1^style)|(x2^style)|(x3^style))&groupStyleBits != 0 {
+			// Not a group: one by one.
+			for k := range 8 {
+				cells[j+k] = r.cell(row, binary.LittleEndian.Uint32(b[4*k:]))
+			}
+			b = b[32:]
+			continue
+		}
+		b = b[32:]
+		if e != r.encoded {
+			r.set(e)
+		}
+		const content = 1<<gridStyleShift - 1
+		c := cells[j : j+8 : j+8]
+		c[0] = page.Cell(x0&content | r.bits)
+		c[1] = page.Cell(x0>>32&content | r.bits)
+		c[2] = page.Cell(x1&content | r.bits)
+		c[3] = page.Cell(x1>>32&content | r.bits)
+		c[4] = page.Cell(x2&content | r.bits)
+		c[5] = page.Cell(x2>>32&content | r.bits)
+		c[6] = page.Cell(x3&content | r.bits)
+		c[7] = page.Cell(x3>>32&content | r.bits)
+		if r.native != 0 {
+			r.uses += 8
+		}
+	}
+	for ; j < len(cells); j++ {
+		cells[j] = r.cell(row, binary.LittleEndian.Uint32(b))
+		b = b[4:]
+	}
+	r.flush()
+	if r.styled {
+		row.SetStyled(true)
+	}
+}
+
+// In two cells of four bytes in a word, the bits of a tag and of a codepoint
+// from 0x8000 (which may be invalid or a placeholder), and of the style.
+const (
+	groupSlowBits  = 0x03FE0003_03FE0003
+	groupStyleBits = 0xFC000000_FC000000
+)
+
+// styleRun maps the style of a run of cells, and counts their references.
+type styleRun struct {
+	p     *page.Page
+	remap *idRemap
+
+	encoded uint16 // the style of the run
+	native  uint16 // what it is mapped to
+	bits    uint64 // native in the bits of a cell
+	uses    uint16 // references of the run not taken yet
+	styled  bool   // whether a cell has a style
+}
+
+// set starts a run of another style.
+func (r *styleRun) set(e uint16) {
+	r.flush()
+	r.encoded = e
+	r.native = 0
+	if e != 0 {
+		r.native = r.remap.get(e)
+	}
+	r.bits = uint64(r.native) << gridStyleShift
+	if r.native != 0 {
+		r.styled = true
+	}
+}
+
+// flush takes the references of the run.
+func (r *styleRun) flush() {
+	if r.uses > 0 {
+		r.p.Styles.UseMultiple(r.native, r.uses)
+		r.uses = 0
+	}
+}
+
+// cell decodes a cell of four bytes, as applyCell.
+func (r *styleRun) cell(row *page.Row, w uint32) page.Cell {
+	const tagMask = uint32(gridKindMask)
+	const contentMask = uint32(gridContentMask)
+	if w == 0 {
+		return 0
+	}
+	switch page.ContentTag(w & tagMask) {
+	case page.ContentCodepoint, page.ContentGrapheme:
+		w &^= tagMask
+		cp := (w & contentMask) >> gridContentShift
+		if !validScalar(cp) {
+			cp = 0xFFFD
+			w = w&^contentMask | cp<<gridContentShift
+		}
+		if cp == page.KittyPlaceholder {
+			row.SetKittyVirtualPlaceholder(true)
+		}
+	case page.ContentBgPalette:
+		w &^= contentMask &^ (0xFF << gridContentShift)
+	case page.ContentBgRGB:
+	}
+
+	e := uint16(w >> gridStyleShift)
+	if e == 0 {
+		return page.Cell(w)
+	}
+	if e != r.encoded {
+		r.set(e)
+	}
+	if r.native != 0 {
+		r.uses++
+	}
+	return page.Cell(uint64(w)&^gridStyleMask | r.bits)
 }
 
 func applyCell(

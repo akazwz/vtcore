@@ -6,6 +6,7 @@
 package snapshot
 
 import (
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"io"
@@ -31,32 +32,69 @@ func writeAll(w io.Writer, b []byte) error {
 	return nil
 }
 
-func writeByte(w io.Writer, v byte) error {
-	var buf [1]byte
-	buf[0] = v
-	return writeAll(w, buf[:])
+// The functions below write to a record payload, which is in memory. They do
+// not fail, and what they are given does not escape.
+
+func writeBytes(w *bytes.Buffer, b []byte) error {
+	w.Write(b)
+	return nil
 }
 
-func writeU16(w io.Writer, v uint16) error {
+func writeString(w *bytes.Buffer, s string) error {
+	w.WriteString(s)
+	return nil
+}
+
+func writeByte(w *bytes.Buffer, v byte) error {
+	w.WriteByte(v)
+	return nil
+}
+
+func writeU16(w *bytes.Buffer, v uint16) error {
 	var buf [2]byte
 	binary.LittleEndian.PutUint16(buf[:], v)
-	return writeAll(w, buf[:])
+	return writeBytes(w, buf[:])
 }
 
-func writeU32(w io.Writer, v uint32) error {
+func writeU32(w *bytes.Buffer, v uint32) error {
 	var buf [4]byte
 	binary.LittleEndian.PutUint32(buf[:], v)
-	return writeAll(w, buf[:])
+	return writeBytes(w, buf[:])
 }
 
-func writeI32(w io.Writer, v int32) error {
+func writeI32(w *bytes.Buffer, v int32) error {
 	return writeU32(w, uint32(v))
 }
 
-func writeU64(w io.Writer, v uint64) error {
+func writeU64(w *bytes.Buffer, v uint64) error {
 	var buf [8]byte
 	binary.LittleEndian.PutUint64(buf[:], v)
-	return writeAll(w, buf[:])
+	return writeBytes(w, buf[:])
+}
+
+// memReader reads bytes that are in memory, like bytes.Reader. next also
+// hands them out without a copy.
+type memReader struct{ b []byte }
+
+func (r *memReader) Read(p []byte) (int, error) {
+	if len(r.b) == 0 {
+		return 0, io.EOF
+	}
+	n := copy(p, r.b)
+	r.b = r.b[n:]
+	return n, nil
+}
+
+// next returns the next n bytes, which stay valid. If there are less, it
+// fails as readFull does.
+func (r *memReader) next(n int) ([]byte, error) {
+	if n > len(r.b) {
+		r.b = r.b[len(r.b):]
+		return nil, io.ErrUnexpectedEOF
+	}
+	b := r.b[:n:n]
+	r.b = r.b[n:]
+	return b, nil
 }
 
 // readFull reads exactly len(buf) bytes from r. Any premature EOF (including
