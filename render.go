@@ -111,7 +111,10 @@ func (r RenderRow) Cell(x int) Cell {
 	in := r.inner
 	raw := in.RawCells[x]
 	var out Cell
-	fillCell(&out, raw, &in.Styles[x])
+	out.Width = int(cellWidths[raw.Wide()&3])
+	if raw.StyleID() != 0 || raw.ContentTag() >= page.ContentBgPalette {
+		fillStyle(&out, raw, &in.Styles[x])
+	}
 	if cp := raw.Codepoint(); cp != 0 {
 		out.Text = cellText(cp, in.Graphemes[x])
 	}
@@ -124,8 +127,10 @@ func (r RenderRow) Cell(x int) Cell {
 func (r RenderRow) AppendCell(dst []byte, x int, c *Cell) []byte {
 	in := r.inner
 	raw := in.RawCells[x]
-	*c = Cell{}
-	fillCell(c, raw, &in.Styles[x])
+	*c = Cell{Width: int(cellWidths[raw.Wide()&3])}
+	if raw.StyleID() != 0 || raw.ContentTag() >= page.ContentBgPalette {
+		fillStyle(c, raw, &in.Styles[x])
+	}
 	cp := raw.Codepoint()
 	if cp == 0 {
 		return dst
@@ -141,15 +146,14 @@ func (r RenderRow) AppendCell(dst []byte, x int, c *Cell) []byte {
 	return dst
 }
 
-// fillCell puts a cell's width and style in out, which is zero. The style of
-// the cell is only read if it has one.
-func fillCell(out *Cell, raw page.Cell, style *page.Style) {
-	switch raw.Wide() {
-	case page.Narrow:
-		out.Width = 1
-	case page.WideChar:
-		out.Width = 2
-	}
+// cellWidths is the Width of a cell by its role for wide characters: spacers
+// have none.
+var cellWidths = [4]int8{page.Narrow: 1, page.WideChar: 2}
+
+// fillStyle puts the style of a cell with a style or a background in out,
+// whose Style is zero. Most cells have neither, so the callers test that
+// themselves: a call is more than the inliner allows.
+func fillStyle(out *Cell, raw page.Cell, style *page.Style) {
 	if raw.StyleID() != 0 {
 		out.Style = styleOf(*style)
 	}
