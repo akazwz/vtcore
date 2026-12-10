@@ -32,53 +32,66 @@ go test -run=^$ -bench=. -benchmem -count=5 .
 
 ## 性能（2026-12-10）
 
-条件：宁波 wuyu-ngb-01（Xeon Platinum 8259CL），Go 1.27.5，`GOAMD64=v1`，`page.SlowChecks` 关；`bench_test.go` 的 22 项。改前（`9ebbd22`）改后两个测试二进制在同一个核上逐项交替，每项 12 轮（`-benchtime=1s`），8 项一组分在核 32–39 上同时跑；取中位数，Mann-Whitney U 检验。另一颗 CPU 的同一节点上有别的编译任务（1 分钟负载约 5），交替抵消漂移，但绝对值和 terminal-rs 的 `docs/bench.md`（核 12–15）的 Go 数相差 -2% 到 +18%，所以“与 Rust 的比值”按 bench.md 的 Go 数乘以这里的改后/改前换算。
+条件：宁波 wuyu-ngb-01（Xeon Platinum 8259CL），Go 1.27.5，`GOAMD64=v1`，`page.SlowChecks` 关；`bench_test.go` 的 22 项。改前（`9ebbd22`）改后两个测试二进制在同一个核上逐项交替，每项 12 轮（`-benchtime=1s`），8 项一组分在核 32–39 上同时跑；取中位数，Mann-Whitney U 检验。同一节点上有别的编译任务，交替抵消漂移，但绝对值和 terminal-rs 的 `docs/bench.md`（核 12–15）的 Go 数有出入，所以“与 Rust 的比值”按 bench.md 的 Go 数乘以这里的改后/改前换算。
 
 | 基准 | 改前 | 改后 | 变化 | 分配次数 改前 → 改后 | Go/Rust 耗时比 改前 → 改后 |
 | --- | --- | --- | --- | --- | --- |
-| WriteASCII | 19.56 µs | 15.38 µs | -21.4% | 0 → 0 | 2.06 → 1.62 |
-| WriteUTF8Wide | 45.84 µs | 43.39 µs | -5.3% | 0 → 0 | 1.53 → 1.45 |
-| WriteSGRHeavy | 77.55 µs | 61.73 µs | -20.4% | 0 → 0 | 2.08 → 1.66 |
-| RenderStateUpdatePartial | 401.3 ns | 370.0 ns | -7.8% | 0 → 0 | 1.49 → 1.37 |
-| RenderRowCells/Cell | 51.22 µs | 30.63 µs | -40.2% | 644 → 115 | 2.50 → 1.50 |
-| RenderRowCells/AppendCell | 36.34 µs | 20.39 µs | -43.9% | 0 → 0 | 1.57 → 0.88 |
-| SnapshotEncodeDecode | 361.3 µs | 342.1 µs | -5.3% | 801 → 468 | 2.20 → 2.08 |
-| WriteSmallChunks/15 | 41.02 ms | 37.57 ms | -8.4% | 0 → 0 | 1.64 → 1.51 |
-| WriteSmallChunks/4096 | 32.40 ms | 29.26 ms | -9.7% | 0 → 0 | 1.50 → 1.35 |
-| WriteScrollbackFull | 13.94 ms | 11.55 ms | -17.2% | 0 → 0 | 1.86 → 1.54 |
+| WriteASCII | 21.07 µs | 15.58 µs | -26.0% | 0 → 0 | 2.06 → 1.52 |
+| WriteUTF8Wide | 45.85 µs | 43.59 µs | -4.9% | 0 → 0 | 1.53 → 1.45 |
+| WriteSGRHeavy | 77.74 µs | 63.33 µs | -18.5% | 0 → 0 | 2.08 → 1.69 |
+| RenderStateUpdatePartial | 400.4 ns | 370.7 ns | -7.4% | 0 → 0 | 1.49 → 1.38 |
+| RenderRowCells/Cell | 51.24 µs | 27.58 µs | -46.2% | 644 → 115 | 2.50 → 1.35 |
+| RenderRowCells/AppendCell | 36.36 µs | 15.79 µs | -56.6% | 0 → 0 | 1.57 → 0.68 |
+| SnapshotEncodeDecode | 363.0 µs | 296.4 µs | -18.3% | 801 → 115 | 2.20 → 1.79 |
+| WriteSmallChunks/15 | 41.35 ms | 37.86 ms | -8.4% | 0 → 0 | 1.64 → 1.51 |
+| WriteSmallChunks/4096 | 32.64 ms | 29.38 ms | -10.0% | 0 → 0 | 1.50 → 1.35 |
+| WriteScrollbackFull | 13.99 ms | 11.54 ms | -17.5% | 0 → 0 | 1.86 → 1.53 |
 | WriteTUIRedraw/Whole | 2.66 ms | 2.33 ms | -12.3% | 0 → 0 | 1.44 → 1.26 |
-| WriteTUIRedraw/15 | 3.49 ms | 3.14 ms | -9.8% | 0 → 0 | 1.42 → 1.28 |
-| TUIFrame | 537.6 µs | 452.0 µs | -15.9% | 0 → 0 | 1.63 → 1.37 |
-| SnapshotEncodeFull | 4.21 ms | 4.00 ms | -5.0% | 773 → 66 | 2.17 → 2.07 |
-| SnapshotDecodeFull/Plain | 15.35 ms | 7.59 ms | -50.5% | 1931 → 1847 | 3.01 → 1.49 |
-| SnapshotDecodeFull/CompressHistory | 26.69 ms | 17.24 ms | -35.4% | 1980 → 1896 | 2.15 → 1.39 |
-| ReadCompressedScrollback/Snapshot | 10.52 ms | 9.36 ms | -11.1% | 773 → 66 | 1.77 → 1.57 |
-| ReadCompressedScrollback/Text | 74.87 ms | 10.55 ms | -85.9% | 1,391,610 → 36 | 7.21 → 1.02 |
-| ReadCompressedScrollback/SelectedText | 19.56 ms | 11.04 ms | -43.6% | 82 → 79 | 2.17 → 1.22 |
-| CompressScrollback | 11.99 ms | 10.46 ms | -12.7% | 42 → 43（GC 时机；关掉 GC 两边都是 41） | 1.62 → 1.41 |
-| SearchTyping | 289.1 ms | 153.0 ms | -47.1% | 202,024 → 201,823（93.2 → 86.7 MB） | 2.03 → 1.08 |
-| SearchOutput | 575.4 µs | 200.6 µs | -65.1% | 66 → 65 | 2.25 → 0.79 |
+| WriteTUIRedraw/15 | 3.50 ms | 3.14 ms | -10.3% | 0 → 0 | 1.42 → 1.28 |
+| TUIFrame | 537.1 µs | 449.4 µs | -16.3% | 0 → 0 | 1.63 → 1.36 |
+| SnapshotEncodeFull | 4.32 ms | 2.35 ms | -45.7% | 773 → 6（310 KB → 208 B） | 2.17 → 1.18 |
+| SnapshotDecodeFull/Plain | 15.27 ms | 7.35 ms | -51.9% | 1931 → 1135 | 3.01 → 1.45 |
+| SnapshotDecodeFull/CompressHistory | 26.67 ms | 15.31 ms | -42.6% | 1980 → 1184 | 2.15 → 1.24 |
+| ReadCompressedScrollback/Snapshot | 10.54 ms | 6.75 ms | -35.9% | 773 → 6 | 1.77 → 1.13 |
+| ReadCompressedScrollback/Text | 74.28 ms | 9.28 ms | -87.5% | 1,391,610 → 36 | 7.21 → 0.90 |
+| ReadCompressedScrollback/SelectedText | 19.41 ms | 9.34 ms | -51.9% | 82 → 78 | 2.17 → 1.04 |
+| CompressScrollback | 11.94 ms | 9.23 ms | -22.7% | 42 → 42 | 1.62 → 1.25 |
+| SearchTyping | 289.6 ms | 154.3 ms | -46.7% | 202,024 → 201,823（93.2 → 86.7 MB） | 2.03 → 1.08 |
+| SearchOutput | 578.8 µs | 201.5 µs | -65.2% | 66 → 65 | 2.25 → 0.78 |
 
-22 项全部变快（p<0.02）。Go/Rust 耗时比的几何平均 1.99 → 1.37。
+22 项都变快，没有一项变慢。这一轮里 `WriteSmallChunks/4096` 的 p 是 0.078、`WriteASCII` 的改前偏高，两项另跑了 20 轮：-14.0% 和 -20.6%，p<0.001（`WriteUTF8Wide` -4.8%，p=0.008）。Go/Rust 耗时比的几何平均 1.99 → 1.25；三项（`AppendCell`、`ReadCompressedScrollback/Text`、`SearchOutput`）比 Rust 快。
 
 改了什么（做法和理由见 port.md 的实现差异表和“SIMD”）：
 
-- 根包 `Text`、`Row.Text` 直接读页里的格子；`RenderRow.Cell`、`AppendCell` 直接读原始格子，样式只在有编号时读，ASCII 的单字符字符串取自一个常量串的切片，不分配。
-- 快照：负载编码写 `*bytes.Buffer`（不经接口，不逃逸），网格整行追加；解码 4 字节一格的行 8 格一组，样式引用按段一次加；页内存的读取零拷贝。
-- 页的原始字节整段读写、无边界检查；LZ4 的散列表倍增复制清空、匹配长度 32 字节一比。
+- 根包 `Text`、`Row.Text` 直接读页里的格子；`RenderRow.Cell`、`AppendCell` 直接读原始格子，宽度查表，只在格子有样式或背景时才调用读样式的函数（调用本身就超出内联预算），ASCII 的单字符字符串取自一个常量串的切片，不分配。
+- 快照编码：负载写 `*bytes.Buffer`（不经接口，不逃逸）；`page.Used` 从行首一遍读完一行，同时得出非空长度和所有格子的或；几个格子拼成一个 64 位字一次存；负载缓冲用 `sync.Pool` 留给下一份快照。
+- 快照解码：4 字节和 8 字节一格的行，普通格子（无链接、码点低于 0x8000）直接拼出，样式引用按段一次加；小字段经读取器自带的 64 字节暂存区读（`readSmall`），不让调用方的小数组逃逸；页内存的读取零拷贝。
+- 页的原始字节：小端机器整段拷贝字切片的内存（`unsafe.Slice`，页模型里唯一的 `unsafe`），大端逐字转换；LZ4 的散列表倍增复制清空、匹配长度 32 字节一比。
 - `NodeIsValid` 不遍历链表。
 - 纯文本格式化的直通路径跨过单个空格，行尾空格子 8 个一组数；查找的首字母候选 8 字节一看；坐标表按上一页长度预留。
 - 写入：找控制码、找小于 0x10 的字节 8 字节一看；宽度只有 1、2，除法改移位；`sgr.Attribute` 去掉没人读的未知参数，放得进寄存器；打印批次的行结构就地填写，不按值返回。
 
-`GOAMD64=v3`（同一份改后代码，6 轮交替）：各项在 -1.8% 到 +1.5% 之间，16 项差异不显著，其余 6 项的差别也在噪声量级。库不设它，由使用方决定。
+编译选项和实验（同一份改后代码，逐项交替）：
+
+- PGO（用 22 项各自的 CPU 剖析合并成的 profile 编，6 轮）：写入 7–14%、`RenderStateUpdatePartial` 16%、`RenderRowCells/Cell` 46%、`AppendCell` 22% 更快，`ReadCompressedScrollback/Text` 慢 3.4%，其余不显著。它多内联的是渲染的取色取样式、`appendRowText`、render 的 `buildRow`、SGR 的 `commitStyle`、`Style.WithAttribute`，没有去虚化。库不放 `default.pgo`（只对 main 包生效），由使用方（latch 的 `cmd/latch`）用自己的真实负载采。
+- `GOAMD64=v3`（6 轮）：各项在 -1.8% 到 +1.5% 之间，16 项差异不显著。库不设它。
+- `GOEXPERIMENT=simd`：见 port.md 的“SIMD”，没有保留。
+
+试过、没有保留的：`store`（逐格写 ASCII）8 格一组展开，`WriteASCII` 快 1.3%，`WriteSGRHeavy` 慢 3.5%，`TUIFrame`、`WriteTUIRedraw` 慢约 2%。
+
+到了 Go 的边界的地方：
+
+- 逐格的类型转换循环（ASCII 写进格子、格子转线上格式）：Rust 自动向量化，Go 编译器不向量化；`simd/archsimd` 是实验包，只有 amd64 能把比较结果转成位图。
+- 快照解码的时间约四分之一是新页的清零：Go 的 `make` 对回收来的大块内存总要清零，没有公开的不清零分配（`bytealg.MakeNoZero` 是运行时内部的）；Rust 的 `vec![0; n]` 走 `alloc_zeroed`，大块直接拿内核清好的页。
+- 写入路径的差距分散在每段文字的固定开销上（`stream.Handler` 接口调用不能内联、每次打印的批次准备）：算法和 Rust 相同，没有单一热点，PGO 能收回一部分。
+- `RenderRow.Cell` 返回字符串，非 ASCII 的格子必须分配；缓存会让并发的读者互相写。
 
 还没做的，按收益排：
 
 1. 查找每敲一个字都把整个回滚重新格式化一遍（剩余时间的大半）。按页缓存格式化后的文字和坐标（与关键词无关，按节点和序号失效）可以让逐字输入只剩匹配，但这是来源没有的结构，要设计失效条件。
 2. 坐标表每个字节 16 B（`point.Coordinate` 是两个 int），格式化的写入量大半在它；改成紧凑类型牵涉全库。
-3. 快照编码（Go/Rust 2.07）：时间在逐行扫描格子的宽度、样式位和逐格写线上格式；解码每页约 5 次分配是切片式页的结构（Rust 一页一块）。
-4. 写入路径：满回滚时回收页要清零整页（来源相同，Rust 试过去掉又退回）；SGR 解析、`newBatch` 的模式判断每次打印都做一次。
-5. WASM 比原生慢 4–5.5 倍（2026-12-06 在 M1 Max 上测），各项比例接近，没有发现只在 WASM 上慢的单项。
+3. 快照解码每页约 5 次分配是切片式页的结构（Rust 一页一块）。
+4. WASM 比原生慢 4–5.5 倍（2026-12-06 在 M1 Max 上测），各项比例接近，没有发现只在 WASM 上慢的单项。
 
 复现：`go test -run '^$' -bench . -benchmem .`（满回滚的那几项每次准备要几秒）。
 
