@@ -220,8 +220,15 @@ func (s *Terminal) Feed(tm *terminal.Terminal, activeDirty bool) {
 	}
 
 	for _, k := range allScreenKeys {
-		if sc := s.screens[k]; sc != nil && sc.state.needsFeed() {
+		sc := s.screens[k]
+		switch {
+		case sc == nil:
+		case sc.state.needsFeed():
 			sc.Feed()
+		default:
+			// The pages of a screen that is not fed can still have
+			// changed, as by a resize; see historySearch.startNode.
+			sc.noteStartNode()
 		}
 	}
 }

@@ -350,3 +350,32 @@ func TestActiveLeavesTheHistoryItsMatches(t *testing.T) {
 	expectHighlight(t, list, point.Screen, matches[0], 79, p-1, 0, p)
 	expectHighlight(t, list, point.Screen, matches[1], 0, 0, 1, 0)
 }
+
+// A tick after a resize, before the next feed, works on the pages as of the
+// last feed: the history search still skips the matches of the page where the
+// active area started, which the active area has. The resize moves the start
+// pin of the history search to the pages it reflows into, and the history
+// search took the matches of the old page a second time.
+func TestTickAfterAResizeCountsNoMatchTwice(t *testing.T) {
+	tm := newTermScrollback(t, 32, 1, -1)
+	feedStr(newStream(tm), "a\r\nxa\r\nxxa")
+	s := NewTerminal("a")
+	defer s.Close(tm)
+	if !s.Select(tm, SelectPrev, ScrollIfNeeded) {
+		t.Fatal("no match selected")
+	}
+	if n := s.ActiveScreenSearch().MatchesLen(); n != 3 {
+		t.Fatalf("matches = %d, want 3", n)
+	}
+	if err := tm.Resize(terminal.Resize{Cols: 24, Rows: 6}); err != nil {
+		t.Fatal(err)
+	}
+	s.Tick()
+	if n := s.ActiveScreenSearch().MatchesLen(); n != 3 {
+		t.Fatalf("matches after a tick = %d, want 3", n)
+	}
+	pumpTerminalSearch(s, tm)
+	if n := s.ActiveScreenSearch().MatchesLen(); n != 3 {
+		t.Fatalf("matches after the search = %d, want 3", n)
+	}
+}

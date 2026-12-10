@@ -47,6 +47,11 @@ type SelectedMatch struct {
 type historySearch struct {
 	searcher *PageList
 	startPin *pagelist.Pin
+	// startNode is the node of startPin as of the last call that had the
+	// screen, for Tick, which works on the screen as of then. The list moves
+	// startPin itself, as when a resize reflows the pages, and the pages
+	// that the searcher has are those from before.
+	startNode *pagelist.Node
 }
 
 func (h *historySearch) close(sc *screen.Screen) {
@@ -206,6 +211,7 @@ func (s *Screen) Tick() ScreenTick {
 // Feed loads more scrollback pages from the screen, prunes stale history
 // results when exhausted, and picks up newly prepended history pages.
 func (s *Screen) Feed() {
+	defer s.noteStartNode()
 	s.resetIfDimensionsChanged()
 
 	if s.history == nil {
@@ -300,12 +306,19 @@ func (s *Screen) tickHistory() {
 		return
 	}
 	for hl, ok := s.history.searcher.Next(); ok; hl, ok = s.history.searcher.Next() {
-		if hl.Chunks[0].Node == s.history.startPin.Node {
+		if hl.Chunks[0].Node == s.history.startNode {
 			continue
 		}
 		s.historyResults = append(s.historyResults, hl.Clone())
 	}
 	s.state = stateHistoryFeed
+}
+
+// noteStartNode takes the node of the start pin for Tick.
+func (s *Screen) noteStartNode() {
+	if s.history != nil {
+		s.history.startNode = s.history.startPin.Node
+	}
 }
 
 // ReloadActive refreshes and re-searches the active area and updates any
@@ -314,6 +327,7 @@ func (s *Screen) ReloadActive() {
 	if s.resetIfDimensionsChanged() {
 		return
 	}
+	defer s.noteStartNode()
 
 	s.validateSelectedHistory()
 
@@ -344,8 +358,9 @@ func (s *Screen) ReloadActive() {
 				searcher := NewPageList(s.Needle(), list, historyNode)
 				startPin := list.TrackPin(pagelist.Pin{Node: historyNode})
 				s.history = &historySearch{
-					searcher: searcher,
-					startPin: startPin,
+					searcher:  searcher,
+					startPin:  startPin,
+					startNode: historyNode,
 				}
 			} else if s.history.startPin.Node != historyNode {
 				w := newSlidingWindow(dirForward, s.Needle())
