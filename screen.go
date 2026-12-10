@@ -3,6 +3,7 @@ package vtcore
 import (
 	"iter"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/akazwz/vtcore/internal/page"
 	"github.com/akazwz/vtcore/internal/pagelist"
@@ -62,18 +63,27 @@ func (t *Terminal) Rows(a Area) iter.Seq2[int, Row] {
 // Text returns the text of an area. Rows end with a newline, unless they are
 // wrapped. Blank cells at their ends, and blank rows at the end, are left out.
 func (t *Terminal) Text(a Area) string {
+	// Each row is read from its page into line, and goes into s when it has
+	// text: the newlines before it are only known then.
 	var s strings.Builder
+	var line []byte
 	newlines := 0
 	for _, r := range t.Rows(a) {
-		text := r.Text()
-		if text != "" {
+		pg := r.pin.Node.PagePreservingState()
+		row := pg.Row(r.pin.Y)
+		var end int
+		line, end = appendRowText(line[:0], pg, row)
+		if row.Wrap() {
+			end = len(line)
+		}
+		if end > 0 {
 			for range newlines {
 				s.WriteByte('\n')
 			}
 			newlines = 0
-			s.WriteString(text)
+			s.Write(line[:end])
 		}
-		if !r.Wrapped() {
+		if !row.Wrap() {
 			newlines++
 		}
 	}
@@ -109,23 +119,57 @@ func (r Row) Cells() iter.Seq2[int, Cell] {
 // Text returns the text of the row. Blank cells at its end are left out, unless
 // it is wrapped.
 func (r Row) Text() string {
-	var b []byte
-	end := 0
-	for _, c := range r.Cells() {
-		if c.Width == 0 {
-			continue
-		}
-		if c.Text == "" {
-			b = append(b, ' ')
-		} else {
-			b = append(b, c.Text...)
-			end = len(b)
-		}
-	}
-	if r.Wrapped() {
+	pg := r.pin.Node.PagePreservingState()
+	row := pg.Row(r.pin.Y)
+	b, end := appendRowText(nil, pg, row)
+	if row.Wrap() {
 		end = len(b)
 	}
 	return string(b[:end])
+}
+
+// appendRowText appends the text of a row to b, as the cells give it: a cell
+// without text is a space, and the cells that a wide character uses are left
+// out. end is the length of b after its last cell with text. It reads the page
+// directly, without making a [Cell] of each.
+func appendRowText(b []byte, pg *page.Page, row *page.Row) (_ []byte, end int) {
+	end = len(b)
+	cells := pg.Cells(row)
+	// Empty cells at the end are spaces, which are cut off unless the row is
+	// wrapped. Rows mostly end with many.
+	n := page.LastNonZero(cells)
+	for x, c := range cells[:n] {
+		if ch, ok := c.ASCII(); ok {
+			if ch == 0 {
+				b = append(b, ' ')
+			} else {
+				b = append(b, ch)
+				end = len(b)
+			}
+			continue
+		}
+		if w := c.Wide(); w == page.SpacerTail || w == page.SpacerHead {
+			continue
+		}
+		cp := c.Codepoint()
+		if cp == 0 {
+			b = append(b, ' ')
+			continue
+		}
+		b = utf8.AppendRune(b, rune(cp))
+		if c.HasGrapheme() {
+			for _, cp := range pg.LookupGrapheme(row, x) {
+				b = utf8.AppendRune(b, rune(cp))
+			}
+		}
+		end = len(b)
+	}
+	if row.Wrap() {
+		for range len(cells) - n {
+			b = append(b, ' ')
+		}
+	}
+	return b, end
 }
 
 // Cell is a cell.
@@ -223,6 +267,31 @@ func styleOf(s page.Style) Style {
 	}
 }
 
+// asciiText has the ASCII characters in order. asciiText[c:c+1] is the string
+// of c without an allocation, which string(rune(c)) makes when the string
+// outlives the call.
+var asciiText = func() string {
+	var b [utf8.RuneSelf]byte
+	for i := range b {
+		b[i] = byte(i)
+	}
+	return string(b[:])
+}()
+
+// cellText returns the text of a cell: its codepoint and those of its
+// grapheme, as one string.
+func cellText(cp uint32, grapheme []uint32) string {
+	if cp < utf8.RuneSelf && len(grapheme) == 0 {
+		return asciiText[cp : cp+1]
+	}
+	var buf [32]byte
+	b := utf8.AppendRune(buf[:0], rune(cp))
+	for _, g := range grapheme {
+		b = utf8.AppendRune(b, rune(g))
+	}
+	return string(b)
+}
+
 func newCell(pg *page.Page, row *page.Row, x int, c page.Cell) (out Cell) {
 	switch c.Wide() {
 	case page.Narrow:
@@ -231,12 +300,11 @@ func newCell(pg *page.Page, row *page.Row, x int, c page.Cell) (out Cell) {
 		out.Width = 2
 	}
 	if cp := c.Codepoint(); cp != 0 {
-		out.Text = string(rune(cp))
+		var grapheme []uint32
 		if c.HasGrapheme() {
-			for _, cp := range pg.LookupGrapheme(row, x) {
-				out.Text += string(rune(cp))
-			}
+			grapheme = pg.LookupGrapheme(row, x)
 		}
+		out.Text = cellText(cp, grapheme)
 	}
 
 	if id := c.StyleID(); id != 0 {

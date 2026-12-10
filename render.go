@@ -108,16 +108,12 @@ func (r RenderRow) Highlights() []RenderHighlight {
 
 // Cell returns the cell at column x.
 func (r RenderRow) Cell(x int) Cell {
-	rc := r.inner.Cell(x)
+	in := r.inner
+	raw := in.RawCells[x]
 	var out Cell
-	fillCell(&out, &rc)
-	if cp := rc.Raw.Codepoint(); cp != 0 {
-		if cp < utf8.RuneSelf && len(rc.Grapheme) == 0 {
-			out.Text = string(rune(cp)) // one byte: no allocation
-		} else {
-			var buf [32]byte
-			out.Text = string(appendText(buf[:0], &rc))
-		}
+	fillCell(&out, raw, &in.Styles[x])
+	if cp := raw.Codepoint(); cp != 0 {
+		out.Text = cellText(cp, in.Graphemes[x])
 	}
 	return out
 }
@@ -126,41 +122,42 @@ func (r RenderRow) Cell(x int) Cell {
 // puts the rest of the cell in c, its Text left empty: a renderer that copies
 // every cell's text into a buffer of its own does so without a string a cell.
 func (r RenderRow) AppendCell(dst []byte, x int, c *Cell) []byte {
-	rc := r.inner.Cell(x)
+	in := r.inner
+	raw := in.RawCells[x]
 	*c = Cell{}
-	fillCell(c, &rc)
-	return appendText(dst, &rc)
-}
-
-// appendText appends a cell's codepoint and those of its grapheme to dst.
-func appendText(dst []byte, rc *render.Cell) []byte {
-	cp := rc.Raw.Codepoint()
+	fillCell(c, raw, &in.Styles[x])
+	cp := raw.Codepoint()
 	if cp == 0 {
 		return dst
 	}
-	dst = utf8.AppendRune(dst, rune(cp))
-	for _, g := range rc.Grapheme {
+	if cp < utf8.RuneSelf {
+		dst = append(dst, byte(cp))
+	} else {
+		dst = utf8.AppendRune(dst, rune(cp))
+	}
+	for _, g := range in.Graphemes[x] {
 		dst = utf8.AppendRune(dst, rune(g))
 	}
 	return dst
 }
 
-// fillCell puts a cell's width and style in out, which is zero.
-func fillCell(out *Cell, rc *render.Cell) {
-	switch rc.Raw.Wide() {
+// fillCell puts a cell's width and style in out, which is zero. The style of
+// the cell is only read if it has one.
+func fillCell(out *Cell, raw page.Cell, style *page.Style) {
+	switch raw.Wide() {
 	case page.Narrow:
 		out.Width = 1
 	case page.WideChar:
 		out.Width = 2
 	}
-	if rc.Raw.StyleID() != 0 {
-		out.Style = styleOf(rc.Style)
+	if raw.StyleID() != 0 {
+		out.Style = styleOf(*style)
 	}
-	switch rc.Raw.ContentTag() {
+	switch raw.ContentTag() {
 	case page.ContentBgPalette:
-		out.Style.Bg = Color{Kind: ColorPalette, Index: rc.Raw.BgPalette()}
+		out.Style.Bg = Color{Kind: ColorPalette, Index: raw.BgPalette()}
 	case page.ContentBgRGB:
-		cr, cg, cb := rc.Raw.BgRGB()
+		cr, cg, cb := raw.BgRGB()
 		out.Style.Bg = Color{Kind: ColorRGB, RGB: RGB{cr, cg, cb}}
 	}
 }
