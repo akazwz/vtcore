@@ -259,12 +259,19 @@ func (f PageFormatter) Append(b []byte) ([]byte, TrailingState) {
 			blankCells = 0
 		}
 
+		// In plain text, empty cells at the end are blanks, as the loop below
+		// counts them, and nothing else. Rows mostly end with many.
+		emptyEnd := 0
+		if plainRuns {
+			emptyEnd = len(cells) - page.LastNonZero(cells)
+			cells = cells[:len(cells)-emptyEnd]
+		}
+
 		for i := 0; i < len(cells); i++ {
 			// Runs of visible ASCII in plain text are copied as they are, which
 			// is what the general path below does with them, cell by cell.
 			if plainRuns && blankCells == 0 {
-				if n := plainASCIIRun(cells[i:]); n > 0 {
-					r.plainASCII(cells[i:i+n], rowStart+i, y)
+				if n := r.plainASCII(cells[i:], rowStart+i, y); n > 0 {
 					i += n - 1
 					continue
 				}
@@ -342,6 +349,7 @@ func (f PageFormatter) Append(b []byte) ([]byte, TrailingState) {
 				i += n - 1
 			}
 		}
+		blankCells += emptyEnd
 	}
 
 	if !r.style.IsDefault() {
@@ -363,36 +371,39 @@ func (f PageFormatter) Append(b []byte) ([]byte, TrailingState) {
 	return r.b, TrailingState{blankRows, blankCells}
 }
 
-// plainASCIIRun returns how many cells from the first one are narrow, of a
-// single visible ASCII codepoint (not a space, which can be trimmed).
-func plainASCIIRun(cells []page.Cell) int {
-	for i, c := range cells {
-		if c.ContentTag() != page.ContentCodepoint || c.Wide() != page.Narrow {
-			return i
-		}
-		if cp := c.Codepoint(); cp <= ' ' || cp >= utf8.RuneSelf {
-			return i
-		}
-	}
-	return len(cells)
-}
-
-// plainASCII writes cells of a plainASCIIRun, which start at x in row y: a
-// byte and a point each.
-func (r *pageRun) plainASCII(cells []page.Cell, x, y int) {
+// plainASCII writes the first cells while they are narrow, of a single visible
+// ASCII codepoint (not a space, which can be trimmed), or a single blank between
+// two of them: an empty cell or a space, which the general path writes as a
+// space for the cell, as the next is not blank. The cells start at x in row y.
+// Each is a byte and a point. It returns how many it wrote.
+func (r *pageRun) plainASCII(cells []page.Cell, x, y int) int {
 	b := slices.Grow(r.b, len(cells))
-	for _, c := range cells {
-		b = append(b, byte(c.Codepoint()))
+	n := 0
+	for ; n < len(cells); n++ {
+		ch, ok := cells[n].ASCII()
+		if !ok || ch <= ' ' {
+			if !ok || ch != 0 && ch != ' ' || n == 0 || n+1 == len(cells) || !visibleASCII(cells[n+1]) {
+				break
+			}
+			ch = ' '
+		}
+		b = append(b, ch)
 	}
 	r.b = b
-	if r.Points == nil {
-		return
+	if r.Points == nil || n == 0 {
+		return n
 	}
-	pts := slices.Grow(*r.Points, len(cells))
-	for i := range cells {
+	pts := slices.Grow(*r.Points, n)
+	for i := range n {
 		pts = append(pts, point.Coordinate{X: x + i, Y: y})
 	}
 	*r.Points = pts
+	return n
+}
+
+func visibleASCII(c page.Cell) bool {
+	ch, ok := c.ASCII()
+	return ok && ch > ' '
 }
 
 // header writes the colors of the screen, and for HTML the start of the block.

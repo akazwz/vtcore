@@ -7,6 +7,8 @@
 package search
 
 import (
+	"encoding/binary"
+	"math/bits"
 	"slices"
 
 	"github.com/akazwz/vtcore/internal/formatter"
@@ -52,6 +54,11 @@ type slidingWindow struct {
 	// garbage collector.
 	text      []byte
 	spareMaps [][]point.Coordinate
+
+	// mapLen is the length of the cell map of the last page. A map for the
+	// next page starts with that room: pages of a scrollback are much alike,
+	// and a map that grows from nothing allocates about twice its size.
+	mapLen int
 }
 
 // maxSpareMaps is the most cell maps kept for reuse. A window holds a few
@@ -328,6 +335,9 @@ func (w *slidingWindow) appendPage(node *pagelist.Node, pg *page.Page, lastRowWr
 		rows:    int(pg.Size.Rows),
 		cellMap: w.takeMap(),
 	}
+	if cap(meta.cellMap) < w.mapLen {
+		meta.cellMap = make([]point.Coordinate, 0, w.mapLen)
+	}
 
 	f := formatter.NewPage(pg, formatter.Options{
 		Format: formatter.Plain,
@@ -337,6 +347,7 @@ func (w *slidingWindow) appendPage(node *pagelist.Node, pg *page.Page, lastRowWr
 	f.Points = &meta.cellMap
 	written, _ := f.Append(w.text[:0])
 	assert(len(meta.cellMap) == len(written))
+	w.mapLen = len(meta.cellMap) + 1
 	// written is copied into data below; its memory is for the next page.
 	defer func() { w.text = written[:0] }()
 
@@ -403,6 +414,9 @@ func asciiLower(b byte) byte {
 
 // indexIgnoreCaseASCII finds needle in haystack using ASCII-only case folding,
 // matching Zig's std.ascii.findIgnoreCase so byte lengths always match.
+//
+// Eight starts are tested at a time for the first byte: a letter in either
+// case, another byte as it is. Each candidate is then compared in full.
 func indexIgnoreCaseASCII(haystack, needle []byte) int {
 	n := len(needle)
 	if n == 0 {
@@ -412,23 +426,43 @@ func indexIgnoreCaseASCII(haystack, needle []byte) int {
 		return -1
 	}
 	first := asciiLower(needle[0])
+	var fold uint64
+	if 'a' <= first && first <= 'z' {
+		fold = 0x20 * ones
+	}
+	want := uint64(first) * ones
 	limit := len(haystack) - n
-	for i := 0; i <= limit; i++ {
-		if asciiLower(haystack[i]) != first {
-			continue
-		}
-		matched := true
-		for j := 1; j < n; j++ {
-			if asciiLower(haystack[i+j]) != asciiLower(needle[j]) {
-				matched = false
-				break
+	i := 0
+	for ; i+8 <= limit+1; i += 8 {
+		v := (binary.LittleEndian.Uint64(haystack[i:]) | fold) ^ want
+		// The high bit of each byte that is zero, and maybe of others after
+		// one that is 1: those are tested and fail.
+		for m := (v - ones) &^ v & (0x80 * ones); m != 0; m &= m - 1 {
+			if k := i + bits.TrailingZeros64(m)/8; matchesAt(haystack[k:k+n], needle) {
+				return k
 			}
 		}
-		if matched {
+	}
+	for ; i <= limit; i++ {
+		if asciiLower(haystack[i]) == first && matchesAt(haystack[i:i+n], needle) {
 			return i
 		}
 	}
 	return -1
+}
+
+const ones = 0x0101010101010101
+
+// matchesAt reports whether a and needle, of the same length, are equal under
+// ASCII case folding.
+func matchesAt(a, needle []byte) bool {
+	a = a[:len(needle)]
+	for j, c := range needle {
+		if asciiLower(a[j]) != asciiLower(c) {
+			return false
+		}
+	}
+	return true
 }
 
 // equalIgnoreCaseASCII reports whether a and b are equal under ASCII-only case folding.

@@ -1,6 +1,7 @@
 package search
 
 import (
+	"math/rand/v2"
 	"strings"
 	"testing"
 
@@ -377,5 +378,45 @@ func TestTickAfterAResizeCountsNoMatchTwice(t *testing.T) {
 	pumpTerminalSearch(s, tm)
 	if n := s.ActiveScreenSearch().MatchesLen(); n != 3 {
 		t.Fatalf("matches after the search = %d, want 3", n)
+	}
+}
+
+// indexIgnoreCaseASCII is the first start where the needle is equal under
+// ASCII case folding, as found one start at a time.
+func TestIndexIgnoreCaseASCIIIsTheFirstMatch(t *testing.T) {
+	naive := func(h, n []byte) int {
+		lower := func(c byte) byte {
+			if 'A' <= c && c <= 'Z' {
+				return c + 'a' - 'A'
+			}
+			return c
+		}
+	starts:
+		for i := 0; i+len(n) <= len(h); i++ {
+			for j := range n {
+				if lower(h[i+j]) != lower(n[j]) {
+					continue starts
+				}
+			}
+			return i
+		}
+		return -1
+	}
+	// Few distinct bytes, so that there are many candidates, and the bytes
+	// that differ only in bit 5 or are next to a letter.
+	alphabet := []byte("aAbB`@{[zZ \x00\x01\x80\xc1\xe1")
+	rng := rand.New(rand.NewPCG(1, 2))
+	for range 20000 {
+		h := make([]byte, rng.IntN(40))
+		for i := range h {
+			h[i] = alphabet[rng.IntN(len(alphabet))]
+		}
+		n := make([]byte, rng.IntN(4))
+		for i := range n {
+			n[i] = alphabet[rng.IntN(len(alphabet))]
+		}
+		if got, want := indexIgnoreCaseASCII(h, n), naive(h, n); got != want {
+			t.Fatalf("indexIgnoreCaseASCII(%q, %q) = %d, want %d", h, n, got, want)
+		}
 	}
 }
