@@ -86,3 +86,18 @@ func TestTablesMatchUCD(t *testing.T) {
 		}
 	}
 }
+
+// TestTablesArePowersOfTwo checks what Lookup relies on to leave out its
+// bounds checks: masking with the lengths changes no index.
+func TestTablesArePowersOfTwo(t *testing.T) {
+	for _, n := range []int{len(stage1), len(stage2), len(stage3)} {
+		if n&(n-1) != 0 {
+			t.Fatalf("a table of %d entries", n)
+		}
+	}
+	for cp := uint32(0); cp < 1<<21; cp++ {
+		if i := uint32(stage1[cp>>8]) + cp&0xFF; i >= uint32(len(stage2)) || stage2[i] >= uint16(len(stage3)) {
+			t.Fatalf("%#x: index out of the tables", cp)
+		}
+	}
+}

@@ -334,3 +334,20 @@ func TestPinLeftWrapMaximumDistance(t *testing.T) {
 	start := must(s.Pin(point.Active.At(0, 2)))
 	expect(t, !okOf(start.LeftWrap(math.MaxInt)))
 }
+
+// TestBuilderReusesTheMemoryOfAList checks that a builder makes its pages in
+// the memory of the pages of a list that it replaces, and that the list has
+// no pages afterwards: they are not its anymore.
+func TestBuilderReusesTheMemoryOfAList(t *testing.T) {
+	old := New(Options{Cols: 80, Rows: 24})
+	mem := old.First().page
+	b := NewBuilder(Options{Cols: 80, Rows: 24})
+	b.Reuse(old)
+	expectEq(t, old.First(), (*Node)(nil))
+	p := b.AllocatePage(FillPooled(page.NewCapacity(80, 24)))
+	expectEq(t, p, mem)
+	p.Size.Rows = 24
+	*rowAndCell(p, 0, 0).cell = page.NewCell('A')
+	l := noErr2(b.Finish())
+	expectEq(t, l.First().page, mem)
+}

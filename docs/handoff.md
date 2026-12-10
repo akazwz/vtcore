@@ -133,9 +133,55 @@ Go/Rust 耗时比的几何平均：改前 1.27，改后 1.14（默认构建）�
 
 没有修掉的显著差异，都是机器码不变的项（逐函数比对过汇编，默认构建里只有 `stream.decode` 不同）：
 
-- Mac 上 `SnapshotEncodeDecode` +2.6%、`SearchTyping` +1.2%、`SnapshotDecodeFull/Plain` +0.75%、`SnapshotEncodeFull` +0.4%、`ReadCompressedScrollback/Snapshot` +0.25%：上一批 c690d75 同一轮里是 +2.0%、+1.0%、+0.75%、+0.55%、+0.17%，而这些路径的代码在 c690d75 和这一批里都没变。`SnapshotEncodeDecode` 查过（已证实）：时间约 97% 在运行时（GC、madvise、调度），vtcore 自己的函数约 2.5%、两边相同，每次操作的分配完全相同（911 KB、121 次）；堆停在 4 MB 的下限，每两次操作就 GC 一次，c690d75 在同样 20000 次里多 GC 79 次（+0.9%）；`GOGC=400` 时差距降到 0.4%，在噪声内；宁波上没有差别。推断是 GC 和 madvise 的节奏随二进制布局变化，不是代码变慢；让它少分配（下一批：解码快照时回收旧屏幕的页）才是机制上的解法。
+- Mac 上 `SnapshotEncodeDecode` +2.6%（下一节的复用页解决了）、`SearchTyping` +1.2%、`SnapshotDecodeFull/Plain` +0.75%、`SnapshotEncodeFull` +0.4%、`ReadCompressedScrollback/Snapshot` +0.25%：上一批 c690d75 同一轮里是 +2.0%、+1.0%、+0.75%、+0.55%、+0.17%，而这些路径的代码在 c690d75 和这一批里都没变。`SnapshotEncodeDecode` 查过（已证实）：时间约 97% 在运行时（GC、madvise、调度），vtcore 自己的函数约 2.5%、两边相同，每次操作的分配完全相同（911 KB、121 次）；堆停在 4 MB 的下限，每两次操作就 GC 一次，c690d75 在同样 20000 次里多 GC 79 次（+0.9%）；`GOGC=400` 时差距降到 0.4%，在噪声内；宁波上没有差别。推断是 GC 和 madvise 的节奏随二进制布局变化，不是代码变慢；让它少分配（下一批：解码快照时回收旧屏幕的页）才是机制上的解法。
 - Mac 上 `RenderRowCells/Cell` +0.58%（c690d75 是 0.00%），在拆分 `decode` 之后的一轮里是 -0.11%（不显著）；`WriteSmallChunks/15`、`/4096` 和 c690d75 直接比慢 1.4%、1.8%（两轮都如此；对 922c70b 是 -33%、-34%）。这两项走到的代码只有 `decode` 不同，而它的 ASCII 路径（`seq` 输出全是 ASCII）和 c690d75 的指令几乎一样（多存一个寄存器），推断是布局。
 - 宁波上和 c690d75 直接比，`WriteASCII` +5.5%、`WriteScrollbackFull` +2.9%、`WriteSmallChunks/15` +0.9%（24 轮，p<0.005；对 922c70b 仍是 -35%、-23%、-29%）。剖析（固定 40 万次）多出的时间在 `printNarrow`（420 → 630 ms），`CursorMarkDirty`、`Printable` 也各多一点，这些函数的机器码一字不差，只是 `decode` 变大让 `printNarrow` 的起点从 64 字节内偏移 32 挪到了 0（已证实）。Mac 上同样的比较是 +0.17%（不显著），wasm 上是 +0.15%（不显著）。推断是 Cascade Lake 对代码对齐敏感（Skylake 系的 JCC 微码缓解让跨 32 字节边界的跳转不进 uop 缓存），Go 的编译器不做这类对齐，库里没有可靠的办法控制。
+
+## 性能第三轮：复用页、查表、少调用（2026-12-10）
+
+条件同上一节（改前 `922c70b`，12 轮交替）；改后是这一批。WebAssembly（宁波的 node）对上一批 `9972b36` 比。
+
+| 基准 | Mac 改前 | Mac 改后 | 变化 | simd 构建 | 宁波 改前 | 宁波 改后 | 变化 | simd 构建 | Go/Rust（默认 / simd） |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| WriteASCII | 7.00 µs | 4.91 µs | -29.90% | -33.38% | 15.57 µs | 10.12 µs | -35.05% | -38.16% | 1.11 / 1.06 |
+| WriteUTF8Wide | 22.44 µs | 17.00 µs | -24.25% | -24.46% | 43.47 µs | 34.36 µs | -20.95% | -20.63% | 1.25 / 1.25 |
+| WriteSGRHeavy | 27.92 µs | 20.87 µs | -25.25% | -25.15% | 62.75 µs | 41.84 µs | -33.33% | -31.64% | 1.24 / 1.27 |
+| RenderStateUpdatePartial | 157.2 ns | 126.3 ns | -19.68% | -20.99% | 369.7 ns | 293.4 ns | -20.64% | -22.48% | 1.21 / 1.18 |
+| RenderRowCells/Cell | 12.02 µs | 11.67 µs | -2.88% | -2.51% | 27.59 µs | 26.72 µs | -3.19% | +24.23% | 1.45 / 1.86 |
+| RenderRowCells/AppendCell | 8.54 µs | 8.57 µs | +0.39% | +1.08% | 15.80 µs | 15.77 µs | -0.16% | +15.98% | 0.80 / 0.93 |
+| SnapshotEncodeDecode | 186.09 µs | 137.14 µs | -26.30% | -26.49% | 298.32 µs | 239.31 µs | -19.78% | -21.02% | 0.66 / 0.65 |
+| WriteSmallChunks/15 | 13.27 ms | 8.82 ms | -33.58% | -34.82% | 38.70 ms | 27.40 ms | -29.18% | -27.55% | 1.03 / 1.05 |
+| WriteSmallChunks/4096 | 9.31 ms | 6.14 ms | -34.05% | -34.35% | 29.60 ms | 19.47 ms | -34.20% | -31.05% | 0.97 / 1.02 |
+| WriteScrollbackFull | 4.70 ms | 3.71 ms | -21.16% | -23.70% | 11.57 ms | 8.81 ms | -23.86% | -24.12% | 1.15 / 1.14 |
+| WriteTUIRedraw/Whole | 1.10 ms | 944.93 µs | -13.90% | -13.33% | 2.32 ms | 1.98 ms | -15.01% | -15.08% | 1.16 / 1.15 |
+| WriteTUIRedraw/15 | 1.48 ms | 1.30 ms | -12.19% | -12.38% | 3.12 ms | 2.69 ms | -14.04% | -1.78% | 1.17 / 1.33 |
+| TUIFrame | 201.40 µs | 183.27 µs | -9.00% | -8.80% | 449.29 µs | 404.42 µs | -9.99% | -9.67% | 1.33 / 1.33 |
+| SnapshotEncodeFull | 1.50 ms | 1.50 ms | -0.32%（不显著） | -5.11% | 2.53 ms | 2.60 ms | +2.58%（不显著） | -8.65%（不显著） | 1.08 / 0.96 |
+| SnapshotDecodeFull/Plain | 2.85 ms | 2.84 ms | -0.46%（不显著） | -0.58% | 7.69 ms | 7.47 ms | -2.83% | -3.09%（不显著） | 1.21 / 1.20 |
+| SnapshotDecodeFull/CompressHistory | 7.59 ms | 7.59 ms | -0.00%（不显著） | -0.05%（不显著） | 15.87 ms | 16.31 ms | +2.79% | +2.28%（不显著） | 1.39 / 1.38 |
+| ReadCompressedScrollback/Snapshot | 3.60 ms | 3.60 ms | +0.04%（不显著） | -1.98% | 6.78 ms | 6.73 ms | -0.78%（不显著） | -4.94% | 1.19 / 1.14 |
+| ReadCompressedScrollback/Text | 4.36 ms | 4.34 ms | -0.54% | -0.45% | 9.43 ms | 9.35 ms | -0.85%（不显著） | -0.30%（不显著） | 0.98 / 0.99 |
+| ReadCompressedScrollback/SelectedText | 4.20 ms | 4.22 ms | +0.34%（不显著） | -0.03%（不显著） | 9.84 ms | 9.85 ms | +0.12%（不显著） | +0.52%（不显著） | 1.19 / 1.19 |
+| CompressScrollback | 4.67 ms | 4.67 ms | +0.03%（不显著） | -0.03%（不显著） | 9.21 ms | 9.27 ms | +0.61%（不显著） | -1.42%（不显著） | 1.26 / 1.24 |
+| SearchTyping | 65.40 ms | 65.28 ms | -0.18%（不显著） | +0.34%（不显著） | 156.44 ms | 156.89 ms | +0.29%（不显著） | +0.46%（不显著） | 1.15 / 1.15 |
+| SearchOutput | 106.20 µs | 105.81 µs | -0.37% | -0.59% | 202.25 µs | 203.86 µs | +0.80%（不显著） | +0.03%（不显著） | 0.84 / 0.83 |
+
+Go/Rust 耗时比的几何平均 1.11（默认构建）、1.13（simd 构建）；比 Rust 快的 5 项：`AppendCell`、`SnapshotEncodeDecode`、`WriteSmallChunks/4096`、`ReadCompressedScrollback/Text`、`SearchOutput`。wasm 对上一批：`WriteUTF8Wide` -16.1%、`SnapshotEncodeDecode` -19.6%、`RenderRowCells/Cell` -6.4%、`RenderStateUpdatePartial` -1.9%、`AppendCell` -0.9%，没有显著变慢的项。
+
+改了什么：
+
+- 解码快照时，新建终端带的屏幕被快照里的屏幕替换，它的页交给页表构建器复用（`pagelist.Builder.Reuse`），不再成为垃圾、再重新分配：`SnapshotEncodeDecode` Mac -26%、宁波 -20%、wasm -20%。上一节里 Mac 上 +2.6% 的那一项（GC 节奏）就此解决。
+- Unicode 属性表补到 2 的幂（stage2 32768、stage3 32 项，生成器 `pad`），查表用掩码代替边界检查。
+- 渲染状态更新时 8 行一组先求或再判断是否都干净（`groupRowsClean`）：`RenderStateUpdatePartial` -5%。
+- 写入混合样式的行时，样式没变就不调用 `swapStyle`（本机单测 `WriteUTF8Wide` 21.1 → 18.7 µs）。和上一条合起来，`WriteUTF8Wide` 对上一批 Mac -12.6%、宁波 -10.5%。
+- `RenderRow.Cell` 对 BMP 内的单个字符从一张只读的 192 KiB 表里切出字符串，不分配（第一次用到时才建表）：这一批里只有它碰 `RenderRowCells/Cell`，-3%。
+
+测试和变异：`TestBuilderReusesTheMemoryOfAList`、`TestTablesArePowersOfTwo`、`TestCellTextIsTheCodepoints`；变异 7 个抓到 6 个，`reuse unpooled`（复用不是来自池的页）是等价变异：Go 版的页由几块切片组成，`Recycle` 按需重新分配，什么页都能按任何容量回收，这个检查只决定留不留非标准大小的页。
+
+没有修掉的显著差异：
+
+- 宁波上 `SnapshotDecodeFull/CompressHistory` +2.8%（8 核同时跑时 24 轮是 +6.8%，p<0.001）。已证实是复用页造成的：只关掉复用、其余相同的一份，单核交替时和上一批一样。已证实只在 `GOGC=100`、`-benchtime 1s`（约 70 次）时出现：同一核上跑 800 次时只差 +0.3%，`GOGC=400` 时复用反而快约 1%；Mac 上 0.00%，wasm 上 -0.96%。推断是复用改变了短跑里堆增长和 GC 的时机（关掉复用时这一项在 13.6 和 14.0 ms 两档之间跳，开着时总在 14.0），不是解码变慢。
+- Mac 上 `AppendCell` +0.39%（simd 构建 +1.08%）：它的指令和上一批逐条相同，只有全局变量的偏移不同；宁波上 -0.16%，wasm 上 -0.9%。推断是布局。
 
 ## 只读访问不解压回滚（2026-12-09）
 

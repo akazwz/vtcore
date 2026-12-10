@@ -33,8 +33,14 @@ func (p Properties) GraphemeBreak() GraphemeBreak { return GraphemeBreak(p >> 3 
 func (p Properties) EmojiVSBase() bool { return p&(1<<8) != 0 }
 
 // Lookup returns the properties of cp, which must be less than 1<<21.
+//
+// The tables have lengths that are powers of two, and the indexes are masked
+// with them: that changes no index of a codepoint, and the compiler leaves out
+// the bounds checks, three dependent ones.
 func Lookup(cp uint32) Properties {
-	return stage3[stage2[uint32(stage1[cp>>8])+cp&0xFF]]
+	i := stage1[cp>>8&uint32(len(stage1)-1)]
+	j := stage2[(uint32(i)+cp&0xFF)&uint32(len(stage2)-1)]
+	return stage3[j&uint16(len(stage3)-1)]
 }
 
 // Width returns the width of a codepoint in cells: 0 for zero-width

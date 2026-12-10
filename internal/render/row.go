@@ -12,14 +12,9 @@ import (
 const scanGroupLen = 8
 
 func groupRowsClean(rows []page.Row) bool {
-	return !rows[0].Dirty() &&
-		!rows[1].Dirty() &&
-		!rows[2].Dirty() &&
-		!rows[3].Dirty() &&
-		!rows[4].Dirty() &&
-		!rows[5].Dirty() &&
-		!rows[6].Dirty() &&
-		!rows[7].Dirty()
+	// One test of the OR of the rows.
+	r := rows[:8:8]
+	return !(r[0] | r[1] | r[2] | r[3] | r[4] | r[5] | r[6] | r[7]).Dirty()
 }
 
 func (s *State) buildRow(pg *page.Page, pageRow *page.Row, vy int) {

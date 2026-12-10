@@ -699,7 +699,10 @@ func (b *batch) mixedRow(r *row, cps []uint32, p int, prev *lastChar, same *int)
 			}
 		}
 		for _, c := range cells {
-			r.swapStyle(c.StyleID(), 1)
+			// Mostly it is the same style: no call then.
+			if id := c.StyleID(); id != r.style {
+				r.swapStyle(id, 1)
+			}
 		}
 		if w == 1 {
 			cells[0] = r.template | page.NewCell(cp)

@@ -3,7 +3,9 @@ package vtcore
 import (
 	"iter"
 	"strings"
+	"sync"
 	"unicode/utf8"
+	"unsafe"
 
 	"github.com/akazwz/vtcore/internal/page"
 	"github.com/akazwz/vtcore/internal/pagelist"
@@ -278,11 +280,33 @@ var asciiText = func() string {
 	return string(b[:])
 }()
 
+// bmpText has the UTF-8 of each codepoint below 0x10000 that is not a
+// surrogate, three bytes apart, so that the text of a cell with one such
+// character is a slice of it, not an allocation (RenderRow.Cell is called for
+// every cell of a frame). It is made when first needed: 192 KiB, read only.
+var bmpText = sync.OnceValue(func() string {
+	b := make([]byte, 3*0x10000)
+	for cp := utf8.RuneSelf; cp < 0x10000; cp++ {
+		if cp < 0xD800 || cp > 0xDFFF {
+			utf8.EncodeRune(b[3*cp:], rune(cp))
+		}
+	}
+	return unsafe.String(unsafe.SliceData(b), len(b))
+})
+
 // cellText returns the text of a cell: its codepoint and those of its
 // grapheme, as one string.
 func cellText(cp uint32, grapheme []uint32) string {
-	if cp < utf8.RuneSelf && len(grapheme) == 0 {
-		return asciiText[cp : cp+1]
+	if len(grapheme) == 0 {
+		if cp < utf8.RuneSelf {
+			return asciiText[cp : cp+1]
+		}
+		if cp < 0x10000 && (cp < 0xD800 || cp > 0xDFFF) {
+			// Three bytes a codepoint, of which the first one to three are
+			// its UTF-8.
+			i := 3 * int(cp)
+			return bmpText()[i : i+utf8.RuneLen(rune(cp))]
+		}
 	}
 	var buf [32]byte
 	b := utf8.AppendRune(buf[:0], rune(cp))

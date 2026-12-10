@@ -276,7 +276,14 @@ func (d *Decoder) Ready(opts DecodeOptions) (*Decoded, error) {
 		return nil, err
 	}
 	for range screenCount {
-		ds, err := decodeScreen(r, hdr, screenOpts)
+		// The screens that the terminal was made with are replaced: their
+		// pages are used again. A screen is replaced once.
+		ds, err := decodeScreenReusing(r, hdr, screenOpts, func(k screen.Key) *screen.Screen {
+			if routed[k] {
+				return nil
+			}
+			return tm.Screens.Get(k)
+		})
 		if err != nil {
 			return nil, err
 		}

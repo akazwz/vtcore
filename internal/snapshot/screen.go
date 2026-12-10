@@ -629,6 +629,12 @@ type DecodedScreen struct {
 }
 
 func decodeScreen(r io.Reader, hdr RecordHeader, opts screen.Options) (DecodedScreen, error) {
+	return decodeScreenReusing(r, hdr, opts, nil)
+}
+
+// decodeScreenReusing is decodeScreen. If old is not nil, it returns the
+// screen that the decoded one replaces, whose pages are used again.
+func decodeScreenReusing(r io.Reader, hdr RecordHeader, opts screen.Options, old func(screen.Key) *screen.Screen) (DecodedScreen, error) {
 	if hdr.Tag != TagScreen {
 		return DecodedScreen{}, ErrUnexpectedRecordTag
 	}
@@ -674,6 +680,11 @@ func decodeScreen(r io.Reader, hdr RecordHeader, opts screen.Options) (DecodedSc
 		plOpts.MaxLines = &zero
 	}
 	builder := pagelist.NewBuilder(plOpts)
+	if old != nil {
+		if s := old(sh.Key); s != nil {
+			builder.Reuse(s.Pages)
+		}
+	}
 	for i := range int(sh.PageCount) {
 		pHdr, err := nextHeader(r)
 		if err != nil {

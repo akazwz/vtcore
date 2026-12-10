@@ -117,6 +117,23 @@ func NewBuilder(o Options) *Builder { return &Builder{list: newBuilderList(), o:
 
 func newBuilderList() *List { return &List{viewportPinRowOffset: unknownOffset} }
 
+// Reuse gives the memory of the pages of l to the builder, for the pages it
+// allocates. l must not be used afterwards: it is what a list is replaced by
+// the one that is built, such as the screen that a terminal is made with
+// before a snapshot of it is decoded. Its pages would be garbage, and pages
+// are large: making them again is a large part of decoding a small snapshot.
+func (b *Builder) Reuse(l *List) {
+	free := &b.list.pool.free
+	for n := l.pages.first; n != nil; n = n.next {
+		if n.pooled && n.encoded == nil {
+			*free = append(*free, n.page)
+		}
+	}
+	*free = append(*free, l.pool.free...)
+	l.pool.free = nil
+	l.pages = nodeList{}
+}
+
 // AllocatePage adds a page without rows after the others. The caller fills it.
 func (b *Builder) AllocatePage(c page.Capacity) *page.Page {
 	n := b.list.createPageExt(c, false)
