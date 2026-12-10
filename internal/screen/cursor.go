@@ -131,17 +131,17 @@ func (s *Screen) CursorCellEndOfPrev() *page.Cell {
 // CursorRight moves the cursor right. There must be enough columns.
 func (s *Screen) CursorRight(n int) {
 	assert(s.Cursor.X+n < s.Pages.Cols())
-	defer s.AssertIntegrity()
 	s.Cursor.Pin.X += n
 	s.Cursor.X += n
+	s.AssertIntegrity()
 }
 
 // CursorLeft moves the cursor left. There must be enough columns.
 func (s *Screen) CursorLeft(n int) {
 	assert(s.Cursor.X >= n)
-	defer s.AssertIntegrity()
 	s.Cursor.Pin.X -= n
 	s.Cursor.X -= n
+	s.AssertIntegrity()
 }
 
 // CursorUp moves the cursor up. There must be enough rows.
@@ -169,9 +169,9 @@ func (s *Screen) CursorDown(n int) {
 // CursorHorizontalAbsolute moves the cursor to a column.
 func (s *Screen) CursorHorizontalAbsolute(x int) {
 	assert(x < s.Pages.Cols())
-	defer s.AssertIntegrity()
 	s.Cursor.Pin.X = x
 	s.Cursor.X = x
+	s.AssertIntegrity()
 }
 
 // CursorAbsolute moves the cursor to a position in the active area.

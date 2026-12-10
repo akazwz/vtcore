@@ -19,12 +19,17 @@ import (
 
 // execute runs a control character.
 func (s *Stream) execute(c byte) {
-	h := s.Handler
 	// C1 is the same as ESC and a byte.
 	if c > 0x7F {
 		s.esc(parser.ESC{Final: c - 0x40})
 		return
 	}
+	ExecuteC0(s.Handler, c)
+}
+
+// ExecuteC0 runs a C0 control character, a byte below 0x80 that is not
+// printable. Others are ignored.
+func ExecuteC0(h Handler, c byte) {
 	switch ansi.C0(c) {
 	case ansi.ENQ:
 		h.Enquiry()

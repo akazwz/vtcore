@@ -5,6 +5,8 @@
 package page
 
 import (
+	"math/rand/v2"
+	"slices"
 	"strings"
 	"testing"
 
@@ -282,4 +284,42 @@ func TestStyleHTMLPaletteSet(t *testing.T) {
 func TestStyleHTMLAllPaletteSet(t *testing.T) {
 	eq(t, html(allPalette, color.Default),
 		"color: rgb(204, 102, 102);background-color: rgb(181, 189, 104);text-decoration-color: rgb(240, 198, 116);")
+}
+
+// Add finds styles without the generic lookup of Set. It must give the same
+// IDs and leave the set as add does, with dead items to trim and to reuse.
+func TestStyleSetAddIsAdd(t *testing.T) {
+	r := rand.New(rand.NewPCG(5, 11))
+	styles := make([]Style, 24)
+	for i := range styles {
+		styles[i] = Style{Fg: Color(r.Uint32() & 0x3000003), Flags: StyleFlags(r.IntN(3))}
+	}
+	for _, capacity := range []int{4, 8, 16, 64} {
+		fast, slow := newStyleSet(capacity), newStyleSet(capacity)
+		var held []StyleID
+		for range 20000 {
+			if len(held) > 0 && r.IntN(2) == 0 {
+				i := r.IntN(len(held))
+				fast.Release(held[i])
+				slow.Release(held[i])
+				held = append(held[:i], held[i+1:]...)
+				continue
+			}
+			v := styles[r.IntN(len(styles))]
+			id1, err1 := fast.Add(v)
+			id2, err2 := slow.add(v, styleContext{})
+			eq(t, id1, id2)
+			eq(t, err1, err2)
+			if err1 == nil {
+				held = append(held, id1)
+				eq(t, fast.Lookup(v), id1)
+			}
+			eq(t, fast.nextID, slow.nextID)
+			eq(t, fast.living, slow.living)
+			eq(t, fast.maxPSL, slow.maxPSL)
+			eq(t, fast.freeCursor, slow.freeCursor)
+			ok(t, slices.Equal(fast.table, slow.table))
+			ok(t, slices.Equal(fast.items, slow.items))
+		}
+	}
 }

@@ -27,7 +27,8 @@ type Options struct {
 type Stream struct {
 	Handler Handler
 
-	raw          RawHandler // nil if the handler has no Raw
+	raw          RawHandler  // nil if the handler has no Raw
+	text         TextHandler // nil if the handler has no Text
 	parser       *parser.Parser
 	utf8         parser.UTF8Decoder
 	continuation *Tracker
@@ -43,6 +44,7 @@ const chunk = 4096
 func New(h Handler, o Options) *Stream {
 	s := &Stream{Handler: h, parser: parser.New(), cps: make([]uint32, chunk)}
 	s.raw, _ = h.(RawHandler)
+	s.text, _ = h.(TextHandler)
 	s.parser.OSCParser().UnknownMaxBytes = o.UnknownOSCMaxBytes
 	if o.ContinuationMaxBytes > 0 {
 		s.continuation = NewTracker(o.ContinuationMaxBytes)
@@ -211,40 +213,51 @@ func (s *Stream) nextChunk(in []byte, i int, u *until) {
 func isControl(cp uint32) bool { return cp&^0x9F == 0 }
 
 func (s *Stream) printASCII(b []byte) {
+	if s.text != nil {
+		s.text.Text(b)
+		return
+	}
 	for i := 0; i < len(b); {
 		if b[i] < 0x20 {
 			s.execute(b[i])
 			i++
 			continue
 		}
-		end := i + 1 + printable(b[i+1:])
+		end := i + 1 + Printable(b[i+1:])
 		s.Handler.PrintASCII(b[i:end])
 		i = end
 	}
 }
 
-// printable returns how many of the first bytes, which are ASCII, are not
+// Printable returns how many of the first bytes, which are ASCII, are not
 // control characters. It looks at eight at a time.
-func printable(b []byte) int {
+func Printable(b []byte) int {
 	const below = 0x20 * 0x0101010101010101
-	n := 0
-	for len(b) >= 8 {
-		x := binary.LittleEndian.Uint64(b)
+	i := 0
+	for ; i+8 <= len(b); i += 8 {
+		x := binary.LittleEndian.Uint64(b[i:])
 		// The high bit of each byte below 0x20. A borrow can only mark bytes
 		// after the first such byte, which is the lowest.
 		if m := (x - below) &^ x & 0x8080808080808080; m != 0 {
-			return n + bits.TrailingZeros64(m)/8
+			return i + bits.TrailingZeros64(m)/8
 		}
-		n += 8
-		b = b[8:]
 	}
-	for _, c := range b {
-		if c < 0x20 {
-			break
+	if i == len(b) {
+		return i
+	}
+	if len(b) < 8 {
+		for ; i < len(b) && b[i] >= 0x20; i++ {
 		}
-		n++
+		return i
 	}
-	return n
+	// The last eight bytes, again with some that were looked at: they are not
+	// marked and do not borrow.
+	i = len(b) - 8
+	x := binary.LittleEndian.Uint64(b[i:])
+	if m := (x - below) &^ x & 0x8080808080808080; m != 0 {
+		return i + bits.TrailingZeros64(m)/8
+	}
+	return len(b)
 }
 
 func (s *Stream) printCodepoints(cps []uint32) {

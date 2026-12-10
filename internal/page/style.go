@@ -402,7 +402,40 @@ type StyleSet struct {
 }
 
 // Add adds a style and takes a reference, see [Set].
-func (s *StyleSet) Add(v Style) (StyleID, error) { return s.add(v, styleContext{}) }
+func (s *StyleSet) Add(v Style) (StyleID, error) {
+	// Programs mostly use styles that are there already. Methods of the
+	// context of a Set are called through its dictionary, which this does
+	// without: it is add when there is nothing to trim and the style is found.
+	if s.nextID <= 1 || s.items[s.nextID-1].ref != 0 {
+		if id := s.lookupStyle(v); id != 0 {
+			s.addRef(id, 1)
+			return id, nil
+		}
+	}
+	return s.add(v, styleContext{})
+}
+
+// lookupStyle is lookup for a style.
+func (s *StyleSet) lookupStyle(v Style) StyleID {
+	if s.layout.tableCap == 0 {
+		return 0
+	}
+	hash, mask := v.hash(), s.mask()
+	for i := range uint64(s.maxPSL) + 1 {
+		id := s.table[(hash+i)&mask]
+		if id == 0 {
+			return 0
+		}
+		item := &s.items[id]
+		if uint64(item.psl) < i {
+			return 0
+		}
+		if uint64(item.psl) == i && item.ref > 0 && item.value == v {
+			return id
+		}
+	}
+	return 0
+}
 
 // AddWithID is like Add and uses id if possible.
 func (s *StyleSet) AddWithID(v Style, id StyleID) (StyleID, error) {
@@ -410,7 +443,7 @@ func (s *StyleSet) AddWithID(v Style, id StyleID) (StyleID, error) {
 }
 
 // Lookup returns the ID of a style, or 0.
-func (s *StyleSet) Lookup(v Style) StyleID { return s.lookup(v, styleContext{}) }
+func (s *StyleSet) Lookup(v Style) StyleID { return s.lookupStyle(v) }
 
 // The source has the style as an u128.
 var styleSetTypes = setTypes{idSize: 2, itemSize: 32, itemAlign: 16}

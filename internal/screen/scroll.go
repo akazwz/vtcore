@@ -14,7 +14,6 @@ import (
 // the last row, where it must be.
 func (s *Screen) CursorDownScroll() {
 	assert(s.Cursor.Y == s.Pages.Rows()-1)
-	defer s.AssertIntegrity()
 
 	// Placements move.
 	s.KittyImages.MarkDirty()
@@ -66,6 +65,7 @@ func (s *Screen) CursorDownScroll() {
 	}
 
 	s.cursorRowFillBackground()
+	s.AssertIntegrity()
 }
 
 // checkScrolled checks that a pin is at the position of the cursor.
@@ -90,7 +90,6 @@ func (s *Screen) CursorScrollAbove() {
 		s.CursorDownScroll()
 		return
 	}
-	defer s.AssertIntegrity()
 
 	old := *c.Pin
 	fresh := s.Pages.Grow()
@@ -104,6 +103,7 @@ func (s *Screen) CursorScrollAbove() {
 		s.cursorScrollAboveRotate(fresh)
 	}
 	s.cursorRowFillBackground()
+	s.AssertIntegrity()
 }
 
 // cursorScrollAboveRotate moves the rows below the cursor down, over several

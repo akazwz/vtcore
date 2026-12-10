@@ -42,8 +42,12 @@ func (l *List) destroyNode(n *Node, mode destroyMode) {
 // Grow adds a row to the end of the active area. It removes history to stay
 // within the limits. It returns the node of a new page, or nil.
 func (l *List) Grow() *Node {
-	defer l.AssertIntegrity()
+	n := l.grow()
+	l.AssertIntegrity()
+	return n
+}
 
+func (l *List) grow() *Node {
 	// A page can move out of the active area.
 	l.compression.markActivity()
 

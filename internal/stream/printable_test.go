@@ -28,8 +28,8 @@ func TestPrintableIsTheBytesBeforeAControl(t *testing.T) {
 				b[i] = alphabet[rng.IntN(len(alphabet))]
 			}
 		}
-		if got, want := printable(b), naive(b); got != want {
-			t.Fatalf("printable(%q) = %d, want %d", b, got, want)
+		if got, want := Printable(b), naive(b); got != want {
+			t.Fatalf("Printable(%q) = %d, want %d", b, got, want)
 		}
 	}
 }

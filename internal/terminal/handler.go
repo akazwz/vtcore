@@ -719,3 +719,27 @@ func (h *Handler) UnknownOSC(u osc.Unknown) {
 		h.Effects.UnknownOSC(u)
 	}
 }
+
+// Text is [stream.TextHandler.Text]. Lines of text are the most common output,
+// and here each of them is printed without the calls of the stream.
+func (h *Handler) Text(b []byte) {
+	t := h.Terminal
+	for len(b) > 0 {
+		c := b[0]
+		if c >= 0x20 {
+			n := 1 + stream.Printable(b[1:])
+			h.check(t.PrintASCII(b[:n]))
+			b = b[n:]
+			continue
+		}
+		switch c {
+		case '\n':
+			t.Linefeed()
+		case '\r':
+			t.CarriageReturn()
+		default:
+			stream.ExecuteC0(h, c)
+		}
+		b = b[1:]
+	}
+}

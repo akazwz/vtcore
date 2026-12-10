@@ -54,7 +54,118 @@ func (t *Terminal) PrintRepeat(n int) error {
 func (t *Terminal) PrintSlice(cps []uint32) error { return printSlice(t, cps) }
 
 // PrintASCII is [Terminal.PrintSlice] for bytes from 0x20 to 0x7F.
-func (t *Terminal) PrintASCII(b []byte) error { return printSlice(t, b) }
+func (t *Terminal) PrintASCII(b []byte) error {
+	for {
+		n, ok := t.printNarrow(b)
+		if b = b[n:]; len(b) == 0 {
+			return nil
+		}
+		if !ok {
+			return printSlice(t, b)
+		}
+		// A cell to clean up, as printSlice does.
+		if err := t.Print(uint32(b[0])); err != nil {
+			return err
+		}
+		b = b[1:]
+	}
+}
+
+// printNarrow prints a prefix of bytes from 0x20 to 0x7F where it only has to
+// write cells, and returns how many. It is fill for them, without a batch to
+// prepare for each call. If ok is false, the rest has to be printed by
+// printSlice. Otherwise it stopped at a cell that Print has to clean up.
+func (t *Terminal) printNarrow(b []byte) (printed int, ok bool) {
+	s := t.Screen()
+	c := &s.Cursor
+	if t.StatusDisplay != ansi.StatusDisplayMain ||
+		t.Modes.Get(mode.Insert) ||
+		!t.Modes.Get(mode.Wraparound) ||
+		s.Charset.HasSingleShift ||
+		c.HyperlinkID != 0 {
+		return 0, false
+	}
+	var table *[256]uint16
+	if cs := s.Charset.Charsets[s.Charset.GL]; cs != charset.UTF8 && cs != charset.ASCII {
+		table = cs.Table()
+	}
+
+	for printed < len(b) {
+		if c.PendingWrap {
+			t.printWrap()
+		}
+
+		pg := c.Page()
+		row := pg.Row(c.Pin.Y)
+		limit := pg.Cells(row)[c.X:t.right()]
+		in := b[printed:]
+		cells := limit[:min(len(limit), len(in))]
+		in = in[:len(cells)]
+		style := c.StyleID
+
+		// The cells that only need a new codepoint. Their styles change.
+		k := 0
+		if row.Blank() {
+			if style != 0 {
+				pg.Styles.UseMultiple(style, uint16(len(cells)))
+			}
+			k = len(cells)
+		}
+		mask := page.MaskCellRun
+		for k < len(cells) {
+			// Cells of one style, as if text is drawn over.
+			old := cells[k].StyleID()
+			var other page.Cell
+			other.SetStyleID(old)
+			end := k + 1
+			if mask.Pattern(cells[k]) == other {
+				end = mask.EqlEnd(cells, end, other)
+			} else if needsCleanup(cells[k : k+1]) {
+				// Cells with a background color are written over. Others
+				// need to be cleaned up.
+				break
+			}
+			if old != style {
+				if old != 0 {
+					pg.Styles.ReleaseMultiple(old, uint16(end-k))
+				}
+				if style != 0 {
+					pg.Styles.UseMultiple(style, uint16(end-k))
+				}
+			}
+			k = end
+		}
+		if k == 0 {
+			break
+		}
+
+		var template page.Cell
+		template.SetStyleID(style)
+		template.SetProtected(c.Protected)
+		template.SetSemanticContent(c.SemanticContent)
+		store(cells[:k], in[:k], template, table)
+		row.MarkWritten()
+		if style != 0 {
+			row.SetStyled(true)
+		}
+		t.PreviousChar = uint32(in[k-1])
+		printed += k
+
+		// The cursor stays in the row, so its pin only moves right.
+		done := k == len(cells)
+		if k == len(limit) {
+			k--
+			c.PendingWrap = true
+		}
+		c.X += k
+		c.Pin.X += k
+		if !done {
+			break
+		}
+	}
+	s.AssertIntegrity()
+	return printed, true
+}
 
 func printSlice[C byte | uint32](t *Terminal, cps []C) error {
 	s := t.Screen()
@@ -235,12 +346,20 @@ func (t *Terminal) right() int {
 func (b *batch) begin(r *row) {
 	c := &b.s.Cursor
 	pg := c.Page()
-	*r = row{pg: pg, row: pg.Row(c.Pin.Y), left: c.X, style: c.StyleID, link: c.HyperlinkID}
+	// Each field on its own: a composite literal is built on the stack and
+	// copied with a write barrier.
+	r.pg = pg
+	r.row = pg.Row(c.Pin.Y)
+	r.left = c.X
 	r.cells = pg.Cells(r.row)[c.X:b.t.right()]
-	r.template.SetStyleID(r.style)
-	r.template.SetProtected(c.Protected)
-	r.template.SetHyperlink(r.link != 0)
-	r.template.SetSemanticContent(c.SemanticContent)
+	r.style = c.StyleID
+	r.link = c.HyperlinkID
+	var template page.Cell
+	template.SetStyleID(r.style)
+	template.SetProtected(c.Protected)
+	template.SetHyperlink(r.link != 0)
+	template.SetSemanticContent(c.SemanticContent)
+	r.template = template
 }
 
 // simple is the pattern of cells that only need a new codepoint: they have our
@@ -320,7 +439,6 @@ func store[C byte | uint32](cells []page.Cell, cps []C, template page.Cell, tabl
 func fill[C byte | uint32](b *batch, cps []C, width int) int {
 	t, s := b.t, b.s
 	total := run(b, cps, width)
-	defer s.AssertIntegrity()
 
 	linked := s.Cursor.HyperlinkID != 0
 	printed := 0
@@ -426,6 +544,7 @@ func fill[C byte | uint32](b *batch, cps []C, width int) int {
 			break
 		}
 	}
+	s.AssertIntegrity()
 	return printed
 }
 
@@ -483,7 +602,6 @@ type lastChar struct {
 func (b *batch) mixed(cps []uint32, prev lastChar) int {
 	t, s := b.t, b.s
 	assert(b.table == nil)
-	defer s.AssertIntegrity()
 
 	linked := s.Cursor.HyperlinkID != 0
 	p, same := 0, 0
@@ -517,9 +635,11 @@ func (b *batch) mixed(cps []uint32, prev lastChar) int {
 			r.swapStyle(r.cells[0].StyleID(), 1)
 			b.edge(&r)
 		case mixedDone:
+			s.AssertIntegrity()
 			return p
 		}
 	}
+	s.AssertIntegrity()
 	return p
 }
 

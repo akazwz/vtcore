@@ -718,16 +718,13 @@ func (p *Page) ClearCells(row *Row, left, end int, blank Cell) {
 		return
 	}
 
-	p.PauseIntegrityChecks(true)
-	defer func() {
-		p.PauseIntegrityChecks(false)
-		p.AssertIntegrity()
-	}()
-
 	cells := p.Cells(row)[left:end]
 	full := len(cells) == int(p.Size.Cols)
 	if row.ManagedMemory() {
+		// The cells are inconsistent until they are cleared.
+		p.PauseIntegrityChecks(true)
 		p.releaseCells(row, left, cells, full)
+		p.PauseIntegrityChecks(false)
 	}
 	if full {
 		row.SetKittyVirtualPlaceholder(false)
@@ -742,6 +739,7 @@ func (p *Page) ClearCells(row *Row, left, end int, blank Cell) {
 	} else if !blank.IsZero() {
 		row.SetBlank(false)
 	}
+	p.AssertIntegrity()
 }
 
 // releaseCells releases the managed memory of cells and updates the flags of

@@ -409,8 +409,8 @@ func (s *Screen) ClearCells(pg *page.Page, row *page.Row, left, end int) {
 	if left == end {
 		return
 	}
-	defer s.AssertIntegrity()
 	pg.ClearCells(row, left, end, s.BlankCell())
+	s.AssertIntegrity()
 }
 
 // ClearUnprotectedCells is ClearCells without protected cells.
@@ -533,7 +533,12 @@ func (s *Screen) commitStyle(old page.Style) error {
 // is still no room, the ID is 0 and the style is as it was set. It never fails
 // for the default style.
 func (s *Screen) ManualStyleUpdate() error {
-	defer s.AssertIntegrity()
+	err := s.manualStyleUpdate()
+	s.AssertIntegrity()
+	return err
+}
+
+func (s *Screen) manualStyleUpdate() error {
 	c := &s.Cursor
 	pg := c.Page()
 	if c.StyleID != 0 {
