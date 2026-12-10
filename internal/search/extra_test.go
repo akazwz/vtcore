@@ -406,10 +406,18 @@ func TestIndexIgnoreCaseASCIIIsTheFirstMatch(t *testing.T) {
 	// that differ only in bit 5 or are next to a letter.
 	alphabet := []byte("aAbB`@{[zZ \x00\x01\x80\xc1\xe1")
 	rng := rand.New(rand.NewPCG(1, 2))
-	for range 20000 {
+	for trial := range 40000 {
+		// Also long ones with few candidates, which SIMD skips many at a
+		// time.
 		h := make([]byte, rng.IntN(40))
+		if trial%2 == 1 {
+			h = make([]byte, rng.IntN(300))
+		}
 		for i := range h {
 			h[i] = alphabet[rng.IntN(len(alphabet))]
+			if trial%2 == 1 && rng.IntN(16) != 0 {
+				h[i] = 'q'
+			}
 		}
 		n := make([]byte, rng.IntN(4))
 		for i := range n {

@@ -1,0 +1,60 @@
+//go:build goexperiment.simd
+
+package vec
+
+import (
+	"simd/archsimd"
+)
+
+// Neon is always there on arm64.
+func haveSIMD() bool { return true }
+
+// MinLen is the length from which the SIMD versions are used.
+const MinLen = 32
+
+func extendHi8ToUint16(v archsimd.Uint8x16) archsimd.Uint16x8 { return v.HiToLo().ExtendLo8ToUint16() }
+
+func extendHi4ToUint32(v archsimd.Uint16x8) archsimd.Uint32x4 { return v.HiToLo().ExtendLo4ToUint32() }
+
+func extendHi2ToUint64(v archsimd.Uint32x4) archsimd.Uint64x2 { return v.HiToLo().ExtendLo2ToUint64() }
+
+// widenSIMD widens groups of sixteen bytes and returns how many it did. It
+// shifts them as 16 bits, two shifts a group, so shift is at most 8; the
+// vector of the shift is made once (a shift by a count is a USHL by a vector,
+// which the compiler would make again in each group).
+func widenSIMD(dst []uint64, src []byte, shift uint, or uint64) int {
+	dst = dst[:len(src)]
+	o := archsimd.BroadcastUint64x2(or)
+	sh := archsimd.BroadcastInt16x8(int16(shift))
+	i := 0
+	for ; i+16 <= len(src); i += 16 {
+		v := archsimd.LoadUint8x16(src[i : i+16])
+		d := dst[i : i+16 : i+16]
+		for k, h := range [2]archsimd.Uint16x8{v.ExtendLo8ToUint16().Shift(sh), extendHi8ToUint16(v).Shift(sh)} {
+			a, b := h.ExtendLo4ToUint32(), extendHi4ToUint32(h)
+			e := d[8*k : 8*k+8 : 8*k+8]
+			a.ExtendLo2ToUint64().Or(o).Store(e[0:2])
+			extendHi2ToUint64(a).Or(o).Store(e[2:4])
+			b.ExtendLo2ToUint64().Or(o).Store(e[4:6])
+			extendHi2ToUint64(b).Or(o).Store(e[6:8])
+		}
+	}
+	return i
+}
+
+// lo32 is the low halves of four words (UZP1).
+func lo32(s []uint64) archsimd.Uint32x4 {
+	s = s[:4:4]
+	return archsimd.LoadUint64x2(s[0:2]).ReshapeToUint32s().ConcatEven(archsimd.LoadUint64x2(s[2:4]).ReshapeToUint32s())
+}
+
+// low32SIMD does groups of eight words and returns how many.
+func low32SIMD(dst []byte, src []uint64) int {
+	i := 0
+	for ; i+8 <= len(src); i += 8 {
+		d := dst[4*i : 4*i+32 : 4*i+32]
+		lo32(src[i : i+4]).ReshapeToUint8s().Store(d[0:16])
+		lo32(src[i+4 : i+8]).ReshapeToUint8s().Store(d[16:32])
+	}
+	return i
+}

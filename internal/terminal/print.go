@@ -14,6 +14,7 @@ import (
 	"github.com/akazwz/vtcore/internal/page"
 	"github.com/akazwz/vtcore/internal/screen"
 	"github.com/akazwz/vtcore/internal/unicode"
+	"github.com/akazwz/vtcore/internal/vec"
 )
 
 // PrintString prints text. Newlines also return to the first column.
@@ -143,7 +144,11 @@ func (t *Terminal) printNarrow(b []byte) (printed int, ok bool) {
 		template.SetStyleID(style)
 		template.SetProtected(c.Protected)
 		template.SetSemanticContent(c.SemanticContent)
-		store(cells[:k], in[:k], template, table)
+		if vec.FastWiden && table == nil && k >= vec.MinLen {
+			page.StoreBytes(cells[:k], in[:k], template)
+		} else {
+			store(cells[:k], in[:k], template, table)
+		}
 		row.MarkWritten()
 		if style != 0 {
 			row.SetStyled(true)

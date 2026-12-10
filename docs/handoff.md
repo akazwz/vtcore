@@ -75,13 +75,13 @@ go test -run=^$ -bench=. -benchmem -count=5 .
 
 - PGO（用 22 项各自的 CPU 剖析合并成的 profile 编，6 轮）：写入 7–14%、`RenderStateUpdatePartial` 16%、`RenderRowCells/Cell` 46%、`AppendCell` 22% 更快，`ReadCompressedScrollback/Text` 慢 3.4%，其余不显著。它多内联的是渲染的取色取样式、`appendRowText`、render 的 `buildRow`、SGR 的 `commitStyle`、`Style.WithAttribute`，没有去虚化。库不放 `default.pgo`（只对 main 包生效），由使用方（latch 的 `cmd/latch`）用自己的真实负载采。
 - `GOAMD64=v3`（6 轮）：各项在 -1.8% 到 +1.5% 之间，16 项差异不显著。库不设它。
-- `GOEXPERIMENT=simd`：见 port.md 的“SIMD”，没有保留。
+- `GOEXPERIMENT=simd`：按函数、按架构实测，只留下 arm64 的 `Widen`、arm64 和 amd64 的 `Low32`，见下一节和 port.md 的“SIMD”。
 
 试过、没有保留的：`store`（逐格写 ASCII）8 格一组展开，`WriteASCII` 快 1.3%，`WriteSGRHeavy` 慢 3.5%，`TUIFrame`、`WriteTUIRedraw` 慢约 2%。
 
 到了 Go 的边界的地方：
 
-- 逐格的类型转换循环（ASCII 写进格子、格子转线上格式）：Rust 自动向量化，Go 编译器不向量化；`simd/archsimd` 是实验包，只有 amd64 能把比较结果转成位图。
+- 逐格的类型转换循环（ASCII 写进格子、格子转线上格式）：Rust 自动向量化，Go 编译器不向量化。开了实验的构建里 `simd/archsimd` 能写（arm64 的 `Widen`、两个架构的 `Low32`），默认构建只能用一次 8 字节的写法；会提前退出的扫描用 archsimd 也没有赢，见 port.md 的“SIMD”。
 - 快照解码的时间约四分之一是新页的清零：Go 的 `make` 对回收来的大块内存总要清零，没有公开的不清零分配（`bytealg.MakeNoZero` 是运行时内部的）；Rust 的 `vec![0; n]` 走 `alloc_zeroed`，大块直接拿内核清好的页。
 - 写入路径的差距分散在每段文字的固定开销上（`stream.Handler` 接口调用不能内联、每次打印的批次准备）：算法和 Rust 相同，没有单一热点，PGO 能收回一部分。
 - `RenderRow.Cell` 返回字符串，非 ASCII 的格子必须分配；缓存会让并发的读者互相写。
@@ -94,6 +94,48 @@ go test -run=^$ -bench=. -benchmem -count=5 .
 4. WASM 比原生慢 4–5.5 倍（2026-12-06 在 M1 Max 上测），各项比例接近，没有发现只在 WASM 上慢的单项。
 
 复现：`go test -run '^$' -bench . -benchmem .`（满回滚的那几项每次准备要几秒）。
+
+## 性能第二轮：UTF-8 解码与 SIMD（2026-12-10）
+
+条件：改前是 `922c70b`，改后是这一批；“simd 构建”是同一份改后代码加 `GOEXPERIMENT=simd`。Mac（Apple 芯片，单核串行，经本机调度入口）和宁波（Xeon Platinum 8259CL，核 32–39，`GOAMD64=v1`）各自把几个测试二进制逐项交替跑 12 轮（`-benchtime=1s`），取中位数，Mann-Whitney U 检验，p<0.05 算显著。Go/Rust 是宁波上同轮交替跑的 terminal-rs 的 vt 测得的耗时比。Mac 一列的 `stream.decode` 是拆成两个函数之前的版本，拆分只动了这一个函数，在三个平台上另测过（见下）。
+
+| 基准 | Mac 改前 | Mac 改后 | 变化 | simd 构建 | 宁波 改前 | 宁波 改后 | 变化 | simd 构建 | Go/Rust（默认 / simd） |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| WriteASCII | 7.00 µs | 4.92 µs | -29.67% | -33.27% | 15.55 µs | 10.11 µs | -35.03% | -38.38% | 1.11 / 1.05 |
+| WriteUTF8Wide | 22.53 µs | 19.50 µs | -13.44% | -13.87% | 43.41 µs | 38.37 µs | -11.61% | -9.98% | 1.40 / 1.42 |
+| WriteSGRHeavy | 28.02 µs | 20.90 µs | -25.39% | -25.23% | 62.64 µs | 42.20 µs | -32.64% | -31.91% | 1.25 / 1.26 |
+| RenderStateUpdatePartial | 157.7 ns | 132.9 ns | -15.76% | -16.55% | 370.1 ns | 315.4 ns | -14.79% | -15.95% | 1.30 / 1.28 |
+| RenderRowCells/Cell | 12.01 µs | 12.08 µs | +0.58% | +0.68% | 27.63 µs | 27.61 µs | -0.05%（不显著） | +26.70% | 1.50 / 1.90 |
+| RenderRowCells/AppendCell | 8.57 µs | 8.58 µs | +0.16%（不显著） | +0.04%（不显著） | 15.81 µs | 15.80 µs | -0.09%（不显著） | +15.73% | 0.81 / 0.94 |
+| SnapshotEncodeDecode | 182.77 µs | 187.51 µs | +2.59% | +3.52% | 302.56 µs | 298.40 µs | -1.37%（不显著） | -2.23%（不显著） | 0.81 / 0.81 |
+| WriteSmallChunks/15 | 13.24 ms | 8.81 ms | -33.44% | -33.87% | 39.25 ms | 28.01 ms | -28.65% | -27.45% | 1.06 / 1.07 |
+| WriteSmallChunks/4096 | 9.28 ms | 6.16 ms | -33.66% | -34.43% | 29.15 ms | 20.02 ms | -31.31% | -29.87% | 1.02 / 1.04 |
+| WriteScrollbackFull | 4.70 ms | 3.73 ms | -20.65% | -23.05% | 11.61 ms | 8.91 ms | -23.23% | -23.40% | 1.16 / 1.16 |
+| WriteTUIRedraw/Whole | 1.10 ms | 952.25 µs | -13.26% | -13.08% | 2.33 ms | 1.97 ms | -15.26% | -14.84% | 1.15 / 1.16 |
+| WriteTUIRedraw/15 | 1.48 ms | 1.30 ms | -12.35% | -13.06% | 3.13 ms | 2.68 ms | -14.27% | -1.58% | 1.16 / 1.34 |
+| TUIFrame | 202.20 µs | 183.79 µs | -9.10% | -9.03% | 449.04 µs | 405.17 µs | -9.77% | -9.64% | 1.33 / 1.33 |
+| SnapshotEncodeFull | 1.50 ms | 1.50 ms | +0.39% | -4.98% | 2.49 ms | 2.62 ms | +5.14%（不显著） | -6.75%（不显著） | 1.07 / 0.95 |
+| SnapshotDecodeFull/Plain | 2.84 ms | 2.86 ms | +0.75% | +0.75% | 7.73 ms | 8.22 ms | +6.32%（不显著） | +4.43%（不显著） | 1.32 / 1.29 |
+| SnapshotDecodeFull/CompressHistory | 7.61 ms | 7.61 ms | +0.03%（不显著） | +0.45% | 16.14 ms | 16.34 ms | +1.26%（不显著） | -3.86%（不显著） | 1.37 / 1.30 |
+| ReadCompressedScrollback/Snapshot | 3.58 ms | 3.59 ms | +0.25% | -1.83% | 6.73 ms | 6.73 ms | -0.09%（不显著） | -3.66% | 1.18 / 1.13 |
+| ReadCompressedScrollback/Text | 4.36 ms | 4.36 ms | +0.01%（不显著） | +0.21%（不显著） | 9.43 ms | 9.27 ms | -1.68%（不显著） | +0.60%（不显著） | 0.98 / 1.00 |
+| ReadCompressedScrollback/SelectedText | 4.23 ms | 4.23 ms | +0.02%（不显著） | -0.13%（不显著） | 10.03 ms | 10.06 ms | +0.35%（不显著） | +0.49%（不显著） | 1.21 / 1.21 |
+| CompressScrollback | 4.67 ms | 4.68 ms | +0.17%（不显著） | +0.18%（不显著） | 9.11 ms | 9.17 ms | +0.68%（不显著） | +1.51%（不显著） | 1.23 / 1.24 |
+| SearchTyping | 65.09 ms | 65.87 ms | +1.21% | +0.81%（不显著） | 160.87 ms | 158.89 ms | -1.24%（不显著） | -0.87%（不显著） | 1.15 / 1.16 |
+| SearchOutput | 106.36 µs | 105.97 µs | -0.37%（不显著） | -0.28%（不显著） | 202.21 µs | 202.75 µs | +0.27%（不显著） | +0.37%（不显著） | 0.83 / 0.83 |
+
+Go/Rust 耗时比的几何平均：改前 1.27，改后 1.14（默认构建），1.16（simd 构建）；`AppendCell`、`SnapshotEncodeDecode`、`ReadCompressedScrollback/Text`、`SearchOutput` 比 Rust 快。
+
+改了什么：
+
+- UTF-8 解码（`stream.decode`）：ASCII 一次 8 字节展宽；完整的 2 字节序列和第二字节不受限的 3 字节序列（E0、ED 之外）直接拼出码点，和 Rust 的写法相同。`WriteUTF8Wide` 在 Mac 上 -13.4%，宁波 -11.6%，wasm -9.2%。非 ASCII 的循环放在单独的 `decodeText` 里，所有文字都要经过的 `decode` 只剩找 ESC 和 `isASCII`：不拆时 wasm 上 `WriteSGRHeavy` +0.9%、`WriteScrollbackFull` +1.6%（对 c690d75，24 轮，p<0.05），拆开后都不显著。
+- SIMD：只在实测更快的地方用（arm64 的 `Widen`、arm64 和 amd64 的 `Low32`），试过的其他写法和数字见 port.md 的“SIMD”。查找改回 c690d75 的写法。
+
+没有修掉的显著差异，都是机器码不变的项（逐函数比对过汇编，默认构建里只有 `stream.decode` 不同）：
+
+- Mac 上 `SnapshotEncodeDecode` +2.6%、`SearchTyping` +1.2%、`SnapshotDecodeFull/Plain` +0.75%、`SnapshotEncodeFull` +0.4%、`ReadCompressedScrollback/Snapshot` +0.25%：上一批 c690d75 同一轮里是 +2.0%、+1.0%、+0.75%、+0.55%、+0.17%，而这些路径的代码在 c690d75 和这一批里都没变。`SnapshotEncodeDecode` 查过（已证实）：时间约 97% 在运行时（GC、madvise、调度），vtcore 自己的函数约 2.5%、两边相同，每次操作的分配完全相同（911 KB、121 次）；堆停在 4 MB 的下限，每两次操作就 GC 一次，c690d75 在同样 20000 次里多 GC 79 次（+0.9%）；`GOGC=400` 时差距降到 0.4%，在噪声内；宁波上没有差别。推断是 GC 和 madvise 的节奏随二进制布局变化，不是代码变慢；让它少分配（下一批：解码快照时回收旧屏幕的页）才是机制上的解法。
+- Mac 上 `RenderRowCells/Cell` +0.58%（c690d75 是 0.00%），在拆分 `decode` 之后的一轮里是 -0.11%（不显著）；`WriteSmallChunks/15`、`/4096` 和 c690d75 直接比慢 1.4%、1.8%（两轮都如此；对 922c70b 是 -33%、-34%）。这两项走到的代码只有 `decode` 不同，而它的 ASCII 路径（`seq` 输出全是 ASCII）和 c690d75 的指令几乎一样（多存一个寄存器），推断是布局。
+- 宁波上和 c690d75 直接比，`WriteASCII` +5.5%、`WriteScrollbackFull` +2.9%、`WriteSmallChunks/15` +0.9%（24 轮，p<0.005；对 922c70b 仍是 -35%、-23%、-29%）。剖析（固定 40 万次）多出的时间在 `printNarrow`（420 → 630 ms），`CursorMarkDirty`、`Printable` 也各多一点，这些函数的机器码一字不差，只是 `decode` 变大让 `printNarrow` 的起点从 64 字节内偏移 32 挪到了 0（已证实）。Mac 上同样的比较是 +0.17%（不显著），wasm 上是 +0.15%（不显著）。推断是 Cascade Lake 对代码对齐敏感（Skylake 系的 JCC 微码缓解让跨 32 字节边界的跳转不进 uop 缓存），Go 的编译器不做这类对齐，库里没有可靠的办法控制。
 
 ## 只读访问不解压回滚（2026-12-09）
 

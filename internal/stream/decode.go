@@ -41,14 +41,52 @@ func decode(in []byte, out []uint32) (consumed, decoded int, ascii bool) {
 	if isASCII(b) {
 		return len(b), len(b), true
 	}
+	i, n := decodeText(b, out, atEnd)
+	return i, n, false
+}
 
+// decodeText is decode of text that is not all ASCII. It is a function of its
+// own so that decode, which all text goes through, stays small for ASCII.
+func decodeText(b []byte, out []uint32, atEnd bool) (consumed, decoded int) {
 	i, n := 0, 0
 	for i < len(b) {
 		c := b[i]
 		if c < 0x80 {
-			out[n] = uint32(c)
+			// A run of ASCII, eight at a time.
+			for i+8 <= len(b) {
+				w := binary.LittleEndian.Uint64(b[i:])
+				if w&0x8080808080808080 != 0 {
+					break
+				}
+				o := out[n : n+8 : n+8]
+				for k := range o {
+					o[k] = uint32(byte(w >> (8 * k)))
+				}
+				n += 8
+				i += 8
+			}
+			for i < len(b) && b[i] < 0x80 {
+				out[n] = uint32(b[i])
+				n++
+				i++
+			}
+			continue
+		}
+
+		// Complete sequences of two bytes, and of three whose second byte can
+		// be any continuation byte (all but after E0 and ED), which are most
+		// of the text that is not ASCII.
+		if 0xC2 <= c && c <= 0xDF && i+1 < len(b) && b[i+1]&0xC0 == 0x80 {
+			out[n] = uint32(c&0x1F)<<6 | uint32(b[i+1]&0x3F)
 			n++
-			i++
+			i += 2
+			continue
+		}
+		if 0xE1 <= c && c <= 0xEF && c != 0xED && i+2 < len(b) &&
+			b[i+1]&0xC0 == 0x80 && b[i+2]&0xC0 == 0x80 {
+			out[n] = uint32(c&0x0F)<<12 | uint32(b[i+1]&0x3F)<<6 | uint32(b[i+2]&0x3F)
+			n++
+			i += 3
 			continue
 		}
 
@@ -85,7 +123,7 @@ func decode(in []byte, out []uint32) (consumed, decoded int, ascii bool) {
 			if i+valid >= len(b) {
 				// The rest can still come. After an ESC it can not.
 				if atEnd {
-					return i, n, false
+					return i, n
 				}
 				break
 			}
@@ -103,5 +141,5 @@ func decode(in []byte, out []uint32) (consumed, decoded int, ascii bool) {
 		n++
 		i += valid
 	}
-	return i, n, false
+	return i, n
 }

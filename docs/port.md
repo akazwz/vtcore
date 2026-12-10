@@ -201,16 +201,74 @@ Kitty 图片协议有四种传输方式。命令来自不可信的终端输出�
 
 ## SIMD
 
-来源用到 SIMD 的是：扫描到控制码为止并解码 UTF-8、找字节、数码点、码点宽度、base64。现在只有普通写法，没有测过的 SIMD 版。要加时每个写两份：
+来源用到 SIMD 的是：扫描到控制码为止并解码 UTF-8、找字节、数码点、码点宽度、base64。Go 这边试过把按字节、按格子的热循环改用 SIMD，**只保留端到端实测更快的**，按函数、按架构选：
 
-- `xxx_scalar.go`：普通写法，默认使用，`//go:build !goexperiment.simd`
-- `xxx_simd.go`：用标准库 `simd`，`//go:build goexperiment.simd`
+| 函数 | 用在 | arm64（Neon） | amd64（AVX2） | wasm |
+|---|---|---|---|---|
+| `vec.Widen` | 把一段 ASCII 写成格子（`page.StoreBytes`） | 用 | 不用 | 不用 |
+| `vec.Low32` | 快照编码 4 字节宽度的行：取每格的低 32 位 | 用 | 用 | 不用 |
 
-两份有同一组测试，另加随机输入的对照测试。只有实测更快才保留 SIMD 版；Go 1.27 的 `simd` 仍是实验特性，默认构建不能依赖它。
+代码在 `internal/vec`。每个函数有一个不用 SIMD 的版本（`swar.go`），开了实验（`GOEXPERIMENT=simd`）时 amd64、arm64 另有 SIMD 版本（`simd_amd64.go`、`simd_arm64.go`，都带 `//go:build goexperiment.simd`）。用不用由每个架构的常量 `vec.FastXxx`（`fast_amd64.go`、`fast_arm64.go`）决定，默认构建和 wasm 都是 false（`generic.go`）；调用处按它分支，false 时编出的代码和不开实验时相同。amd64 运行时还要查 `archsimd.X86.AVX2()`（`GOAMD64=v1` 不保证有）。
 
-2026-12-10 用 Go 1.27.5 实测过一次：`simd/archsimd` 只有 amd64 的掩码有 `ToBits`（arm64、wasm 没有），可移植的 `simd` 包没有字节的“小于”和掩码转位图，写不出“找第一个控制字节”。在 amd64 上用 AVX2 一次看 32 字节的 `printable`，`WriteASCII` 快 4.9%，`WriteSmallChunks/15` 慢 1.9%（写入短，多了一次不能内联的调用），其余持平，没有保留。这个实验的状态（Go 1.27 发布说明）：`simd` 和 `simd/archsimd` 都要 `GOEXPERIMENT=simd`，API 还不算稳定；它们是纯 Go 加编译器内建函数，不需要 cgo，所以不影响 latch 的 `CGO_ENABLED=0`，c-archive 照样能编；WASM 上 archsimd 只有 128 位、掩码不能转位图。实验开关作用于整个构建，库若依赖它，latch 的每个目标（含 WASM 客户端）都得开，所以默认构建不用它。
+短输入不进 SIMD：调用处只在长度至少 `vec.MinLen`（32）时才调用 vec，更短的用调用处原来的写法（多数内联，没有调用）。vec 的导出函数做不到可内联：Go 的内联器给每个不能内联的调用记约 57 的开销，包装里分两个调用就超出 80 的预算。
 
-现在的做法是几处按字节扫描的热循环一次看 8 个字节（SWAR：把 8 个字节读成一个 `uint64`，用加减和位运算同时判断）：写入时找下一个控制码（`stream.printable`）、批量打印时找下一个小于 0x10 的字节（`terminal.bytesFrom`）、查找时找首字母的候选位置（`search.indexIgnoreCaseASCII`）。三处都只用借位只影响更高字节这一性质取最低的命中，各有随机输入和逐字节写法的对照测试。行尾的空格子同样 8 个一组判断（`page.LastNonZero`；快照编码用 `page.Used`，从行首往后一遍读完，顺带求所有格子的或）。
+测试：每个函数（含不用 SIMD 的版本本身）和逐元素的写法做随机对照，长度和位置覆盖向量宽度的前后；默认构建、simd 构建都跑（arm64 在本机，amd64 在宁波，js/wasm 用 node：`GOOS=js GOARCH=wasm` 要精简环境变量，否则 node 报命令行和环境太长）。变异检查（simd 构建）：arm64 的 SIMD 版本 8 个、amd64 3 个、调用处和 UTF-8 解码的快路径 8 个，除一个等价变异（`low32SIMD` 少报几格，由后面的标量收尾按同样的值重写）外全部被测试抓到；amd64 去掉 VZEROUPPER 的变异由 `TestUpperBitsAreCleared` 抓到。
+
+### 试过、没有留下的
+
+以 Mac（Apple 芯片）为准：同一份代码编两份，simd 构建里只差某个函数开不开（对照是同为 simd 构建、全部不开），单核交替 12 轮，Mann-Whitney 检验，2026-12-10。amd64 在宁波（Xeon Platinum 8259CL，核 32–39），wasm 在宁波的 node（`node:wasi`）里，方法相同。表里是开了之后显著变慢的项（p<0.05）；只要有一项，这个函数在这个架构上就不用。
+
+| 写法 | arm64（Mac） | amd64（宁波） | wasm（node） |
+|---|---|---|---|
+| `TextLen`：找控制码或非 ASCII（`stream.Printable`），arm64 先用 UMAXV 判断 32 字节里有没有，有了才定位 | `WriteSmallChunks/4096` +7.0%、`/15` +1.4%、`WriteUTF8Wide` +1.0% | 和下面三个一起开：`WriteUTF8Wide` +7.7%、`SmallChunks/4096` +5.3%、`WriteASCII` +2.9%、`WriteSGRHeavy` +2.3% | 和其他扫描一起：见下 |
+| `ASCIILen`：`stream.isASCII` | （在 Widen 之上）`WriteSGRHeavy` +4.3%、`TUIRedraw/Whole` +2.6%、`TUIFrame` +1.9% | 同上 | |
+| `ASCII32`：UTF-8 解码时把一段 ASCII 展宽成码点 | （在 Widen 之上）`WriteUTF8Wide` +4.7% | 同上 | |
+| `Widen` | 用（`WriteASCII` -4.9%、`WriteScrollbackFull` -3.3%，没有变慢的项） | 同上 | |
+| `IndexFold`：查找时跳过没有首字母的位置，命中后回到原来的写法 | `SearchTyping` +4.0%、`SearchOutput` +1.7% | `SearchTyping` +2.1%、`SearchOutput` +2.0% | |
+| `CommonLen`：LZ4 的匹配长度 | `CompressScrollback` +37%、`CompressHistory` +22%（较早的一版，和其他扫描一起开） | 不显著（`CompressScrollback` +3.1%，p=0.29），没有变快 | `CompressScrollback` +21.5% |
+| `Used`、`LastNonZero`：行尾的空格子和所有格子的或（快照编码） | 微基准里标量最快（80 格 17.8 对 20.9 ns） | `ReadCompressedScrollback/SelectedText` +3.6% | |
+| `Run32`：快照解码 4 字节宽度的行，同一样式的 8 格一组直接展宽 | `SnapshotDecodeFull/Plain` +7.3%；只在上一组已是同样式时才进：仍 +3.1% | +4.4%；加了门槛后各项不显著，没有变快 | +13.6%；加了门槛 +7.0% |
+| `Low32` | 用（`SnapshotEncodeFull` -4.9%、`ReadCompressedScrollback/Snapshot` -2.2%） | 用（-9.6%、-4.3%，24 轮） | 写不出：archsimd 在 wasm 上没有窄化和字节重排 |
+
+规律：
+
+- **扫描类（会提前退出的循环）输。** 微基准里长输入 SIMD 快得多（arm64 上 `TextLen` 4096 字节 398 → 138 ns），但终端输出里一段文字通常只有几十字节，往往很快就遇到控制码或非 ASCII；多一次调用、向量和通用寄存器之间来回搬，加上 arm64 没有掩码转位图（只能 UMAXV 判断，再 SHRN 定位），短输入上都是净亏。“先判断有没有、命中再定位”在长输入上最快，短输入上更慢。
+- **整段处理、不提前退出的循环里，只有每次处理的量大、调用处少的赢**：`Low32` 一行一次调用；`Widen` 在 arm64 上用 16 位移位、移位向量提到循环外（`ShiftAllLeft` 每组都会重新广播移位量）。`Run32` 遇到样式变化就要退出，行里样式变化多时，每组一次调用就亏了。
+- 快照里 1 字节、2 字节宽度的行在基准里只占约 0.3%（全是 4 字节和 8 字节宽度），它们的窄化、展宽在微基准里 Neon 快 2–5 倍，但没有基准受益，没有写进代码。
+- wasm（V8）的 128 位 SIMD 在所有试过的函数上都比 SWAR 慢，长输入也慢，不只是调用的开销；wasm 上一次调用又比原生贵约 4 倍。V8 把 wasm 的 SIMD 编得更好时可以按同样的方法重测：`simd_arm64.go` 是 128 位的写法，wasm 上除 `ConcatEven` 外都能照编。
+
+查找原来的写法（c690d75）在开 SIMD 那一版被改成先调 `vec.IndexFold`，默认构建里也多了一层调用，arm64 上 `SearchTyping` 比 922c70b 慢 2.1%（p<0.001）；现已改回，同样 12 轮下 +0.3%（p=0.21，不显著），wasm 上 +0.01%。
+
+### amd64 上要注意的三件事
+
+1. **用过 256 位寄存器后要清上半部分。** Go 1.27.5 的编译器不会在 archsimd 的 256 位代码之后插 VZEROUPPER。上半部分“脏”着时，Intel 上每条写寄存器的 SSE 指令都要等它（假依赖），而 Go 到处用 SSE（X15 是零寄存器，结构体用 MOVUPS 拷贝），于是一次调用让整个进程变慢。`vec` 在 amd64 上每个函数分两层，外层在返回前调 `archsimd.ClearAVXUpperBits()`（文档说以后编译器可能自己插）；`TestUpperBitsAreCleared` 另编一份带符号的测试二进制再反汇编，检查用了这些寄存器的 `xxxSIMD` 函数都有 VZEROUPPER（`go test` 运行的二进制去掉了符号表）。amd64 的 `xxxSIMD` 标了 `//go:noinline`：内联进调用处后，清除就散在调用者里，测试找不到它；它们只处理至少 32 字节的输入，多一次调用无所谓。
+2. **不用 512 位寄存器。** Ice Lake 之前的 Intel 执行 512 位指令后会降频几毫秒。宁波（Xeon Platinum 8259CL，Cascade Lake）上 `Widen`、`ASCII32` 用 AVX-512 时，写入类基准比只用 256 位时慢 9–17%。
+3. **运行时的异步抢占弄脏上半部分（Go 的问题，库里改不了）。** 见下一节。
+
+### 运行时问题：开 simd 后异步抢占不清上半部分
+
+位置：Go 1.27.5 `src/runtime/preempt_amd64.s`。`#ifdef GOEXPERIMENT_simd` 时，异步抢占保存、恢复向量寄存器按 CPU 选 AVX-512（`saveAVX512`/`restoreAVX512`，用 `VMOVDQU64` 存取 Z0–Z31 和 K0–K7）或 AVX2（`restoreAVX2`，`VMOVDQU` 存取 Y0–Y15），恢复之后都没有 VZEROUPPER。被抢占的协程恢复后 CPU 处在上半部分脏的状态，直到下一次有人执行 VZEROUPPER（运行时的大块 memmove/memclr 会）。不开 simd 时只存取 X0–X15（`MOVUPS`），没有这个问题。另外，开 simd 后运行时的 map 哈希改用 archsimd 写的 AES（`internal/runtime/maps/memhash_aes_simd.go`），只用 128 位。
+
+影响（宁波 Cascade Lake，同一份代码只差开不开 simd，同核交替 12 轮）：完全不调用 `vec` 的 `RenderRowCells/Cell` 慢 27%、`AppendCell` 慢 16%，两者的汇编逐字相同；两边都加 `GODEBUG=asyncpreemptoff=1` 后差距消失（-0.1%、-0.03%）。写入类基准在 simd 构建下同样变慢（见 handoff 的性能一节），其中一部分是它。只有 AVX2 的 Intel 机器走 `restoreAVX2`，同样不清，推断也受影响，没有实测。arm64（Neon）、wasm 不涉及。AMD 的处理器对脏的上半部分没有 SSE 假依赖（推断，未在 AMD 上测）。
+
+复现：
+
+```sh
+go test -c -o none.test .
+GOEXPERIMENT=simd go test -c -o simd.test .
+# 同一核上交替跑，各 12 轮以上
+taskset -c 32 ./none.test -test.run '^$' -test.bench '^BenchmarkRenderRowCells$/^Cell$'
+taskset -c 32 ./simd.test -test.run '^$' -test.bench '^BenchmarkRenderRowCells$/^Cell$'
+# 对照：两边都加 GODEBUG=asyncpreemptoff=1，差距应消失
+```
+
+Go 修好后怎么验证：看 `preempt_amd64.s` 的 `restoreAVX512`、`restoreAVX2` 之后有没有 VZEROUPPER（或者运行时改成不在 simd 实验下存取 Y/Z 寄存器），再在带 AVX-512 的 Intel 上跑上面的复现：simd 构建的 `RenderRowCells/Cell` 和默认构建在噪声内一致，就是修好了。届时 handoff 里 simd 构建在 amd64 上的数字要重测。没有向 Go 报告（2026-12-10 用户定）。
+
+### 实验特性的风险
+
+`simd` 和 `simd/archsimd` 都要 `GOEXPERIMENT=simd`，API 还不稳定，Go 升级时类型名、方法名、CPU 特性的查法都可能变（Go 1.27 发布说明）。带 `goexperiment.simd` 标签的文件要随之调整；默认构建不依赖它，不受影响。升级 Go 后至少跑：四个目标（darwin/arm64、linux/amd64、wasip1/wasm、js/wasm）上 `GOEXPERIMENT=simd go vet ./...`（wasm 不编 SIMD 文件，但 latch 用开了 simd 的构建），arm64 和 amd64 上两种构建的 `go test ./internal/vec ./internal/terminal ./internal/snapshot`，以及上面的复现。它们是纯 Go 加编译器内建函数，不需要 cgo，`CGO_ENABLED=0` 和 c-archive 照常能编。
+
+latch 的选择（2026-12-10 用户定）：所有平台统一开 simd。vtcore 在 arm64 上用 Neon 的 `Widen`、`Low32`，amd64 上用 AVX2 的 `Low32`，wasm 上不用 SIMD（见上）；amd64 受上面的运行时问题影响，开 simd 后不调用 vec 的代码也变慢。
 
 ## 公开接口
 
@@ -290,13 +348,13 @@ Kitty 图片协议有四种传输方式。命令来自不可信的终端输出�
 | `Resize`、滚动、设置光标没有错误返回；样式、链接、字素仍会返回 `ErrOutOfSpace` | 没有分配失败 |
 | `Screen.Resize` 的 `PromptRedraw` 是自己的枚举，零值是不重画 | `osc.Redraw` 的零值是重画 |
 | 没有日志 | 来源对不支持的输入写日志。Go 里忽略，行为相同 |
-| `decode`（UTF-8 到控制码为止）、找字节、base64 没有 SIMD 版 | 见“SIMD”。行为照默认的 SIMD 构建 |
+| `decode`（UTF-8 到控制码为止）、找字节的 SIMD 版是自己的（`internal/vec`），base64 没有 SIMD 版 | 见“SIMD”。行为照默认的 SIMD 构建 |
 | base64 跳过空白、要求填充完整 | 来源默认用 simdutf，就是这样；没有 SIMD 时它不跳过空白、忽略填充。逐条对照 simdutf 的标量代码，测试 `TestLoose` |
 | `RawHandler.Raw` 只返回是否跳过 | 来源的 `vtRaw` 还能返回错误，等于跳过 |
 | 延续没有写入失败和分配失败 | 追加到切片 |
 | DECRQSS 的值由 `dcs.Settings` 传入 | 来源传整个 Terminal |
 | 宽窄混排的快路径逐格移动样式引用 | 来源先数后加，减少加减次数。结果相同，两条路径的对照测试核对引用计数 |
-| 扫描格子、写一段格子没有 SIMD | 见“SIMD” |
+| 扫描格子、写一段格子的 SIMD 版要 `GOEXPERIMENT=simd`，默认构建一次看 8 个 | 见“SIMD” |
 | `Terminal.resize` 只会因尺寸不合法失败 | 没有分配失败，也就没有重建备用屏、退回主屏那几步 |
 | 光标默认是否闪烁只有是和否 | 来源多一个“由程序默认”，它就是闪烁 |
 | 标题和工作目录是字符串，没有时是空串 | 来源是带结尾零的缓冲区 |

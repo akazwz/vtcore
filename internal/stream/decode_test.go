@@ -247,3 +247,45 @@ func TestDecodeTable310(t *testing.T) {
 func TestDecodeTable311(t *testing.T) {
 	decoded(t, "\xE1\x80\xE2\xF0\x91\x92\xF1\xBF\x41", 9, strings.Repeat("\ufffd", 4)+"A")
 }
+
+// TestDecodeMostlyValid compares decode with the decoder for single bytes on
+// text that is mostly valid UTF-8: runs of ASCII of any length between
+// characters of every length, at the edges of the ranges of their bytes, now
+// and then cut short or with a byte changed.
+func TestDecodeMostlyValid(t *testing.T) {
+	r := rand.New(rand.NewPCG(13, 14))
+	ranges := [][2]rune{{0x80, 0x7FF}, {0x800, 0xFFF}, {0x1000, 0xCFFF}, {0xD000, 0xD7FF},
+		{0xE000, 0xFFFF}, {0x10000, 0x3FFFF}, {0x40000, 0xFFFFF}, {0x100000, 0x10FFFF}}
+	for range 30_000 {
+		var in []byte
+		for len(in) < 200 && r.IntN(40) > 0 {
+			switch r.IntN(4) {
+			case 0:
+				for k := r.IntN(40); k > 0; k-- {
+					in = append(in, byte(0x20+r.IntN(0x5F)))
+				}
+			default:
+				rg := ranges[r.IntN(len(ranges))]
+				c := rg[0] + rune(r.IntN(int(rg[1]-rg[0]+1)))
+				if r.IntN(3) == 0 {
+					c = rg[r.IntN(2)]
+				}
+				s := []byte(string(c))
+				switch r.IntN(30) {
+				case 0:
+					s = s[:r.IntN(len(s))]
+				case 1:
+					s[r.IntN(len(s))] = byte(r.IntN(256))
+				case 2:
+					s = append(s, 0x1B)
+				}
+				in = append(in, s...)
+			}
+		}
+		n, cps, _ := dec(string(in))
+		wn, wcps := reference(string(in))
+		if n != wn || !slices.Equal(cps, wcps) {
+			t.Fatalf("%q:\ngot  %d %x\nwant %d %x", in, n, cps, wn, wcps)
+		}
+	}
+}

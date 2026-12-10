@@ -15,6 +15,7 @@ import (
 	"sync"
 
 	"github.com/akazwz/vtcore/internal/page"
+	"github.com/akazwz/vtcore/internal/vec"
 )
 
 var (
@@ -203,6 +204,10 @@ func appendRow(b []byte, p *page.Page, row *page.Row, cells []page.Cell, width g
 			dst = dst[2:]
 		}
 	case gridWidthFour:
+		if vec.FastLow32 && len(cells) >= vec.MinLen {
+			vec.Low32(dst, page.Words(cells))
+			break
+		}
 		c := cells
 		for len(c) >= 4 && len(dst) >= 16 {
 			binary.LittleEndian.PutUint64(dst, uint64(uint32(c[0]))|uint64(c[1])<<32)
