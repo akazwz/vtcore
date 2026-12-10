@@ -337,10 +337,14 @@ func (c *reflowCursor) writeCell(src *page.Page, srcRow *page.Row, x int) (int, 
 
 	switch cell.ContentTag() {
 	case page.ContentBgPalette, page.ContentBgRGB:
-		// These have no style or other data.
-		*dst = cell
-		c.forward()
-		return 1, nil
+		// The terminal makes these with no style, hyperlink or width, so they
+		// are copied as they are. A snapshot can give them those: then they
+		// go the way of text below, and keep their color.
+		if !cell.HasStyling() && !cell.Hyperlink() && cell.Wide() == page.Narrow {
+			*dst = cell
+			c.forward()
+			return 1, nil
+		}
 	}
 
 	switch cell.Wide() {
@@ -376,7 +380,9 @@ func (c *reflowCursor) writeCell(src *page.Page, srcRow *page.Row, x int) (int, 
 	}
 
 	// These are set below. The row can be copied before that.
-	dst.SetContentTag(page.ContentCodepoint)
+	if cell.HasGrapheme() {
+		dst.SetContentTag(page.ContentCodepoint)
+	}
 	dst.SetHyperlink(false)
 	dst.SetStyleID(0)
 	if cell.Codepoint() == page.KittyPlaceholder {
