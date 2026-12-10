@@ -81,8 +81,11 @@ func Compress(input, output []byte, table *HashTable) (int, error) {
 	if len(input) > MaxInputSize {
 		return 0, ErrInputTooLarge
 	}
-	for i := range table {
-		table[i] = math.MaxUint32
+	// Each entry is all ones. Doubling copies is a memmove, much faster than
+	// storing each entry.
+	table[0] = math.MaxUint32
+	for n := 1; n < len(table); n *= 2 {
+		copy(table[n:], table[:n])
 	}
 
 	// anchor is the first literal that is not emitted yet.
@@ -364,7 +367,28 @@ func matchBegin(input []byte, pos, candidate, anchor int) int {
 }
 
 // matchEnd returns the first position where two runs differ, or limit.
+// Matches in pages are mostly long, so 32 bytes are compared at a time first.
 func matchEnd(input []byte, pos, candidate, limit int) int {
+	for limit-pos >= 32 {
+		a, b := input[pos:pos+32], input[candidate:candidate+32]
+		d0 := binary.LittleEndian.Uint64(a[0:]) ^ binary.LittleEndian.Uint64(b[0:])
+		d1 := binary.LittleEndian.Uint64(a[8:]) ^ binary.LittleEndian.Uint64(b[8:])
+		d2 := binary.LittleEndian.Uint64(a[16:]) ^ binary.LittleEndian.Uint64(b[16:])
+		d3 := binary.LittleEndian.Uint64(a[24:]) ^ binary.LittleEndian.Uint64(b[24:])
+		if d0|d1|d2|d3 != 0 {
+			switch {
+			case d0 != 0:
+				return pos + bits.TrailingZeros64(d0)/8
+			case d1 != 0:
+				return pos + 8 + bits.TrailingZeros64(d1)/8
+			case d2 != 0:
+				return pos + 16 + bits.TrailingZeros64(d2)/8
+			}
+			return pos + 24 + bits.TrailingZeros64(d3)/8
+		}
+		pos += 32
+		candidate += 32
+	}
 	for limit-pos >= 8 {
 		diff := binary.LittleEndian.Uint64(input[pos:]) ^
 			binary.LittleEndian.Uint64(input[candidate:])

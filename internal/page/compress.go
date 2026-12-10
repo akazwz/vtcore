@@ -7,6 +7,7 @@ package page
 import (
 	"encoding/binary"
 	"errors"
+	"slices"
 	"sync"
 
 	"github.com/akazwz/vtcore/internal/lz4"
@@ -174,155 +175,170 @@ func (p *Page) rawSize() int {
 }
 
 func (p *Page) appendRaw(b []byte) []byte {
-	if n := p.rawSize(); cap(b) < n {
-		b = make([]byte, 0, n)
-	}
-	for _, v := range p.rows {
-		b = le.AppendUint64(b, uint64(v))
-	}
-	for _, v := range p.cells {
-		b = le.AppendUint64(b, uint64(v))
-	}
+	n := p.rawSize()
+	start := len(b)
+	b = slices.Grow(b, n)[:start+n]
+	w := b[start:]
 
-	b = appendUint16s(b, p.Styles.table)
+	w = putUint64s(w, p.rows)
+	w = putUint64s(w, p.cells)
+
+	w = putUint16s(w, p.Styles.table)
 	for i := range p.Styles.items {
 		it := &p.Styles.items[i]
-		b = le.AppendUint32(b, uint32(it.value.Fg))
-		b = le.AppendUint32(b, uint32(it.value.Bg))
-		b = le.AppendUint32(b, uint32(it.value.Underline))
-		b = le.AppendUint16(b, uint16(it.value.Flags))
-		b = appendUint16s(b, []uint16{it.bucket, it.psl, it.ref})
+		v := w[:rawStyleItem]
+		le.PutUint32(v[0:], uint32(it.value.Fg))
+		le.PutUint32(v[4:], uint32(it.value.Bg))
+		le.PutUint32(v[8:], uint32(it.value.Underline))
+		le.PutUint16(v[12:], uint16(it.value.Flags))
+		le.PutUint16(v[14:], it.bucket)
+		le.PutUint16(v[16:], it.psl)
+		le.PutUint16(v[18:], it.ref)
+		w = w[rawStyleItem:]
 	}
 
-	b = appendUint16s(b, p.Hyperlinks.table)
+	w = putUint16s(w, p.Hyperlinks.table)
 	for i := range p.Hyperlinks.items {
 		it := &p.Hyperlinks.items[i]
-		explicit := byte(0)
+		v := w[:rawHyperlinkItem]
+		v[0] = 0
 		if it.value.explicit {
-			explicit = 1
+			v[0] = 1
 		}
-		b = append(b, explicit)
-		b = appendSpan(b, it.value.id)
-		b = le.AppendUint32(b, it.value.implicit)
-		b = appendSpan(b, it.value.uri)
-		b = appendUint16s(b, []uint16{it.bucket, it.psl, it.ref})
+		putSpan(v[1:], it.value.id)
+		le.PutUint32(v[9:], it.value.implicit)
+		putSpan(v[13:], it.value.uri)
+		le.PutUint16(v[21:], it.bucket)
+		le.PutUint16(v[23:], it.psl)
+		le.PutUint16(v[25:], it.ref)
+		w = w[rawHyperlinkItem:]
 	}
 
-	b = appendUint64s(b, p.strings.bitmap)
-	b = append(b, p.strings.buf...)
-	b = appendUint64s(b, p.graphemes.bitmap)
-	b = appendUint32s(b, p.graphemes.buf)
+	w = putUint64s(w, p.strings.bitmap)
+	w = w[copy(w, p.strings.buf):]
+	w = putUint64s(w, p.graphemes.bitmap)
+	w = putUint32s(w, p.graphemes.buf)
 
-	b = append(b, p.graphemeMap.metadata...)
-	b = appendUint32s(b, p.graphemeMap.keys)
+	w = w[copy(w, p.graphemeMap.metadata):]
+	w = putUint32s(w, p.graphemeMap.keys)
 	for _, s := range p.graphemeMap.values {
-		b = appendSpan(b, s)
+		putSpan(w, s)
+		w = w[8:]
 	}
-	b = append(b, p.hyperlinkMap.metadata...)
-	b = appendUint32s(b, p.hyperlinkMap.keys)
-	return appendUint16s(b, p.hyperlinkMap.values)
+	w = w[copy(w, p.hyperlinkMap.metadata):]
+	w = putUint32s(w, p.hyperlinkMap.keys)
+	w = putUint16s(w, p.hyperlinkMap.values)
+	assert(len(w) == 0)
+	return b
 }
 
-func appendUint16s(b []byte, s []uint16) []byte {
-	for _, v := range s {
-		b = le.AppendUint16(b, v)
+// The functions below write and read slices of words. Each uses as many bytes
+// from the front of b as it needs, and returns the rest. The length of b in the
+// condition of the loop lets the compiler leave out the bounds checks.
+
+func putUint16s[T ~uint16](b []byte, s []T) []byte {
+	assert(len(b) >= 2*len(s))
+	for i := 0; i < len(s) && len(b) >= 2; i++ {
+		le.PutUint16(b, uint16(s[i]))
+		b = b[2:]
 	}
 	return b
 }
 
-func appendUint32s(b []byte, s []uint32) []byte {
-	for _, v := range s {
-		b = le.AppendUint32(b, v)
+func putUint32s[T ~uint32](b []byte, s []T) []byte {
+	assert(len(b) >= 4*len(s))
+	for i := 0; i < len(s) && len(b) >= 4; i++ {
+		le.PutUint32(b, uint32(s[i]))
+		b = b[4:]
 	}
 	return b
 }
 
-func appendUint64s(b []byte, s []uint64) []byte {
-	for _, v := range s {
-		b = le.AppendUint64(b, v)
+func putUint64s[T ~uint64](b []byte, s []T) []byte {
+	assert(len(b) >= 8*len(s))
+	for i := 0; i < len(s) && len(b) >= 8; i++ {
+		le.PutUint64(b, uint64(s[i]))
+		b = b[8:]
 	}
 	return b
 }
 
-func appendSpan(b []byte, s span) []byte {
-	return le.AppendUint32(le.AppendUint32(b, s.off), s.n)
-}
-
-// rawReader reads the raw form. The size of it is known, so there are no
-// errors.
-type rawReader []byte
-
-func (r *rawReader) bytes(n int) []byte {
-	b := (*r)[:n]
-	*r = (*r)[n:]
+func getUint16s[T ~uint16](b []byte, s []T) []byte {
+	assert(len(b) >= 2*len(s))
+	for i := 0; i < len(s) && len(b) >= 2; i++ {
+		s[i] = T(le.Uint16(b))
+		b = b[2:]
+	}
 	return b
 }
 
-func (r *rawReader) u16() uint16 { return le.Uint16(r.bytes(2)) }
-func (r *rawReader) u32() uint32 { return le.Uint32(r.bytes(4)) }
-func (r *rawReader) u64() uint64 { return le.Uint64(r.bytes(8)) }
-func (r *rawReader) span() span  { return span{r.u32(), r.u32()} }
-
-func (r *rawReader) u16s(s []uint16) {
-	for i := range s {
-		s[i] = r.u16()
+func getUint32s[T ~uint32](b []byte, s []T) []byte {
+	assert(len(b) >= 4*len(s))
+	for i := 0; i < len(s) && len(b) >= 4; i++ {
+		s[i] = T(le.Uint32(b))
+		b = b[4:]
 	}
+	return b
 }
 
-func (r *rawReader) u32s(s []uint32) {
-	for i := range s {
-		s[i] = r.u32()
+func getUint64s[T ~uint64](b []byte, s []T) []byte {
+	assert(len(b) >= 8*len(s))
+	for i := 0; i < len(s) && len(b) >= 8; i++ {
+		s[i] = T(le.Uint64(b))
+		b = b[8:]
 	}
+	return b
 }
 
-func (r *rawReader) u64s(s []uint64) {
-	for i := range s {
-		s[i] = r.u64()
-	}
+func putSpan(b []byte, s span) {
+	le.PutUint32(b[0:4], s.off)
+	le.PutUint32(b[4:8], s.n)
 }
+
+func getSpan(b []byte) span { return span{le.Uint32(b[0:4]), le.Uint32(b[4:8])} }
 
 // readRaw fills a page of the same capacity.
 func (p *Page) readRaw(b []byte) {
-	r := rawReader(b)
-	for i, v := 0, r.bytes(8*len(p.rows)); i < len(p.rows); i++ {
-		p.rows[i] = Row(le.Uint64(v[8*i:]))
-	}
-	for i, v := 0, r.bytes(8*len(p.cells)); i < len(p.cells); i++ {
-		p.cells[i] = Cell(le.Uint64(v[8*i:]))
-	}
+	b = getUint64s(b, p.rows)
+	b = getUint64s(b, p.cells)
 
-	r.u16s(p.Styles.table)
+	b = getUint16s(b, p.Styles.table)
 	for i := range p.Styles.items {
 		it := &p.Styles.items[i]
-		it.value.Fg = Color(r.u32())
-		it.value.Bg = Color(r.u32())
-		it.value.Underline = Color(r.u32())
-		it.value.Flags = StyleFlags(r.u16())
-		it.bucket, it.psl, it.ref = r.u16(), r.u16(), r.u16()
+		v := b[:rawStyleItem]
+		it.value.Fg = Color(le.Uint32(v[0:]))
+		it.value.Bg = Color(le.Uint32(v[4:]))
+		it.value.Underline = Color(le.Uint32(v[8:]))
+		it.value.Flags = StyleFlags(le.Uint16(v[12:]))
+		it.bucket, it.psl, it.ref = le.Uint16(v[14:]), le.Uint16(v[16:]), le.Uint16(v[18:])
+		b = b[rawStyleItem:]
 	}
 
-	r.u16s(p.Hyperlinks.table)
+	b = getUint16s(b, p.Hyperlinks.table)
 	for i := range p.Hyperlinks.items {
 		it := &p.Hyperlinks.items[i]
-		it.value.explicit = r.bytes(1)[0] != 0
-		it.value.id = r.span()
-		it.value.implicit = r.u32()
-		it.value.uri = r.span()
-		it.bucket, it.psl, it.ref = r.u16(), r.u16(), r.u16()
+		v := b[:rawHyperlinkItem]
+		it.value.explicit = v[0] != 0
+		it.value.id = getSpan(v[1:])
+		it.value.implicit = le.Uint32(v[9:])
+		it.value.uri = getSpan(v[13:])
+		it.bucket, it.psl, it.ref = le.Uint16(v[21:]), le.Uint16(v[23:]), le.Uint16(v[25:])
+		b = b[rawHyperlinkItem:]
 	}
 
-	r.u64s(p.strings.bitmap)
-	copy(p.strings.buf, r.bytes(len(p.strings.buf)))
-	r.u64s(p.graphemes.bitmap)
-	r.u32s(p.graphemes.buf)
+	b = getUint64s(b, p.strings.bitmap)
+	b = b[copy(p.strings.buf, b):]
+	b = getUint64s(b, p.graphemes.bitmap)
+	b = getUint32s(b, p.graphemes.buf)
 
-	copy(p.graphemeMap.metadata, r.bytes(len(p.graphemeMap.metadata)))
-	r.u32s(p.graphemeMap.keys)
+	b = b[copy(p.graphemeMap.metadata, b):]
+	b = getUint32s(b, p.graphemeMap.keys)
 	for i := range p.graphemeMap.values {
-		p.graphemeMap.values[i] = r.span()
+		p.graphemeMap.values[i] = getSpan(b)
+		b = b[8:]
 	}
-	copy(p.hyperlinkMap.metadata, r.bytes(len(p.hyperlinkMap.metadata)))
-	r.u32s(p.hyperlinkMap.keys)
-	r.u16s(p.hyperlinkMap.values)
-	assert(len(r) == 0)
+	b = b[copy(p.hyperlinkMap.metadata, b):]
+	b = getUint32s(b, p.hyperlinkMap.keys)
+	b = getUint16s(b, p.hyperlinkMap.values)
+	assert(len(b) == 0)
 }
