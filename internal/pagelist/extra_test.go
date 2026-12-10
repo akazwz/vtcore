@@ -1661,3 +1661,29 @@ func TestReadingUsesTheMemoryOfTwoPages(t *testing.T) {
 	}
 	expectEq(t, (Pin{Node: history[1]}).ReadCell().Codepoint(), uint32('B'))
 }
+
+// A reflow can unwrap a line into less rows than the active area has, with the
+// viewport pinned to a row of it. Rows are added until there are enough, and
+// the viewport follows the active area; the integrity checks of the rows that
+// are added do not see the viewport before it does.
+func TestReflowUnwrapsBelowAScreenWithAViewportPin(t *testing.T) {
+	s := newList(t, Options{Cols: 2, Rows: 4})
+	s.growRows(2)
+	pg := s.pages.last.Page()
+	for y := range s.totalRows {
+		rac := rowAndCell(pg, 0, y)
+		rac.row.SetWrap(y < s.totalRows-1)
+		rac.row.SetWrapContinuation(y > 0)
+		for x := range s.cols {
+			*rowAndCell(pg, x, y).cell = page.NewCell('A')
+		}
+	}
+	s.ScrollPin(must(s.Pin(point.Screen.At(0, 1))))
+	expectEq(t, s.viewport, ViewportPin)
+
+	s.Resize(Resize{Cols: 12})
+	expectEq(t, s.viewport, ViewportActive)
+	expectEq(t, s.totalRows, 4)
+	_, cell := must(s.Pin(point.Screen.At(11, 0))).RowAndCell()
+	expectEq(t, cell.Codepoint(), 'A')
+}

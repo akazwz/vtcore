@@ -173,13 +173,19 @@ func (l *List) resizeCols(cols int, o Resize) {
 	l.pages = nodeList{first: n, last: n}
 	l.reflow(&it, n, cursor, o.Blank)
 
-	// Enough rows may have been unwrapped that there are too few.
+	// Enough rows may have been unwrapped that there are too few. Until the
+	// last Grow, the list has less rows than the active area, so a viewport
+	// pin, which is in the active area then, has too few rows below it. Grow
+	// checks that, so the checks wait until the viewport follows the active
+	// area, as in growActiveRows.
+	l.PauseIntegrityChecks(true)
 	for l.totalRows < l.rows {
 		l.Grow()
 	}
 
 	// The calls of Grow below require that the viewport is valid.
 	l.fixupResizedViewport()
+	l.PauseIntegrityChecks(false)
 
 	if activeTop != nil {
 		// Add blank rows until the old top of the active area is at the top
