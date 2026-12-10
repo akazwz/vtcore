@@ -49,6 +49,7 @@ func Encode(dst io.Writer, tm *terminal.Terminal, opts EncodeOptions) error {
 	}
 
 	rw := newRecordWriter(dst)
+	defer rw.release()
 
 	var kittyPlans [2]*kittyScreenPlan
 	for _, key := range allScreenKeys {

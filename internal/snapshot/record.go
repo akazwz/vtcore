@@ -11,6 +11,7 @@ import (
 	"hash/crc32"
 	"io"
 	"math"
+	"sync"
 )
 
 var crc32cTable = crc32.MakeTable(crc32.Castagnoli)
@@ -132,14 +133,31 @@ func decodeRecordHeader(r io.Reader) (RecordHeader, error) {
 // CRC32C, and writes header + payload to dst.
 type recordWriter struct {
 	dst       io.Writer
-	scratch   bytes.Buffer
+	scratch   *bytes.Buffer
 	header    [RecordHeaderLen]byte // memory for the header, which goes to dst
 	hasActive bool
 	activeTag RecordTag
 }
 
+// payloads keeps the buffers of record payloads from one snapshot for the
+// next: a payload is built whole before it is written, and a buffer that grew
+// for the largest page is not grown again.
+var payloads = sync.Pool{New: func() any { return new(bytes.Buffer) }}
+
+// maxPooledPayload is the largest buffer kept for another snapshot.
+const maxPooledPayload = 8 << 20
+
 func newRecordWriter(dst io.Writer) recordWriter {
-	return recordWriter{dst: dst}
+	return recordWriter{dst: dst, scratch: payloads.Get().(*bytes.Buffer)}
+}
+
+// release gives the buffer back. The writer is not used after it.
+func (w *recordWriter) release() {
+	if w.scratch.Cap() <= maxPooledPayload {
+		w.scratch.Reset()
+		payloads.Put(w.scratch)
+	}
+	w.scratch = nil
 }
 
 func (w *recordWriter) writer() io.Writer {
@@ -152,7 +170,7 @@ func (w *recordWriter) begin(tag RecordTag) *bytes.Buffer {
 	assert(w.scratch.Len() == 0)
 	w.hasActive = true
 	w.activeTag = tag
-	return &w.scratch
+	return w.scratch
 }
 
 func (w *recordWriter) finish() error {
