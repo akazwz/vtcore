@@ -6,6 +6,9 @@
 package stream
 
 import (
+	"encoding/binary"
+	"math/bits"
+
 	"github.com/akazwz/vtcore/internal/parser"
 )
 
@@ -214,13 +217,34 @@ func (s *Stream) printASCII(b []byte) {
 			i++
 			continue
 		}
-		end := i + 1
-		for end < len(b) && b[end] >= 0x20 {
-			end++
-		}
+		end := i + 1 + printable(b[i+1:])
 		s.Handler.PrintASCII(b[i:end])
 		i = end
 	}
+}
+
+// printable returns how many of the first bytes, which are ASCII, are not
+// control characters. It looks at eight at a time.
+func printable(b []byte) int {
+	const below = 0x20 * 0x0101010101010101
+	n := 0
+	for len(b) >= 8 {
+		x := binary.LittleEndian.Uint64(b)
+		// The high bit of each byte below 0x20. A borrow can only mark bytes
+		// after the first such byte, which is the lowest.
+		if m := (x - below) &^ x & 0x8080808080808080; m != 0 {
+			return n + bits.TrailingZeros64(m)/8
+		}
+		n += 8
+		b = b[8:]
+	}
+	for _, c := range b {
+		if c < 0x20 {
+			break
+		}
+		n++
+	}
+	return n
 }
 
 func (s *Stream) printCodepoints(cps []uint32) {

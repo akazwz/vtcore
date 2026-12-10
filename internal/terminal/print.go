@@ -5,6 +5,9 @@
 package terminal
 
 import (
+	"encoding/binary"
+	"math/bits"
+
 	"github.com/akazwz/vtcore/internal/ansi"
 	"github.com/akazwz/vtcore/internal/charset"
 	"github.com/akazwz/vtcore/internal/mode"
@@ -164,6 +167,10 @@ func isBreak(a, b uint32) bool {
 // run returns how many of the first codepoints have the width. The first one
 // does.
 func run[C byte | uint32](b *batch, cps []C, width int) int {
+	// Bytes are at most 0xFF, so only one below 0x10 ends their run.
+	if bs, ok := any(cps).([]byte); ok && width == 1 {
+		return 1 + bytesFrom(bs[1:], 0x10)
+	}
 	for i := 1; i < len(cps); i++ {
 		cp := uint32(cps[i])
 		switch {
@@ -175,6 +182,30 @@ func run[C byte | uint32](b *batch, cps []C, width int) int {
 		}
 	}
 	return len(cps)
+}
+
+// bytesFrom returns how many of the first bytes are at least min, which must
+// be at most 0x80. It looks at eight at a time.
+func bytesFrom(b []byte, min byte) int {
+	low := uint64(min) * 0x0101010101010101
+	n := 0
+	for len(b) >= 8 {
+		x := binary.LittleEndian.Uint64(b)
+		// The high bit of each byte below min. A borrow can only mark bytes
+		// after the first such byte, which is the lowest.
+		if m := (x - low) &^ x & 0x8080808080808080; m != 0 {
+			return n + bits.TrailingZeros64(m)/8
+		}
+		n += 8
+		b = b[8:]
+	}
+	for _, c := range b {
+		if c < min {
+			break
+		}
+		n++
+	}
+	return n
 }
 
 // row is the part of a row from the cursor to the limit.
@@ -198,18 +229,18 @@ func (t *Terminal) right() int {
 	return t.Region.Right + 1
 }
 
-// begin returns the row of the cursor. It is valid until the cursor moves to
-// another row. The style and the link have other numbers in other pages.
-func (b *batch) begin() row {
+// begin sets r to the row of the cursor. It is valid until the cursor moves to
+// another row. The style and the link have other numbers in other pages. r is
+// set in place: a row is too large to be returned in registers.
+func (b *batch) begin(r *row) {
 	c := &b.s.Cursor
 	pg := c.Page()
-	r := row{pg: pg, row: pg.Row(c.Pin.Y), left: c.X, style: c.StyleID, link: c.HyperlinkID}
+	*r = row{pg: pg, row: pg.Row(c.Pin.Y), left: c.X, style: c.StyleID, link: c.HyperlinkID}
 	r.cells = pg.Cells(r.row)[c.X:b.t.right()]
 	r.template.SetStyleID(r.style)
 	r.template.SetProtected(c.Protected)
 	r.template.SetHyperlink(r.link != 0)
 	r.template.SetSemanticContent(c.SemanticContent)
-	return r
 }
 
 // simple is the pattern of cells that only need a new codepoint: they have our
@@ -293,6 +324,9 @@ func fill[C byte | uint32](b *batch, cps []C, width int) int {
 
 	linked := s.Cursor.HyperlinkID != 0
 	printed := 0
+	// The width is 1 or 2: dividing by it is a shift, which is much faster
+	// than a division by a variable.
+	shift := uint(width >> 1)
 	for printed < total {
 		if s.Cursor.PendingWrap {
 			t.printWrap()
@@ -303,7 +337,8 @@ func fill[C byte | uint32](b *batch, cps []C, width int) int {
 			break
 		}
 
-		r := b.begin()
+		var r row
+		b.begin(&r)
 		if linked && r.link == 0 {
 			break // it did not fit into the next page
 		}
@@ -319,9 +354,9 @@ func fill[C byte | uint32](b *batch, cps []C, width int) int {
 		}
 
 		// Links have a limited capacity. Print increases it.
-		count := min(len(r.cells)/width, total-printed)
+		count := min(len(r.cells)>>shift, total-printed)
 		if linked {
-			count = min(count, r.pg.HyperlinkCellsFree()/width)
+			count = min(count, r.pg.HyperlinkCellsFree()>>shift)
 			if count == 0 {
 				break
 			}
@@ -383,8 +418,8 @@ func fill[C byte | uint32](b *batch, cps []C, width int) int {
 		if k > 0 {
 			r.written()
 			r.addLinks(k)
-			t.PreviousChar = uint32(in[k/width-1])
-			printed += k / width
+			t.PreviousChar = uint32(in[k>>shift-1])
+			printed += k >> shift
 			b.advance(&r, k)
 		}
 		if k < n {
@@ -460,7 +495,8 @@ func (b *batch) mixed(cps []uint32, prev lastChar) int {
 		if t.right()-t.Region.Left <= 1 {
 			break
 		}
-		r := b.begin()
+		var r row
+		b.begin(&r)
 		if linked && r.link == 0 || linked && r.pg.HyperlinkCellsFree() < len(r.cells) {
 			break
 		}
@@ -477,7 +513,7 @@ func (b *batch) mixed(cps []uint32, prev lastChar) int {
 		switch stop {
 		case mixedEdge:
 			// It is the cell of the cursor.
-			r = b.begin()
+			b.begin(&r)
 			r.swapStyle(r.cells[0].StyleID(), 1)
 			b.edge(&r)
 		case mixedDone:

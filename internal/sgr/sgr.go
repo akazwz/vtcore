@@ -15,8 +15,8 @@ type Kind uint8
 
 // Attribute kinds. The comment names the field that carries the value.
 const (
-	Unset   Kind = iota
-	Unknown      // Full and Partial
+	Unset Kind = iota
+	Unknown
 	Bold
 	ResetBold
 	Italic
@@ -61,16 +61,14 @@ const (
 	UnderlineDashed
 )
 
-// Attribute is one SGR attribute.
+// Attribute is one SGR attribute. An unknown attribute does not keep its
+// parameters, which Ghostty only logs: without them an attribute is returned
+// and passed in registers, not copied through memory.
 type Attribute struct {
 	Kind      Kind
 	Underline UnderlineStyle
 	Index     uint8
 	RGB       color.RGB
-
-	// Full is the whole input of an unknown attribute, and Partial is the
-	// part where parsing stopped. They alias the parameters.
-	Full, Partial []uint16
 }
 
 // Name returns Index as a named color.
@@ -104,16 +102,11 @@ func (p *Parser) Next() (a Attribute, ok bool) {
 		switch s[0] {
 		case 4, 38, 48, 58:
 		default:
-			start := p.idx
 			for p.ParamsSep.IsSet(p.idx) {
 				p.idx++
 			}
 			p.idx++
-			return Attribute{
-				Kind:    Unknown,
-				Full:    p.Params,
-				Partial: s[:min(p.idx-start+1, len(s))],
-			}, true
+			return Attribute{Kind: Unknown}, true
 		}
 	}
 
@@ -202,7 +195,7 @@ func (p *Parser) Next() (a Attribute, ok bool) {
 		return Attribute{Kind: BrightBg8, Index: uint8(n - 92)}, true
 	}
 
-	return Attribute{Kind: Unknown, Full: p.Params, Partial: s}, true
+	return Attribute{Kind: Unknown}, true
 }
 
 // extended parses the parameters of 38, 48, and 58.
