@@ -83,7 +83,7 @@ func encodeStyle(s page.Style, w *bytes.Buffer) error {
 
 func decodeStyle(r io.Reader) (page.Style, error) {
 	var buf [styleEncodedLen]byte
-	if err := readFull(r, buf[:]); err != nil {
+	if err := readSmall(r, buf[:]); err != nil {
 		return page.Style{}, err
 	}
 	return parseStyle(&buf)
@@ -91,7 +91,7 @@ func decodeStyle(r io.Reader) (page.Style, error) {
 
 func decodeStyleOrDiscard(r io.Reader) (page.Style, error) {
 	var buf [styleEncodedLen]byte
-	if err := readFull(r, buf[:]); err != nil {
+	if err := readSmall(r, buf[:]); err != nil {
 		return page.Style{}, err
 	}
 	return parseStyle(&buf)

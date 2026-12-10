@@ -136,7 +136,7 @@ func decodeKittyKeyboard(r io.Reader) (KittyKeyboardState, error) {
 		idx = idxRaw
 	}
 	var raw [8]byte
-	if err := readFull(r, raw[:]); err != nil {
+	if err := readSmall(r, raw[:]); err != nil {
 		return KittyKeyboardState{}, err
 	}
 	var flags [8]kitty.Flags
@@ -191,7 +191,7 @@ func decodeCharsetState(raw uint16) screen.CharsetState {
 
 func decodeSemanticClick(r io.Reader) (screen.SemanticClick, error) {
 	var buf [2]byte
-	if err := readFull(r, buf[:]); err != nil {
+	if err := readSmall(r, buf[:]); err != nil {
 		return screen.SemanticClick{}, err
 	}
 	kind, val := buf[0], buf[1]

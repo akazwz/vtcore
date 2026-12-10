@@ -23,7 +23,13 @@ func crc32cPrefix(tag RecordTag, payloadLen uint32) uint32 {
 	var prefix [6]byte
 	binary.LittleEndian.PutUint16(prefix[0:2], uint16(tag))
 	binary.LittleEndian.PutUint32(prefix[2:6], payloadLen)
-	return crc32.Update(0, crc32cTable, prefix[:])
+	// A byte at a time with the table, as crc32.Update does for few bytes:
+	// passing the prefix to it would move it to the heap.
+	crc := ^uint32(0)
+	for _, b := range prefix {
+		crc = crc32cTable[byte(crc)^b] ^ crc>>8
+	}
+	return ^crc
 }
 
 // RecordTag identifies the layout and meaning of a snapshot record payload.
@@ -112,7 +118,7 @@ func (h RecordHeader) put(buf *[RecordHeaderLen]byte) {
 
 func decodeRecordHeader(r io.Reader) (RecordHeader, error) {
 	var buf [RecordHeaderLen]byte
-	if err := readFull(r, buf[:]); err != nil {
+	if err := readSmall(r, buf[:]); err != nil {
 		return RecordHeader{}, err
 	}
 	return RecordHeader{
@@ -185,6 +191,7 @@ type recordReader struct {
 	header    RecordHeader
 	remaining uint32
 	crc       uint32
+	scratch   [scratchLen]byte // for readSmall
 }
 
 func newRecordReader(source io.Reader, hdr RecordHeader) recordReader {

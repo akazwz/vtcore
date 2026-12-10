@@ -101,11 +101,8 @@ func cellWireBits(c page.Cell, linkID page.HyperlinkID) uint64 {
 // scanRow returns the number of cells up to the last that is not zero, and the
 // bits of all of them.
 func scanRow(cells []page.Cell) (count int, wordOr uint64) {
-	count = page.LastNonZero(cells)
-	for _, c := range cells[:count] {
-		wordOr |= uint64(c)
-	}
-	return count, wordOr
+	count, or := page.Used(cells)
+	return count, uint64(or)
 }
 
 func encodeGrid(p *page.Page, w *bytes.Buffer) error {
@@ -175,20 +172,45 @@ func appendRow(b []byte, p *page.Page, row *page.Row, cells []page.Cell, width g
 	n := len(cells) * width.size()
 	b = slices.Grow(b, n)[:start+n]
 	dst := b[start:]
+	// The cells of a word are put together and stored at once: eight of one
+	// byte, four of two, two of four.
 	switch width {
 	case gridWidthOne:
-		dst = dst[:len(cells)]
-		for i, c := range cells {
-			dst[i] = byte(uint64(c) >> gridContentShift)
+		c := cells
+		for len(c) >= 8 && len(dst) >= 8 {
+			var v uint64
+			for k := range 8 {
+				v |= uint64(byte(uint64(c[k])>>gridContentShift)) << (8 * k)
+			}
+			binary.LittleEndian.PutUint64(dst, v)
+			c, dst = c[8:], dst[8:]
+		}
+		for i, x := range c {
+			dst[i] = byte(uint64(x) >> gridContentShift)
 		}
 	case gridWidthTwo:
-		for _, c := range cells {
-			binary.LittleEndian.PutUint16(dst, uint16(uint64(c)>>gridContentShift))
+		c := cells
+		for len(c) >= 4 && len(dst) >= 8 {
+			v := uint64(uint16(uint64(c[0])>>gridContentShift)) |
+				uint64(uint16(uint64(c[1])>>gridContentShift))<<16 |
+				uint64(uint16(uint64(c[2])>>gridContentShift))<<32 |
+				uint64(uint16(uint64(c[3])>>gridContentShift))<<48
+			binary.LittleEndian.PutUint64(dst, v)
+			c, dst = c[4:], dst[8:]
+		}
+		for _, x := range c {
+			binary.LittleEndian.PutUint16(dst, uint16(uint64(x)>>gridContentShift))
 			dst = dst[2:]
 		}
 	case gridWidthFour:
-		for _, c := range cells {
-			binary.LittleEndian.PutUint32(dst, uint32(c))
+		c := cells
+		for len(c) >= 4 && len(dst) >= 16 {
+			binary.LittleEndian.PutUint64(dst, uint64(uint32(c[0]))|uint64(c[1])<<32)
+			binary.LittleEndian.PutUint64(dst[8:], uint64(uint32(c[2]))|uint64(c[3])<<32)
+			c, dst = c[4:], dst[16:]
+		}
+		for _, x := range c {
+			binary.LittleEndian.PutUint32(dst, uint32(x))
 			dst = dst[4:]
 		}
 	case gridWidthEight:
@@ -683,7 +705,7 @@ func decodeGraphemes(p *page.Page, r io.Reader) error {
 	}
 	var hdr [6]byte
 	for range entries {
-		if err := readFull(r, hdr[:]); err != nil {
+		if err := readSmall(r, hdr[:]); err != nil {
 			return err
 		}
 		y := int(binary.LittleEndian.Uint16(hdr[0:2]))

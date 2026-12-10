@@ -217,7 +217,7 @@ func encodeRGB(c color.RGB, w *bytes.Buffer) error {
 
 func decodeRGB(r io.Reader) (color.RGB, error) {
 	var buf [3]byte
-	if err := readFull(r, buf[:]); err != nil {
+	if err := readSmall(r, buf[:]); err != nil {
 		return color.RGB{}, err
 	}
 	return color.RGB{R: buf[0], G: buf[1], B: buf[2]}, nil
@@ -238,7 +238,7 @@ func encodeDynamicRGB(v color.DynamicRGB, w *bytes.Buffer) error {
 
 func decodeDynamicRGB(r io.Reader) (color.DynamicRGB, error) {
 	var buf [8]byte
-	if err := readFull(r, buf[:]); err != nil {
+	if err := readSmall(r, buf[:]); err != nil {
 		return color.DynamicRGB{}, err
 	}
 	var res color.DynamicRGB
@@ -738,7 +738,7 @@ func decodeTerminalPayload(r io.Reader) (decodedTerminalPayload, error) {
 		original[i] = c
 	}
 	var overrideMask [32]byte
-	if err := readFull(r, overrideMask[:]); err != nil {
+	if err := readSmall(r, overrideMask[:]); err != nil {
 		return decodedTerminalPayload{}, err
 	}
 

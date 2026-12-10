@@ -233,11 +233,17 @@ func (p *Page) appendRaw(b []byte) []byte {
 }
 
 // The functions below write and read slices of words. Each uses as many bytes
-// from the front of b as it needs, and returns the rest. The length of b in the
+// from the front of b as it needs, and returns the rest. The raw form is little
+// endian, which is the memory of the words on little-endian machines (amd64,
+// arm64, wasm): there a slice is copied as its bytes at once, see wordBytes.
+// Elsewhere the words are converted one by one; the length of b in the
 // condition of the loop lets the compiler leave out the bounds checks.
 
 func putUint16s[T ~uint16](b []byte, s []T) []byte {
 	assert(len(b) >= 2*len(s))
+	if nativeLittleEndian {
+		return b[copy(b, wordBytes(s)):]
+	}
 	for i := 0; i < len(s) && len(b) >= 2; i++ {
 		le.PutUint16(b, uint16(s[i]))
 		b = b[2:]
@@ -247,6 +253,9 @@ func putUint16s[T ~uint16](b []byte, s []T) []byte {
 
 func putUint32s[T ~uint32](b []byte, s []T) []byte {
 	assert(len(b) >= 4*len(s))
+	if nativeLittleEndian {
+		return b[copy(b, wordBytes(s)):]
+	}
 	for i := 0; i < len(s) && len(b) >= 4; i++ {
 		le.PutUint32(b, uint32(s[i]))
 		b = b[4:]
@@ -256,6 +265,9 @@ func putUint32s[T ~uint32](b []byte, s []T) []byte {
 
 func putUint64s[T ~uint64](b []byte, s []T) []byte {
 	assert(len(b) >= 8*len(s))
+	if nativeLittleEndian {
+		return b[copy(b, wordBytes(s)):]
+	}
 	for i := 0; i < len(s) && len(b) >= 8; i++ {
 		le.PutUint64(b, uint64(s[i]))
 		b = b[8:]
@@ -265,6 +277,9 @@ func putUint64s[T ~uint64](b []byte, s []T) []byte {
 
 func getUint16s[T ~uint16](b []byte, s []T) []byte {
 	assert(len(b) >= 2*len(s))
+	if nativeLittleEndian {
+		return b[copy(wordBytes(s), b):]
+	}
 	for i := 0; i < len(s) && len(b) >= 2; i++ {
 		s[i] = T(le.Uint16(b))
 		b = b[2:]
@@ -274,6 +289,9 @@ func getUint16s[T ~uint16](b []byte, s []T) []byte {
 
 func getUint32s[T ~uint32](b []byte, s []T) []byte {
 	assert(len(b) >= 4*len(s))
+	if nativeLittleEndian {
+		return b[copy(wordBytes(s), b):]
+	}
 	for i := 0; i < len(s) && len(b) >= 4; i++ {
 		s[i] = T(le.Uint32(b))
 		b = b[4:]
@@ -283,6 +301,9 @@ func getUint32s[T ~uint32](b []byte, s []T) []byte {
 
 func getUint64s[T ~uint64](b []byte, s []T) []byte {
 	assert(len(b) >= 8*len(s))
+	if nativeLittleEndian {
+		return b[copy(wordBytes(s), b):]
+	}
 	for i := 0; i < len(s) && len(b) >= 8; i++ {
 		s[i] = T(le.Uint64(b))
 		b = b[8:]

@@ -111,9 +111,57 @@ func readFull(r io.Reader, buf []byte) error {
 	return err
 }
 
+// scratchLen is the most bytes readSmall reads at once through the scratch of
+// a reader.
+const scratchLen = 64
+
+// scratchReader passes reads on to r. It has room for small reads: a small
+// array of the caller passed to an io.Reader would escape, and each of the
+// many small reads of a decode would allocate.
+type scratchReader struct {
+	r       io.Reader
+	scratch [scratchLen]byte
+}
+
+func (s *scratchReader) Read(p []byte) (int, error) { return s.r.Read(p) }
+
+// readSmall reads exactly len(buf) bytes, at most scratchLen, as readFull. It
+// reads through the scratch of the reader and copies, so that buf does not
+// escape.
+func readSmall(r io.Reader, buf []byte) error {
+	var scratch *[scratchLen]byte
+	switch r := r.(type) {
+	case *memReader:
+		b, err := r.next(len(buf))
+		if err != nil {
+			return err
+		}
+		copy(buf, b)
+		return nil
+	case *recordReader:
+		scratch = &r.scratch
+	case *scratchReader:
+		scratch = &r.scratch
+	}
+	if scratch == nil || len(buf) > scratchLen {
+		b := make([]byte, len(buf))
+		if err := readFull(r, b); err != nil {
+			return err
+		}
+		copy(buf, b)
+		return nil
+	}
+	b := scratch[:len(buf)]
+	if err := readFull(r, b); err != nil {
+		return err
+	}
+	copy(buf, b)
+	return nil
+}
+
 func readByte(r io.Reader) (byte, error) {
 	var buf [1]byte
-	if err := readFull(r, buf[:]); err != nil {
+	if err := readSmall(r, buf[:]); err != nil {
 		return 0, err
 	}
 	return buf[0], nil
@@ -121,7 +169,7 @@ func readByte(r io.Reader) (byte, error) {
 
 func readU16(r io.Reader) (uint16, error) {
 	var buf [2]byte
-	if err := readFull(r, buf[:]); err != nil {
+	if err := readSmall(r, buf[:]); err != nil {
 		return 0, err
 	}
 	return binary.LittleEndian.Uint16(buf[:]), nil
@@ -129,7 +177,7 @@ func readU16(r io.Reader) (uint16, error) {
 
 func readU32(r io.Reader) (uint32, error) {
 	var buf [4]byte
-	if err := readFull(r, buf[:]); err != nil {
+	if err := readSmall(r, buf[:]); err != nil {
 		return 0, err
 	}
 	return binary.LittleEndian.Uint32(buf[:]), nil
@@ -142,7 +190,7 @@ func readI32(r io.Reader) (int32, error) {
 
 func readU64(r io.Reader) (uint64, error) {
 	var buf [8]byte
-	if err := readFull(r, buf[:]); err != nil {
+	if err := readSmall(r, buf[:]); err != nil {
 		return 0, err
 	}
 	return binary.LittleEndian.Uint64(buf[:]), nil

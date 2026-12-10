@@ -85,7 +85,7 @@ func (h PageHeader) encode(w *bytes.Buffer) error {
 
 func decodePageHeader(r io.Reader) (PageHeader, error) {
 	var buf [pageHeaderLen]byte
-	if err := readFull(r, buf[:]); err != nil {
+	if err := readSmall(r, buf[:]); err != nil {
 		return PageHeader{}, err
 	}
 	return PageHeader{

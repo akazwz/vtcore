@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"hash/crc32"
 	"io"
 	"math/rand/v2"
 	"slices"
@@ -404,6 +405,53 @@ func TestRowOfFourByteCellsIsDecodedAsCellByCell(t *testing.T) {
 			if got, want := fast.Styles.RefCount(id), slow.Styles.RefCount(id); got != want {
 				t.Fatalf("round %d: style %d has %d references, want %d", round, id, got, want)
 			}
+		}
+	}
+}
+
+// appendRow writes the cells of a row a word at a time; the bytes are those
+// of writing them one at a time, for every width and length.
+func TestRowIsWrittenAsCellByCell(t *testing.T) {
+	rng := rand.New(rand.NewPCG(7, 8))
+	p := page.New(page.Capacity{Cols: 40, Rows: 1})
+	row := p.Row(0)
+	for round := range 2000 {
+		width := []gridEncodedWidth{gridWidthOne, gridWidthTwo, gridWidthFour}[round%3]
+		cells := p.Cells(row)[:rng.IntN(41)]
+		for i := range cells {
+			cells[i] = page.Cell(rng.Uint64() &^ (gridHyperlinkBit | gridLinkIDMask))
+		}
+		var want []byte
+		want = append(want, encodeRowFlags(row, width))
+		want = binary.LittleEndian.AppendUint16(want, uint16(len(cells)))
+		for _, c := range cells {
+			switch width {
+			case gridWidthOne:
+				want = append(want, byte(uint64(c)>>gridContentShift))
+			case gridWidthTwo:
+				want = binary.LittleEndian.AppendUint16(want, uint16(uint64(c)>>gridContentShift))
+			case gridWidthFour:
+				want = binary.LittleEndian.AppendUint32(want, uint32(c))
+			}
+		}
+		prefix := []byte{0xAA}
+		got := appendRow(prefix, p, row, cells, width)
+		if !slices.Equal(got[1:], want) || got[0] != 0xAA {
+			t.Fatalf("width %v, %d cells: %x, want %x", width, len(cells), got[1:], want)
+		}
+	}
+}
+
+// The CRC of the prefix of a record is that of the standard library.
+func TestRecordPrefixCRCIsCRC32C(t *testing.T) {
+	rng := rand.New(rand.NewPCG(11, 12))
+	for range 1000 {
+		tag, n := RecordTag(rng.Uint32()), rng.Uint32()
+		var prefix [6]byte
+		binary.LittleEndian.PutUint16(prefix[0:2], uint16(tag))
+		binary.LittleEndian.PutUint32(prefix[2:6], n)
+		if got, want := crc32cPrefix(tag, n), crc32.Update(0, crc32cTable, prefix[:]); got != want {
+			t.Fatalf("crc32cPrefix(%d, %d) = %#x, want %#x", tag, n, got, want)
 		}
 	}
 }

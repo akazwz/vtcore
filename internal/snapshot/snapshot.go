@@ -218,7 +218,7 @@ type Decoder struct {
 
 // NewDecoder returns an incremental snapshot decoder reading from r.
 func NewDecoder(r io.Reader) *Decoder {
-	return &Decoder{source: r, state: decoderStart}
+	return &Decoder{source: &scratchReader{r: r}, state: decoderStart}
 }
 
 // Ready decodes through the READY marker and returns the renderable terminal.

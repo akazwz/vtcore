@@ -208,6 +208,32 @@ func (c Cell) ASCII() (_ byte, ok bool) {
 	return byte(c >> cellContentShift), c&others == 0
 }
 
+// Used returns how many cells there are before the empty ones at the end, and
+// the OR of all cells. It reads the cells once, from the first, eight at a
+// time: the cells of the rows of a page are one after the other, so reading a
+// page row by row is one stream.
+func Used(cells []Cell) (n int, or Cell) {
+	g := cells
+	for len(g) >= 8 {
+		o := g[0] | g[1] | g[2] | g[3] | g[4] | g[5] | g[6] | g[7]
+		or |= o
+		g = g[8:]
+		if o != 0 {
+			n = len(cells) - len(g)
+		}
+	}
+	for i, c := range g {
+		if c != 0 {
+			or |= c
+			n = len(cells) - len(g) + i + 1
+		}
+	}
+	for n > 0 && cells[n-1] == 0 {
+		n--
+	}
+	return n, or
+}
+
 // LastNonZero returns the number of cells up to the last one that is not the
 // zero value. Cells at the end of a row mostly are, so they are checked eight
 // at a time.

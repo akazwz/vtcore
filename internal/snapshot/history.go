@@ -41,7 +41,7 @@ func (h HistoryHeader) encode(w *bytes.Buffer) error {
 
 func decodeHistoryHeader(r io.Reader) (HistoryHeader, error) {
 	var buf [historyHeaderLen]byte
-	if err := readFull(r, buf[:]); err != nil {
+	if err := readSmall(r, buf[:]); err != nil {
 		return HistoryHeader{}, err
 	}
 	rawKey := binary.LittleEndian.Uint16(buf[0:2])

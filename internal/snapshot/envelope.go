@@ -38,7 +38,7 @@ func encodeEnvelope(w io.Writer) error {
 
 func decodeEnvelope(r io.Reader) error {
 	var magic [len(Magic)]byte
-	if err := readFull(r, magic[:]); err != nil {
+	if err := readSmall(r, magic[:]); err != nil {
 		return err
 	}
 	if string(magic[:]) != Magic {
