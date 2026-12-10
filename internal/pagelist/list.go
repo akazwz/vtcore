@@ -477,16 +477,24 @@ func (l *List) PinIsValid(p Pin) bool {
 
 // NodeIsValid reports whether a node is still the same page as when it had the
 // given generation. The node may be destroyed or reused.
+//
+// The source looks for the node in the list. Here a node knows its list: a node
+// that leaves the list is destroyed, which clears it, or gets a new generation
+// when it is reused. So this does not walk the list, except to check that with
+// [page.SlowChecks].
 func (l *List) NodeIsValid(node *Node, serial uint64) bool {
-	if serial < l.pageSerialEpoch {
-		return false
-	}
-	for n := l.pages.first; n != nil; n = n.next {
-		if n == node {
-			return n.serial == serial
+	valid := serial >= l.pageSerialEpoch && node != nil && node.list == l && node.serial == serial
+	if page.SlowChecks {
+		inList := false
+		for n := l.pages.first; n != nil; n = n.next {
+			if n == node {
+				inList = n.serial == serial
+				break
+			}
 		}
+		assert(valid == (serial >= l.pageSerialEpoch && inList))
 	}
-	return false
+	return valid
 }
 
 // InvalidateNodeLayout gives a page a new generation. It must be called before
