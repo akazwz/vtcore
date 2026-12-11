@@ -77,14 +77,6 @@ func (s *State) buildRow(pg *page.Page, pageRow *page.Row, vy int) {
 	s.scanRow(false, false, pg, pageRow, pageCells, r, vy, nil)
 }
 
-func cellSpecialKey(c page.Cell) uint32 {
-	return uint32(c.StyleID())<<2 | uint32(c.ContentTag())
-}
-
-func cellStyleKey(c page.Cell) uint32 {
-	return uint32(c.StyleID())
-}
-
 func (s *State) scanRow(
 	placeholders bool,
 	graphemes bool,
@@ -98,27 +90,30 @@ func (s *State) scanRow(
 	n := len(pageCells)
 	useSpecial := graphemes || placeholders
 
-	keyOf := cellStyleKey
+	// Runs are of cells with the same style, and with graphemes or
+	// placeholders also the same kind of content: the same bits under key. It
+	// is a mask, not a function, so that the loops below have no call a cell.
+	key := page.StyleMask
 	if useSpecial {
-		keyOf = cellSpecialKey
+		key |= page.TagMask
 	}
 
 	x := 0
 	for x < n {
 		cell := pageCells[x]
 		start := x
-		pat := keyOf(cell)
+		pat := cell & key
 
 		if !placeholders && pat == 0 {
 			x++
-			for x < n && keyOf(pageCells[x]) == 0 {
+			for x < n && pageCells[x]&key == 0 {
 				x++
 			}
 			continue
 		}
 
 		x++
-		for x < n && keyOf(pageCells[x]) == pat {
+		for x < n && pageCells[x]&key == pat {
 			x++
 		}
 

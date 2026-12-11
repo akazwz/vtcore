@@ -164,7 +164,8 @@ func TestRenderRowClearsOverwrittenStyle(t *testing.T) {
 }
 
 // AppendCell gives the text Cell gives, into the caller's buffer, and the same
-// cell otherwise; with room in the buffer it allocates nothing.
+// cell otherwise, whatever was in the cell it is given; with room in the buffer
+// it allocates nothing.
 func TestAppendCellIsCellIntoABuffer(t *testing.T) {
 	tm, err := vtcore.New(vtcore.DefaultOptions(20, 2))
 	if err != nil {
@@ -176,11 +177,18 @@ func TestAppendCellIsCellIntoABuffer(t *testing.T) {
 	rs := vtcore.NewRenderState()
 	rs.Update(tm)
 	row := rs.Row(0)
+	// What a cell of another row leaves: every field set.
+	full := vtcore.Color{Kind: vtcore.ColorRGB, Index: 9, RGB: vtcore.RGB{R: 1, G: 2, B: 3}}
+	left := vtcore.Cell{Text: "x", Width: 2, Link: "https://example.com", LinkID: "id", Style: vtcore.Style{
+		Fg: full, Bg: full, Underline: vtcore.UnderlineCurly, UnderlineColor: full,
+		Bold: true, Faint: true, Italic: true, Blink: true, Inverse: true, Invisible: true, Strikethrough: true, Overline: true,
+	}}
+	// The buffer starts without room, so that the first cell grows it.
 	var buf []byte
 	for x := range row.Len() {
 		want := row.Cell(x)
 		start := len(buf)
-		var got vtcore.Cell
+		got := left
 		buf = row.AppendCell(buf, x, &got)
 		if text := string(buf[start:]); text != want.Text {
 			t.Fatalf("cell %d text = %q, want %q", x, text, want.Text)

@@ -242,7 +242,7 @@ func colorOf(c page.Color) Color {
 	return Color{}
 }
 
-var underlines = [...]Underline{
+var underlines = [8]Underline{
 	sgr.UnderlineNone:   UnderlineNone,
 	sgr.UnderlineSingle: UnderlineSingle,
 	sgr.UnderlineDouble: UnderlineDouble,
@@ -256,26 +256,66 @@ func styleOf(s page.Style) (out Style) {
 	return out
 }
 
-// set makes st the style s. It writes the fields where they are: a Style is
-// returned in memory, not registers, and stored a byte at a time, and a copy
-// of it right after loads it in wider parts, which wait for those stores to
-// reach the cache (on a Xeon three such loads were three quarters of the
-// time of fillStyle, which a renderer calls for each cell with a style).
+// set makes st the style s. It has no branches: the colors of a frame change
+// kind from cell to cell, which a branch a color does not predict. Each color
+// is made as a word of its five bytes and stored a field at a time from it,
+// which the compiler makes one store of the bytes that are side by side; the
+// eight flags are a word of a table, likewise.
+//
+// It writes the fields where they are: a Style is returned in memory, not
+// registers, and stored a byte at a time, and a copy of it right after loads it
+// in wider parts, which wait for those stores to reach the cache (on a Xeon
+// three such loads were three quarters of the time of reading a cell with a
+// style, which a renderer does for each).
 func (st *Style) set(s *page.Style) {
-	st.Fg = colorOf(s.Fg)
-	st.Bg = colorOf(s.Bg)
-	st.Underline = underlines[s.Flags.Underline()]
-	st.UnderlineColor = colorOf(s.Underline)
 	f := s.Flags
-	st.Bold = f&page.Bold != 0
-	st.Faint = f&page.Faint != 0
-	st.Italic = f&page.Italic != 0
-	st.Blink = f&page.Blink != 0
-	st.Inverse = f&page.Inverse != 0
-	st.Invisible = f&page.Invisible != 0
-	st.Strikethrough = f&page.Strikethrough != 0
-	st.Overline = f&page.Overline != 0
+	fg, bg, uc := colorWord(s.Fg), colorWord(s.Bg), colorWord(s.Underline)
+	st.Fg = Color{Kind: ColorKind(fg), Index: uint8(fg >> 8), RGB: RGB{uint8(fg >> 16), uint8(fg >> 24), uint8(fg >> 32)}}
+	st.Bg = Color{Kind: ColorKind(bg), Index: uint8(bg >> 8), RGB: RGB{uint8(bg >> 16), uint8(bg >> 24), uint8(bg >> 32)}}
+	st.Underline = underlines[f>>8&7]
+	st.UnderlineColor = Color{Kind: ColorKind(uc), Index: uint8(uc >> 8), RGB: RGB{uint8(uc >> 16), uint8(uc >> 24), uint8(uc >> 32)}}
+	b := flagBools[byte(f)]
+	st.Bold = b&1 != 0
+	st.Faint = b&(1<<8) != 0
+	st.Italic = b&(1<<16) != 0
+	st.Blink = b&(1<<24) != 0
+	st.Inverse = b&(1<<32) != 0
+	st.Invisible = b&(1<<40) != 0
+	st.Strikethrough = b&(1<<48) != 0
+	st.Overline = b&(1<<56) != 0
 }
+
+// colorWord returns the bytes of the Color of c, from the low ones: its kind,
+// palette index, red, green and blue. A kind it does not know is no color.
+func colorWord(c page.Color) uint64 {
+	k := uint64(c & 0xFF)
+	v := uint64(c >> 8)
+	var idx, rgb uint64
+	if k == uint64(page.ColorPalette) {
+		idx = v & 0xFF
+	}
+	if k == uint64(page.ColorRGB) {
+		rgb = v
+	}
+	if k > uint64(page.ColorRGB) {
+		k = 0
+	}
+	return k | idx<<8 | rgb<<16
+}
+
+// flagBools[f] has a byte 0 or 1 for each of the eight flags in f, in the
+// order of the fields of Style.
+var flagBools = func() (t [256]uint64) {
+	order := [8]page.StyleFlags{page.Bold, page.Faint, page.Italic, page.Blink, page.Inverse, page.Invisible, page.Strikethrough, page.Overline}
+	for f := range t {
+		for i, flag := range order {
+			if page.StyleFlags(f)&flag != 0 {
+				t[f] |= 1 << (8 * i)
+			}
+		}
+	}
+	return t
+}()
 
 // asciiText has the ASCII characters in order. asciiText[c:c+1] is the string
 // of c without an allocation, which string(rune(c)) makes when the string

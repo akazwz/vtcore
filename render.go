@@ -123,12 +123,46 @@ func (r RenderRow) Cell(x int) (out Cell) {
 // AppendCell appends the text of the cell at column x to dst, in UTF-8, and
 // puts the rest of the cell in c, its Text left empty: a renderer that copies
 // every cell's text into a buffer of its own does so without a string a cell.
+//
+// A plain ASCII cell (see page.Cell.PlainASCII) going into a dst with room is
+// done here without a call; the others by appendCell, called last, so that
+// nothing has to be kept on the stack across it. The strings of c are set only
+// if they are not empty already: storing them needs a check of the write
+// barrier, and they are mostly empty.
 func (r RenderRow) AppendCell(dst []byte, x int, c *Cell) []byte {
+	raw := r.inner.RawCells[x]
+	n := len(dst)
+	if !raw.PlainASCII() || n == cap(dst) {
+		return r.appendCell(dst, x, c)
+	}
+	c.Width = int(cellWidths[raw.Wide()&3])
+	c.Style = Style{}
+	if len(c.Text)|len(c.Link)|len(c.LinkID) != 0 {
+		c.Text, c.Link, c.LinkID = "", "", ""
+	}
+	cp := raw.Codepoint()
+	if cp == 0 {
+		return dst
+	}
+	dst = dst[:n+1]
+	dst[n] = byte(cp)
+	return dst
+}
+
+func (r RenderRow) appendCell(dst []byte, x int, c *Cell) []byte {
 	in := r.inner
 	raw := in.RawCells[x]
-	*c = Cell{Width: int(cellWidths[raw.Wide()&3])}
-	if raw.StyleID() != 0 || raw.ContentTag() >= page.ContentBgPalette {
-		fillStyle(c, raw, &in.Styles[x])
+	c.Width = int(cellWidths[raw.Wide()&3])
+	if raw.StyleID() != 0 {
+		c.Style.set(&in.Styles[x])
+	} else {
+		c.Style = Style{}
+	}
+	if len(c.Text)|len(c.Link)|len(c.LinkID) != 0 {
+		c.Text, c.Link, c.LinkID = "", "", ""
+	}
+	if raw.ContentTag() >= page.ContentBgPalette {
+		c.Style.Bg = bgOf(raw)
 	}
 	cp := raw.Codepoint()
 	if cp == 0 {
@@ -150,19 +184,24 @@ func (r RenderRow) AppendCell(dst []byte, x int, c *Cell) []byte {
 var cellWidths = [4]int8{page.Narrow: 1, page.WideChar: 2}
 
 // fillStyle puts the style of a cell with a style or a background in out,
-// whose Style is zero. Most cells have neither, so the callers test that
-// themselves: a call is more than the inliner allows.
+// whose Style is zero. Most cells have neither, so Cell tests that itself.
 func fillStyle(out *Cell, raw page.Cell, style *page.Style) {
 	if raw.StyleID() != 0 {
 		out.Style.set(style)
 	}
-	switch raw.ContentTag() {
-	case page.ContentBgPalette:
-		out.Style.Bg = Color{Kind: ColorPalette, Index: raw.BgPalette()}
-	case page.ContentBgRGB:
-		cr, cg, cb := raw.BgRGB()
-		out.Style.Bg = Color{Kind: ColorRGB, RGB: RGB{cr, cg, cb}}
+	if raw.ContentTag() >= page.ContentBgPalette {
+		out.Style.Bg = bgOf(raw)
 	}
+}
+
+// bgOf returns the background of a cell without text that has one
+// (page.ContentBgPalette or page.ContentBgRGB).
+func bgOf(raw page.Cell) Color {
+	if raw.ContentTag() == page.ContentBgPalette {
+		return Color{Kind: ColorPalette, Index: raw.BgPalette()}
+	}
+	cr, cg, cb := raw.BgRGB()
+	return Color{Kind: ColorRGB, RGB: RGB{cr, cg, cb}}
 }
 
 // Cells yields all cells in this row with their column index.

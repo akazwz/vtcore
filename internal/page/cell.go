@@ -97,6 +97,20 @@ func NewBgRGBCell(r, g, b uint8) Cell {
 		(Cell(r)|Cell(g)<<8|Cell(b)<<16)<<cellContentShift
 }
 
+// StyleMask and TagMask are the bits of a cell's style ID and of its content
+// tag, for comparing cells by them without taking them out.
+const (
+	StyleMask = cellStyleMask
+	TagMask   = cellTagMask
+)
+
+// PlainASCII reports whether the cell is empty or has one ASCII character,
+// with no other codepoints, no style and no background color: then its text
+// is Codepoint alone, and its style the default.
+func (c Cell) PlainASCII() bool {
+	return c&(cellTagMask|cellStyleMask|cellContentMask&^(0x7F<<cellContentShift)) == 0
+}
+
 // IsZero reports whether the cell is the zero value.
 func (c Cell) IsZero() bool { return c == 0 }
 
