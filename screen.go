@@ -251,22 +251,30 @@ var underlines = [...]Underline{
 	sgr.UnderlineDashed: UnderlineDashed,
 }
 
-func styleOf(s page.Style) Style {
-	has := func(f page.StyleFlags) bool { return s.Flags&f != 0 }
-	return Style{
-		Fg:             colorOf(s.Fg),
-		Bg:             colorOf(s.Bg),
-		Underline:      underlines[s.Flags.Underline()],
-		UnderlineColor: colorOf(s.Underline),
-		Bold:           has(page.Bold),
-		Faint:          has(page.Faint),
-		Italic:         has(page.Italic),
-		Blink:          has(page.Blink),
-		Inverse:        has(page.Inverse),
-		Invisible:      has(page.Invisible),
-		Strikethrough:  has(page.Strikethrough),
-		Overline:       has(page.Overline),
-	}
+func styleOf(s page.Style) (out Style) {
+	out.set(&s)
+	return out
+}
+
+// set makes st the style s. It writes the fields where they are: a Style is
+// returned in memory, not registers, and stored a byte at a time, and a copy
+// of it right after loads it in wider parts, which wait for those stores to
+// reach the cache (on a Xeon three such loads were three quarters of the
+// time of fillStyle, which a renderer calls for each cell with a style).
+func (st *Style) set(s *page.Style) {
+	st.Fg = colorOf(s.Fg)
+	st.Bg = colorOf(s.Bg)
+	st.Underline = underlines[s.Flags.Underline()]
+	st.UnderlineColor = colorOf(s.Underline)
+	f := s.Flags
+	st.Bold = f&page.Bold != 0
+	st.Faint = f&page.Faint != 0
+	st.Italic = f&page.Italic != 0
+	st.Blink = f&page.Blink != 0
+	st.Inverse = f&page.Inverse != 0
+	st.Invisible = f&page.Invisible != 0
+	st.Strikethrough = f&page.Strikethrough != 0
+	st.Overline = f&page.Overline != 0
 }
 
 // asciiText has the ASCII characters in order. asciiText[c:c+1] is the string
@@ -332,7 +340,7 @@ func newCell(pg *page.Page, row *page.Row, x int, c page.Cell) (out Cell) {
 	}
 
 	if id := c.StyleID(); id != 0 {
-		out.Style = styleOf(*pg.Styles.Get(id))
+		out.Style.set(pg.Styles.Get(id))
 	}
 	// A cell without text can have a background without a style.
 	switch c.ContentTag() {

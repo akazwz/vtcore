@@ -107,10 +107,9 @@ func (r RenderRow) Highlights() []RenderHighlight {
 }
 
 // Cell returns the cell at column x.
-func (r RenderRow) Cell(x int) Cell {
+func (r RenderRow) Cell(x int) (out Cell) {
 	in := r.inner
 	raw := in.RawCells[x]
-	var out Cell
 	out.Width = int(cellWidths[raw.Wide()&3])
 	if raw.StyleID() != 0 || raw.ContentTag() >= page.ContentBgPalette {
 		fillStyle(&out, raw, &in.Styles[x])
@@ -155,7 +154,7 @@ var cellWidths = [4]int8{page.Narrow: 1, page.WideChar: 2}
 // themselves: a call is more than the inliner allows.
 func fillStyle(out *Cell, raw page.Cell, style *page.Style) {
 	if raw.StyleID() != 0 {
-		out.Style = styleOf(*style)
+		out.Style.set(style)
 	}
 	switch raw.ContentTag() {
 	case page.ContentBgPalette:
