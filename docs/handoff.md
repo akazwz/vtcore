@@ -261,3 +261,15 @@ Go/Rust 耗时比的几何平均 1.11（默认构建）、1.13（simd 构建）�
 - 来源会崩溃的整数越界，Go 里改成夹紧，并登记差异、加用例。
 - 每完成一个模块，在 `.local/` 临时副本上跑变异检查并清理副本（脚本里传 `stdin=subprocess.DEVNULL` 和 `timeout`）；提交前必跑 `go vet ./...`、`go test ./...`、`go run ./internal/portcheck .local/ghostty`。
 - 不在用户的 Mac 上跑基准测试和长时间任务。`go test ./...` 几十秒，可以跑。
+
+## M1 上的差距（2026-12-11）
+
+m1pro 上用 `sample(1)` 剖析了上一轮六项比宁波差得多的基准，详细机制见 port.md 的“M1 上的差距”，比值见“最终比值”。
+
+- **CRC32C**：标准库在 arm64 上是单链。simd 构建改用 PMULL 折叠，默认构建三段重叠。`SnapshotEncodeFull` simd 构建 -34.7%。
+- **网格扫描和 lz4 `copyMatch`**：每步 16 个。
+- **`AppendCell` 快路径、无分支 `Style.set`**：`AppendCell` -21%，`TUIFrame` -6.5%。
+- **测量轮数**：m1pro 只跑了 3 轮（三个 agent 排队等锁，协调方要求收尾），宁波 12 轮。几何平均 m1pro 1.20 → 1.15（simd 构建 1.19 → 1.11），宁波 1.07 → 1.04。
+- **上限**：`SnapshotEncodeDecode` 在 M1 上是 GC 周期，已证实；`Cell` 是内联预算，已证实；默认构建的 CRC 是标准库单链，已证实。
+- **没查完、不算上限**：`TUIFrame` 的剩余部分、网格打包、lz4 解压主循环。
+- **没提交的尝试**：lz4 `ip` 传值和恢复时不清零（M1 上测不出差别）、拆分 `Cell`（更慢）。
