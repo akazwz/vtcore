@@ -8,16 +8,17 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
-	"hash/crc32"
 	"io"
 	"math"
 	"sync"
+
+	"github.com/akazwz/vtcore/internal/crc32c"
 )
 
-var crc32cTable = crc32.MakeTable(crc32.Castagnoli)
+var crc32cTable = crc32c.Table()
 
 func crc32cSum(data []byte) uint32 {
-	return crc32.Update(0, crc32cTable, data)
+	return crc32c.Update(0, data)
 }
 
 func crc32cPrefix(tag RecordTag, payloadLen uint32) uint32 {
@@ -183,7 +184,7 @@ func (w *recordWriter) finish() error {
 		return ErrPayloadTooLarge
 	}
 	payloadLen := uint32(len(payload))
-	crc := crc32.Update(crc32cPrefix(tag, payloadLen), crc32cTable, payload)
+	crc := crc32c.Update(crc32cPrefix(tag, payloadLen), payload)
 
 	hdr := RecordHeader{
 		Tag:        tag,
@@ -239,7 +240,7 @@ func (r *recordReader) Read(p []byte) (int, error) {
 	n, err := r.source.Read(p)
 	if n > 0 {
 		r.remaining -= uint32(n)
-		r.crc = crc32.Update(r.crc, crc32cTable, p[:n])
+		r.crc = crc32c.Update(r.crc, p[:n])
 	}
 	return n, err
 }
