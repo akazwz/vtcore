@@ -46,7 +46,7 @@ func TestUpperBitsAreCleared(t *testing.T) {
 			cleared[fn] = true
 		}
 	}
-	for _, f := range []string{"low32SIMD"} {
+	for _, f := range []string{"low32SIMD", "commonPrefixSIMD"} {
 		if c, ok := cleared[f]; !ok {
 			t.Errorf("%s is not in the binary", f)
 		} else if !c {

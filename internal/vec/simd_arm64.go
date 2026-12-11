@@ -58,3 +58,7 @@ func low32SIMD(dst []byte, src []uint64) int {
 	}
 	return i
 }
+
+// commonPrefixSIMD is not used (FastCommonPrefix): comparing match lengths
+// with Neon made compressing pages slower.
+func commonPrefixSIMD(a, b []byte) int { return 0 }

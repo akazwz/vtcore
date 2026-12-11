@@ -1,6 +1,9 @@
 package vec
 
-import "encoding/binary"
+import (
+	"encoding/binary"
+	"math/bits"
+)
 
 // widenScalar is Widen one byte at a time.
 func widenScalar(dst []uint64, src []byte, shift uint, or uint64) {
@@ -20,4 +23,16 @@ func low32Scalar(dst []byte, src []uint64) {
 	if len(src) == 1 {
 		binary.LittleEndian.PutUint32(dst, uint32(src[0]))
 	}
+}
+
+// commonPrefixScalar is CommonPrefix a word at a time.
+func commonPrefixScalar(a, b []byte) int {
+	n := len(a) &^ 31
+	b = b[:n]
+	for i := 0; i+8 <= len(b); i += 8 {
+		if d := binary.LittleEndian.Uint64(a[i:]) ^ binary.LittleEndian.Uint64(b[i:]); d != 0 {
+			return i + bits.TrailingZeros64(d)/8
+		}
+	}
+	return n
 }

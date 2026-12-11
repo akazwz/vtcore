@@ -5,6 +5,7 @@ package vec
 // Which functions use SIMD on arm64: those measured faster end to end on Apple
 // silicon (docs/port.md).
 const (
-	FastWiden = true
-	FastLow32 = true
+	FastWiden        = true
+	FastLow32        = true
+	FastCommonPrefix = false
 )

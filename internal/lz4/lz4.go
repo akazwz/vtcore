@@ -21,6 +21,8 @@ import (
 	"errors"
 	"math"
 	"math/bits"
+
+	"github.com/akazwz/vtcore/internal/vec"
 )
 
 // MaxInputSize is the maximum input of the reference LZ4 block API.
@@ -88,9 +90,11 @@ func Compress(input, output []byte, table *HashTable) (int, error) {
 		copy(table[n:], table[:n])
 	}
 
-	// anchor is the first literal that is not emitted yet.
-	e := encoder{output: output}
-	anchor := 0
+	// anchor is the first literal that is not emitted yet. The output is
+	// written here, not through an encoder: a page is mostly long runs of
+	// equal cells, so the block is a series of short sequences without
+	// literals, and the work of each is what the time is spent on.
+	op, anchor := 0, 0
 
 	// The restrictions on the end of the block are not required by our
 	// decoder, but by fast decoders that copy in larger units.
@@ -133,21 +137,63 @@ func Compress(input, output []byte, table *HashTable) (int, error) {
 			}
 
 			// Pull the match backwards into the literals, which is helpful
-			// around aligned cells.
-			n := matchBegin(input, ip, match, anchor)
-			ip -= n
-			match -= n
+			// around aligned cells. Mostly there are no literals, or the
+			// byte before differs.
+			if ip > anchor && match > 0 && input[ip-1] == input[match-1] {
+				n := matchBegin(input, ip, match, anchor)
+				ip -= n
+				match -= n
+			}
 
-			end := matchEnd(input, ip+minMatch, match+minMatch, matchEndLimit)
-			if !e.sequence(input[anchor:ip], uint16(ip-match), end-ip) {
-				return 0, ErrOutputTooSmall
+			// Most matches end within their first word after minMatch, which
+			// is compared here; only longer ones call matchEnd. Calls on the
+			// path of every sequence cost more than the work: Go keeps the
+			// variables of the loop on the stack across them. ip is at most
+			// searchEnd, so the word is in the input; the match may not go
+			// past matchEndLimit, which the word may.
+			end := ip + minMatch
+			if diff := readU64(input, end) ^ readU64(input, match+minMatch); diff != 0 {
+				end = min(end+bits.TrailingZeros64(diff)/8, matchEndLimit)
+			} else if end+8 < matchEndLimit {
+				end = matchEnd(input, end+8, match+minMatch+8, matchEndLimit)
+			} else {
+				end = matchEndLimit
+			}
+
+			// Most sequences have no literals, which fit in the token, and a
+			// match of a few bytes or of runs of cells, whose length takes a
+			// byte or a few after the offset.
+			literals, length, offset := ip-anchor, end-ip-minMatch, uint16(ip-match)
+			if literals < 15 && len(output)-op >= 1+literals+2+lengthBytes(length) {
+				output[op] = byte(literals<<4 | min(length, 15))
+				op++
+				if literals > 0 {
+					op += copy(output[op:], input[anchor:ip])
+				}
+				binary.LittleEndian.PutUint16(output[op:], offset)
+				op += 2
+				if length >= 15 {
+					n := length - 15
+					for ; n >= 255; n -= 255 {
+						output[op] = 255
+						op++
+					}
+					output[op] = byte(n)
+					op++
+				}
+			} else {
+				e := encoder{output: output, op: op}
+				if !e.sequence(input[anchor:ip], offset, end-ip) {
+					return 0, ErrOutputTooSmall
+				}
+				op = e.op
 			}
 
 			// Matched bytes are not hashed. Seed one position near the end so
 			// that an adjacent repeated record can refer into this match.
-			if end >= 2 && end-2+minMatch <= len(input) {
-				table.remember(hashSequence(readU32(input, end-2)), end-2)
-			}
+			// end is at least ip+4, so end-2 is a position, and it is at most
+			// matchEndLimit, so its four bytes are in the input.
+			table.remember(hashSequence(readU32(input, end-2)), end-2)
 
 			ip = end
 			anchor = ip
@@ -155,6 +201,7 @@ func Compress(input, output []byte, table *HashTable) (int, error) {
 		}
 	}
 
+	e := encoder{output: output, op: op}
 	if !e.lastLiterals(input[anchor:]) {
 		return 0, ErrOutputTooSmall
 	}
@@ -328,6 +375,8 @@ func decodeLength(input []byte, ip *int, n int) (_ int, ok bool) {
 
 func readU32(b []byte, i int) uint32 { return binary.LittleEndian.Uint32(b[i:]) }
 
+func readU64(b []byte, i int) uint64 { return binary.LittleEndian.Uint64(b[i:]) }
+
 func hashSequence(v uint32) uint32 { return v * hashMultiplier >> (32 - hashLog) }
 
 // remember adds a position to a slot. A position that looks like the mark of
@@ -367,8 +416,17 @@ func matchBegin(input []byte, pos, candidate, anchor int) int {
 }
 
 // matchEnd returns the first position where two runs differ, or limit.
-// Matches in pages are mostly long, so 32 bytes are compared at a time first.
+// Matches in pages are mostly long, so 32 bytes are compared at a time first:
+// with SIMD where that is faster (vec.CommonPrefix), up to the last 31 bytes.
 func matchEnd(input []byte, pos, candidate, limit int) int {
+	if vec.FastCommonPrefix && limit-pos >= vec.MinLen {
+		n := vec.CommonPrefix(input[pos:limit], input[candidate:])
+		if n < (limit-pos)&^31 {
+			return pos + n
+		}
+		pos += n
+		candidate += n
+	}
 	for limit-pos >= 32 {
 		a, b := input[pos:pos+32], input[candidate:candidate+32]
 		d0 := binary.LittleEndian.Uint64(a[0:]) ^ binary.LittleEndian.Uint64(b[0:])

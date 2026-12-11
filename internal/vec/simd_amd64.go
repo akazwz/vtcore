@@ -3,6 +3,7 @@
 package vec
 
 import (
+	"math/bits"
 	"simd/archsimd"
 )
 
@@ -59,6 +60,27 @@ func low32AVX2(dst []byte, src []uint64) int {
 		// then in order (VPERMD).
 		v := a.ConcatPermuteScalarsGrouped(0, 2, 4, 6, b).Permute(idx)
 		v.ReshapeToUint8s().Store(dst[4*i : 4*i+32])
+	}
+	return i
+}
+
+// commonPrefixSIMD compares 32 bytes at a time.
+//
+//go:noinline
+func commonPrefixSIMD(a, b []byte) int {
+	i := commonPrefixAVX2(a, b)
+	archsimd.ClearAVXUpperBits()
+	return i
+}
+
+func commonPrefixAVX2(a, b []byte) int {
+	b = b[:len(a)]
+	i := 0
+	for ; i+32 <= len(a); i += 32 {
+		eq := archsimd.LoadUint8x32(a[i : i+32]).Equal(archsimd.LoadUint8x32(b[i : i+32])).ToBits()
+		if eq != 0xFFFFFFFF {
+			return i + bits.TrailingZeros32(^eq)
+		}
 	}
 	return i
 }

@@ -207,12 +207,13 @@ Kitty 图片协议有四种传输方式。命令来自不可信的终端输出�
 |---|---|---|---|---|
 | `vec.Widen` | 把一段 ASCII 写成格子（`page.StoreBytes`） | 用 | 不用 | 不用 |
 | `vec.Low32` | 快照编码 4 字节宽度的行：取每格的低 32 位 | 用 | 用 | 不用 |
+| `vec.CommonPrefix` | LZ4 压缩时长匹配向前延伸（`lz4.matchEnd`）：32 字节一比 | 不用 | 用 | 不用 |
 
 代码在 `internal/vec`。每个函数有一个不用 SIMD 的版本（`swar.go`），开了实验（`GOEXPERIMENT=simd`）时 amd64、arm64 另有 SIMD 版本（`simd_amd64.go`、`simd_arm64.go`，都带 `//go:build goexperiment.simd`）。用不用由每个架构的常量 `vec.FastXxx`（`fast_amd64.go`、`fast_arm64.go`）决定，默认构建和 wasm 都是 false（`generic.go`）；调用处按它分支，false 时编出的代码和不开实验时相同。amd64 运行时还要查 `archsimd.X86.AVX2()`（`GOAMD64=v1` 不保证有）。
 
 短输入不进 SIMD：调用处只在长度至少 `vec.MinLen`（32）时才调用 vec，更短的用调用处原来的写法（多数内联，没有调用）。vec 的导出函数做不到可内联：Go 的内联器给每个不能内联的调用记约 57 的开销，包装里分两个调用就超出 80 的预算。
 
-测试：每个函数（含不用 SIMD 的版本本身）和逐元素的写法做随机对照，长度和位置覆盖向量宽度的前后；默认构建、simd 构建都跑（arm64 在本机，amd64 在宁波，js/wasm 用 node：`GOOS=js GOARCH=wasm` 要精简环境变量，否则 node 报命令行和环境太长）。变异检查（simd 构建）：arm64 的 SIMD 版本 8 个、amd64 3 个、调用处和 UTF-8 解码的快路径 8 个，除一个等价变异（`low32SIMD` 少报几格，由后面的标量收尾按同样的值重写）外全部被测试抓到；amd64 去掉 VZEROUPPER 的变异由 `TestUpperBitsAreCleared` 抓到。
+测试：每个函数（含不用 SIMD 的版本本身）和逐元素的写法做随机对照，长度和位置覆盖向量宽度的前后；默认构建、simd 构建都跑（arm64 在本机，amd64 在宁波，js/wasm 用 node：`GOOS=js GOARCH=wasm` 要精简环境变量，否则 node 报命令行和环境太长）。变异检查（simd 构建）：arm64 的 SIMD 版本 8 个、amd64 3 个、调用处和 UTF-8 解码的快路径 8 个，除一个等价变异（`low32SIMD` 少报几格，由后面的标量收尾按同样的值重写）外全部被测试抓到；amd64 去掉 VZEROUPPER 的变异由 `TestUpperBitsAreCleared` 抓到。`CommonPrefix`（amd64 的 256 位版本、标量版本和 `lz4.matchEnd` 的接法）另有 7 个变异，全部被抓到。
 
 ### 试过、没有留下的
 
@@ -225,7 +226,8 @@ Kitty 图片协议有四种传输方式。命令来自不可信的终端输出�
 | `ASCII32`：UTF-8 解码时把一段 ASCII 展宽成码点 | （在 Widen 之上）`WriteUTF8Wide` +4.7% | 同上 | |
 | `Widen` | 用（`WriteASCII` -4.9%、`WriteScrollbackFull` -3.3%，没有变慢的项） | 同上 | |
 | `IndexFold`：查找时跳过没有首字母的位置，命中后回到原来的写法 | `SearchTyping` +4.0%、`SearchOutput` +1.7% | `SearchTyping` +2.1%、`SearchOutput` +2.0% | |
-| `CommonLen`：LZ4 的匹配长度 | `CompressScrollback` +37%、`CompressHistory` +22%（较早的一版，和其他扫描一起开） | 不显著（`CompressScrollback` +3.1%，p=0.29），没有变快 | `CompressScrollback` +21.5% |
+| `CommonLen`：LZ4 的匹配长度（每个匹配都调用） | `CompressScrollback` +37%、`CompressHistory` +22%（较早的一版，和其他扫描一起开） | 不显著（`CompressScrollback` +3.1%，p=0.29），没有变快 | `CompressScrollback` +21.5% |
+| `CommonPrefix`：同上，但只在第一个字之后还相等的长匹配上调用（压缩主循环改写之后，见 handoff 的“性能第四轮”） | 没有重写：archsimd 在 arm64 上没有掩码转位图，只能异或后搬回通用寄存器判断，和标量一次 `LDP` 两个字的指令数相当 | 用。256 位（一次比较加 VPMOVMSKB，返回前 VZEROUPPER）：页的微基准 6.35 → 5.90 ms；128 位两次比较（像 Rust 的 SSE2，不用清上半部分）6.04 ms | 不用 |
 | `Used`、`LastNonZero`：行尾的空格子和所有格子的或（快照编码） | 微基准里标量最快（80 格 17.8 对 20.9 ns） | `ReadCompressedScrollback/SelectedText` +3.6% | |
 | `Run32`：快照解码 4 字节宽度的行，同一样式的 8 格一组直接展宽 | `SnapshotDecodeFull/Plain` +7.3%；只在上一组已是同样式时才进：仍 +3.1% | +4.4%；加了门槛后各项不显著，没有变快 | +13.6%；加了门槛 +7.0% |
 | `Low32` | 用（`SnapshotEncodeFull` -4.9%、`ReadCompressedScrollback/Snapshot` -2.2%） | 用（-9.6%、-4.3%，24 轮） | 写不出：archsimd 在 wasm 上没有窄化和字节重排 |
@@ -238,6 +240,10 @@ Kitty 图片协议有四种传输方式。命令来自不可信的终端输出�
 - wasm（V8）的 128 位 SIMD 在所有试过的函数上都比 SWAR 慢，长输入也慢，不只是调用的开销；wasm 上一次调用又比原生贵约 4 倍。V8 把 wasm 的 SIMD 编得更好时可以按同样的方法重测：`simd_arm64.go` 是 128 位的写法，wasm 上除 `ConcatEven` 外都能照编。
 
 查找原来的写法（c690d75）在开 SIMD 那一版被改成先调 `vec.IndexFold`，默认构建里也多了一层调用，arm64 上 `SearchTyping` 比 922c70b 慢 2.1%（p<0.001）；现已改回，同样 12 轮下 +0.3%（p=0.21，不显著），wasm 上 +0.01%。
+
+### LZ4 压缩在默认构建里的上限
+
+`lz4.Compress` 和 terminal-rs 的算法相同、输出逐字节相同。每个序列的固定开销已经去掉（循环里不再调用函数，见 handoff 的“性能第五轮”）之后，默认构建（`GOAMD64=v1`、不开实验）剩下的差距在长匹配的逐字比较：标量每 32 字节要 8 次 8 字节读，Rust 自动向量化成 SSE2，两次 16 字节读加 PCMPEQB、PMOVMSKB。宁波上页数据的微基准，Go 6.30 ms、Rust 5.88 ms；同一循环在 simd 构建里换成 256 位比较（`vec.CommonPrefix`）是 5.90 ms，和 Rust 持平，所以差的就是这一个循环的向量化。标量的其他写法都试过、没有更快：数组指针去掉检查 6.29 ms（arm64 上慢约 3%）；先按 64/128/256 字节调用标准库的 `memequal`（AVX2 汇编）跳过相等的块 7.05/6.55/6.52 ms；把整个比较内联进主循环 6.53 ms（寄存器不够，循环变量回到栈上）。Go 编译器不向量化，默认构建没有别的办法；latch 用 simd 构建。端到端（宁波核 2，对 Rust 交替 12 轮）：默认构建 `CompressScrollback` 1.07、`CompressHistory` 1.13，simd 构建 1.005、1.07；m1pro 上改后快 11.9%、6.8%（默认构建 12 轮），simd 构建 10.1%、6.3%（只跑了 4 轮，p=0.03）；`CompressHistory` 在 simd 构建里剩下的 7% 在快照解码一侧（分配和 GC，Go 每次 1166 次分配、Rust 751 次），不在压缩。
 
 ### amd64 上要注意的三件事
 
@@ -373,11 +379,11 @@ Go/Rust 耗时比，小于 1 是 Go 快。vtcore `03bb6d3`（默认构建 / `GOE
 | TUIFrame | 1.41 / 1.41 | 1.17 / 1.17 | 3.19 | 见上一节：每格约 20 次调用 Rust 全内联（已证实一部分），写和边界检查（推断）；M1 上更大的那部分未查 |
 | SnapshotEncodeFull | 1.86 / 1.77 | 1.28 / 1.15 | — | 未查 |
 | SnapshotDecodeFull/Plain | 1.13 / 1.13 | 1.29 / 1.31 | 1.94 | 新页的清零：Go 的 `make` 对回收来的大块内存总要清零，没有公开的不清零分配；Rust 的 `alloc_zeroed` 直接拿内核清好的页。每页约 5 次分配（切片式的页） |
-| SnapshotDecodeFull/CompressHistory | 1.15 / 1.15 | 1.29 / 1.27 | 2.32 | 同上，加 lz4 压缩（归压缩那边：Rust 的 `match_end` 用 SSE2，每 32 字节 11 条指令，Go 约 33 条） |
+| SnapshotDecodeFull/CompressHistory | 1.15 / 1.15 | 1.29 / 1.27 | 2.32 | 同上，加 lz4 压缩。`03bb6d3` 之后压缩改了（见下面“LZ4 压缩在默认构建里的上限”）：本项改前改后 m1pro -6.8%（simd 构建 -6.3%）、宁波 -8.9%（-12.1%），宁波上对 Rust 另量 1.13（1.07）；m1pro 上没有另量对 Rust 的比值，按改前改后的变化推算约 1.07 |
 | ReadCompressedScrollback/Snapshot | 1.51 / 1.48 | 1.21 / 1.19 | — | 未查 |
 | ReadCompressedScrollback/Text | 0.90 / 0.90 | 0.97 / 0.96 | — | |
 | ReadCompressedScrollback/SelectedText | 1.04 / 1.04 | 1.13 / 1.15 | — | 未查 |
-| CompressScrollback | 1.12 / 1.12 | 1.27 / 1.27 | — | lz4 压缩，同上，归压缩那边 |
+| CompressScrollback | 1.12 / 1.12 | 1.27 / 1.27 | — | lz4 压缩。`03bb6d3` 之后压缩改了（同上）：m1pro -11.9%（simd 构建 -10.1%）、宁波 -13.9%（-20.4%），宁波上对 Rust 另量 1.07（1.005）；m1pro 推算约 0.99 |
 | SearchTyping | 0.98 / 0.98 | 1.11 / 1.11 | — | 宁波上未查 |
 | SearchOutput | 0.90 / 0.90 | 0.81 / 0.81 | — | |
 

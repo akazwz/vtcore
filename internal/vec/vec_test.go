@@ -74,3 +74,28 @@ func TestLow32(t *testing.T) {
 		}
 	}
 }
+
+func TestCommonPrefix(t *testing.T) {
+	r := rand.New(rand.NewPCG(15, 16))
+	for range 50000 {
+		a := randomBytes(r, r.IntN(150))
+		b := make([]byte, len(a), len(a)+r.IntN(8))
+		copy(b, a)
+		b = b[:cap(b)]
+		if len(a) > 0 && r.IntN(4) != 0 {
+			b[r.IntN(len(a))] ^= byte(1 + r.IntN(255))
+		}
+		want := 0
+		for want < len(a)&^31 && a[want] == b[want] {
+			want++
+		}
+		for _, f := range []struct {
+			name string
+			f    func([]byte, []byte) int
+		}{{"CommonPrefix", CommonPrefix}, {"commonPrefixScalar", commonPrefixScalar}} {
+			if got := f.f(a, b); got != want {
+				t.Fatalf("%s(%x, %x) = %d, want %d", f.name, a, b, got, want)
+			}
+		}
+	}
+}

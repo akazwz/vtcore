@@ -28,3 +28,14 @@ func Low32(dst []byte, src []uint64) {
 	}
 	low32Scalar(dst[4*i:], src[i:])
 }
+
+// CommonPrefix returns the number of equal bytes at the start of a and b, of
+// which only whole blocks of 32 bytes of a are compared: if it is less than
+// len(a) rounded down to 32, the bytes there differ. b must be at least as
+// long as a.
+func CommonPrefix(a, b []byte) int {
+	if FastCommonPrefix && haveSIMD() {
+		return commonPrefixSIMD(a, b)
+	}
+	return commonPrefixScalar(a, b)
+}

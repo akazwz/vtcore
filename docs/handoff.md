@@ -197,6 +197,46 @@ Go/Rust 耗时比的几何平均 1.11（默认构建）、1.13（simd 构建）�
 - 还比 Rust 慢的三项（SGR、UTF8Wide、TUIFrame）按指令种类归因、哪些算 Go 编译器的上限，见 `docs/port.md` 的“还比 Rust 慢的写入项”；各项的最终比值见同文件的“最终比值”。
 - **最终比值**（`03bb6d3`，12 轮交替）：Go/Rust 几何平均 m1pro 1.20、宁波 1.07、wasm 2.99；表、每项还大于 1 的原因和上限清单在 `docs/port.md` 的“最终比值”。m1pro 上有六项比宁波差得多（`AppendCell`、`Cell`、两项快照编码、`ReadCompressedScrollback/Snapshot`、`TUIFrame`），没有剖析，是下一步要查的。
 
+## 性能第五轮：LZ4 压缩（2026-12-10）
+
+改前是 `8849a58`。`CompressScrollback`（把满回滚逐页压缩）和 `SnapshotDecodeFull/CompressHistory`（解码快照时压缩历史）的时间大半在 `lz4.Compress`。两边的算法相同、输出逐字节相同（terminal-rs 的 lz4 是从这里移过去的），差别在写法。
+
+找到的机制（宁波 perf，同样 300 次 `CompressScrollback`）：一次压缩 16 MB 页数据有 17.4 万个序列，字面量合计只有 2.8 万字节，匹配平均 92 字节，68% 短于 32 字节。所以时间花在每个序列的固定开销上，不在逐字节比较上。Go 每个序列调用三个函数（`matchBegin`、`matchEnd`、`encoder.sequence`），Go 的调用约定没有被调用者保存的寄存器，循环里活着的变量在每次调用前后存取栈，`encoder.op` 每写一个字节都回写内存；Rust 全部内联在一个循环里。改前 Go 的 lz4 样本是 Rust 的 1.49 倍（6909 对 4640）。只去掉 `matchEnd` 的边界检查不显著（另一个 agent 试过，8 轮 +2.8%、+1.1%），也是这个原因。
+
+改了什么：
+
+- `Compress` 的输出用局部变量写，不经 `encoder`；字面量少于 15 的序列（几乎全部）当场写 token、字面量、偏移和长度的扩展字节，只有字面量多的才调用 `encoder.sequence`。
+- 匹配向前延伸时先在循环里比较 minMatch 之后的第一个字（多数匹配在这里结束），只有更长的才调用 `matchEnd`。
+- 往回延伸只在前一个字节相等时才调用 `matchBegin`（17.4 万个序列里一共只往回延伸了 59 字节）。Rust 在这里每个序列都跑一遍准备代码，占它压缩时间的 19%。
+- simd 构建的 amd64 上，`matchEnd` 把长匹配交给 `vec.CommonPrefix`：一次比较 32 字节（VPCMPEQB 加 VPMOVMSKB），返回前 VZEROUPPER。arm64 和 wasm 不用（port.md 的“SIMD”）。
+- 新测试 `TestCompressIsTheReference`：按包文档的算法逐字节写一个参照压缩器，对几百个像页面的输入（空格子长串、重复的格子、远近不同的复制、超过 64 KiB 的距离）比对块逐字节相同，输出小一个字节时报 `ErrOutputTooSmall`。改前改后的代码都和它一致。
+
+页的微基准（真实页数据 16 MB，宁波核 2，4 轮，噪声 0.2% 以内）：改前 7.64 ms；只内联短序列 6.79；扩展字节也内联 6.30（采用）；`matchEnd` 也整段内联 6.53；候选位置改成 Rust 那样按距离算 6.50、再加内层查找循环 6.79；`matchEnd` 用数组指针 6.29（arm64 上慢约 3%，没用）；先按 64/128/256 字节调 `memequal`（标准库的 AVX2 汇编）跳过相等的块 7.05/6.55/6.52；simd 构建加 128 位比较 6.04，256 位 5.90。Rust 同样的数据 5.88。
+
+交替轮数：宁波、wasm、m1pro 默认构建各 12 轮，m1pro simd 构建只跑了 4 轮（机器锁排队的人多，按协调要求提前结束，第 4 轮只跑了受影响的项和三项对照）。（宁波 8 核同时跑，核 0–7；wasm 在宁波的 node；Mac 是 m1pro，单核串行，每轮拿一次机器锁）：
+
+| 基准 | 宁波 默认 | 宁波 simd | wasm 默认 | wasm simd | m1pro 默认 | m1pro simd |
+| --- | --- | --- | --- | --- | --- | --- |
+| CompressScrollback | 9.10 → 7.84 ms，-13.9% | 9.20 → 7.32 ms，-20.4% | -28.9% | -28.6% | 4.64 → 4.09 ms，-11.9% | 4.64 → 4.17 ms，-10.1%（4 轮） |
+| SnapshotDecodeFull/CompressHistory | 16.20 → 14.76 ms，-8.9% | 16.29 → 14.32 ms，-12.1% | -13.7% | -13.7% | 7.48 → 6.97 ms，-6.8% | 7.48 → 7.00 ms，-6.3%（4 轮） |
+
+宁波、wasm 和 m1pro 默认构建都是 p<0.0001，m1pro simd 构建 p=0.03（4 轮全部改后更快）。perf stat（宁波，100 次 `CompressScrollback`，整个进程，含不计时的准备）：指令 1.33e10 → 1.16e10（simd 构建 1.07e10），L1 读 2.72e9 → 2.35e9（2.11e9），即每次少约 1700 万条指令、370 万次读（simd 构建 2600 万、610 万）。Go/Rust 耗时比（宁波核 2 上和 terminal-rs 的 vt 逐项交替 12 轮）：
+
+| 基准 | 默认构建 改前 → 改后 | simd 构建 改前 → 改后 |
+| --- | --- | --- |
+| CompressScrollback | 1.26 → 1.07 | 1.27 → 1.005 |
+| SnapshotDecodeFull/CompressHistory | 1.23 → 1.13 | 1.23 → 1.07 |
+
+其余 20 项显著变化的（p<0.05）都是代码没变的项：
+
+- 宁波默认构建 `WriteASCII` -5.2%、`WriteSGRHeavy` +1.6%，simd 构建 `WriteASCII` +5.4%、`WriteSGRHeavy` -1.8%、`RenderStateUpdatePartial` +0.9%，两种构建的 `WriteTUIRedraw` 一快一慢（±0.5%）。已证实：`printNarrow`、`stream.decode`、`Terminal.Print`、`render.(*State).Update` 在改前改后的二进制里逐条指令相同，只是 lz4 变大后它们的起点相对 64 字节的偏移在 0 和 32 之间翻了（默认构建 0 → 32，simd 构建 32 → 0），变化方向随之相反，和第二轮记下的 Cascade Lake 对代码对齐敏感一致。
+- wasm 默认构建 `WriteASCII` +0.48%（p=0.010），simd 构建 `ReadCompressedScrollback/Text` +3.8%、`WriteTUIRedraw/15` +0.7%：各复测 24 轮，-0.16%、-1.3%（p=0.86）、+0.09%（p=0.66），没有复现。
+- m1pro 默认构建 `SearchTyping` +2.2%、`SnapshotDecodeFull/Plain` +1.1%、`ReadCompressedScrollback/Text` +0.5%，`WriteSmallChunks/15` -0.7%、`TUIFrame` -0.5% 等（p<0.02）：已证实 arm64 的改前改后二进制里，除 `lz4.Compress` 和一个测试函数外，1770 个函数逐条指令相同（只差地址立即数），起点整体后移 16 字节。m1pro simd 构建（4 轮，每边 n=4，Mann-Whitney 能到的最小 p 是 0.03）只有 `WriteSGRHeavy` +1.2%（p=0.03），两个二进制里同样只有 `lz4.Compress` 不同；`SearchTyping` 在这里是 -0.1%。
+
+到了 Go 的边界的地方：默认构建里 `CompressHistory` 还慢 13%，剩下的在长匹配的逐字比较：标量每 32 字节 8 次读，Rust 用 SSE2 两次 16 字节读；同一循环在 simd 构建里换成 256 位比较后和 Rust 持平（页微基准 5.90 对 5.88 ms），上面列的标量写法都没有更快。Go 编译器不向量化，默认构建（`GOAMD64=v1`、不开实验）没有别的办法；latch 用 simd 构建。`CompressHistory` 在 simd 构建里还慢 7%，在解码一侧（分配和 GC：Go 每次 1166 次分配，Rust 751 次），不在这一轮。
+
+测试和变异：变异 17 个全部被测试抓到（lz4 的 10 个、vec 标量 2 个在默认构建；amd64 的 SIMD 路径和 `matchEnd` 的接法 5 个在 simd 构建，含去掉 VZEROUPPER，由 `TestUpperBitsAreCleared` 抓到）。js/wasm 下 `internal/kitty/graphics` 读文件的测试在宁波的 node 里失败，改前同样失败，和这一轮无关。
+
 ## 只读访问不解压回滚（2026-12-09）
 
 以前快照编码、格式化（全选复制、`Text`）、`Rows`、按提示符滚动、选词选行这些只读的路径用 `Node.Page()`，一读就把整个回滚永久解压。latch 只在终端有输出后才重新压缩，十个满回滚的终端压缩后 8 MB，重连一次（每个终端编码一份快照）又回到约 158 MB。现在只有要改页面的路径才解压，只读的地方读一份副本（`PagePreservingState`、`Pin.ReadRow`/`ReadCell`/`ReadCells`），副本在列表的两页内存里轮流复用，读完由 GC 回收。见 port.md 的“页压缩”和差异表。
