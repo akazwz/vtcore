@@ -44,6 +44,64 @@ func (p *Parser) CSIEntry(c byte) (handled, final bool) {
 	return true, false
 }
 
+// StartCSIParams handles a control sequence from the '[' after ESC: its first byte and
+// its parameters, at once. The state must be StateEscape and b[0] '['. It
+// returns how many bytes it handled; if final is true, the last one is for
+// [Parser.EndCSI]. Otherwise the parser is in StateCsiEntry or StateCsiParam
+// and the next byte is for those.
+func (p *Parser) StartCSIParams(b []byte) (n int, final bool) {
+	p.state = StateCsiEntry
+	if len(b) < 2 {
+		return len(b), false
+	}
+	var acc uint32
+	var accIdx uint8
+	var idx uint8
+	switch c := b[1]; {
+	case c >= '0' && c <= '9':
+		acc, accIdx = uint32(c-'0'), 1
+	case c == ';':
+		p.params[0] = 0
+		idx = 1
+	case c >= 0x3C && c <= 0x3F:
+		p.collect(c)
+	case c >= 0x40 && c <= 0x7E:
+		return 2, true
+	default:
+		return 1, false
+	}
+	p.state = StateCsiParam
+	n = 2
+	for n < len(b) {
+		c := b[n]
+		if d := c - '0'; d < 10 {
+			acc = min(acc*10+uint32(d), 0xFFFF)
+			accIdx |= 1
+			n++
+			continue
+		}
+		if c == ';' || c == ':' {
+			if idx < MaxParams {
+				p.params[idx] = uint16(acc)
+				if c == ':' {
+					p.paramsSep.Set(int(idx))
+				}
+				idx++
+				acc, accIdx = 0, 0
+			}
+			n++
+			continue
+		}
+		if c >= 0x40 && c <= 0x7E {
+			n++
+			final = true
+		}
+		break
+	}
+	p.paramAcc, p.paramAccIdx, p.paramsIdx = uint16(acc), accIdx, idx
+	return n, final
+}
+
 // CSIParams handles bytes in StateCsiParam, and returns how many. If final is
 // true, the last one is for [Parser.EndCSI]. Otherwise the next one is for Next.
 func (p *Parser) CSIParams(b []byte) (n int, final bool) {

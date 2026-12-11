@@ -300,8 +300,16 @@ func (s *Stream) untilGround(in []byte, i int, u *until) int {
 			return i
 		}
 		if st == parser.StateEscape && in[i] == '[' {
-			p.StartCSI()
-			i++
+			if s.raw != nil {
+				p.StartCSI()
+				i++
+				continue
+			}
+			n, final := p.StartCSIParams(in[i:])
+			i += n
+			if final {
+				s.endCSI(in[i-1])
+			}
 			continue
 		}
 		if s.raw == nil {

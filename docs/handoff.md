@@ -185,7 +185,7 @@ Go/Rust 耗时比的几何平均 1.11（默认构建）、1.13（simd 构建）�
 - 宁波上 `SnapshotDecodeFull/CompressHistory` +2.8%（8 核同时跑时 24 轮是 +6.8%，p<0.001）。已证实是复用页造成的：只关掉复用、其余相同的一份，单核交替时和上一批一样。已证实只在 `GOGC=100`、`-benchtime 1s`（约 70 次）时出现：同一核上跑 800 次时只差 +0.3%，`GOGC=400` 时复用反而快约 1%；Mac 上 0.00%，wasm 上 -0.96%。推断是复用改变了短跑里堆增长和 GC 的时机（关掉复用时这一项在 13.6 和 14.0 ms 两档之间跳，开着时总在 14.0），不是解码变慢。
 - Mac 上 `AppendCell` +0.39%（simd 构建 +1.08%）：它的指令和上一批逐条相同，只有全局变量的偏移不同；宁波上 -0.16%，wasm 上 -0.9%。推断是布局。
 
-## 性能第四轮：读格子、PGO（2026-12-10）
+## 性能第四轮：读格子、PGO、CSI（2026-12-10）
 
 条件：amd64 在宁波（核 32–39），arm64 在 m1pro（Apple M1 Pro，经 lockf 串行）；改前改后逐项交替 12 轮，Mann-Whitney。
 
@@ -193,6 +193,8 @@ Go/Rust 耗时比的几何平均 1.11（默认构建）、1.13（simd 构建）�
 - **`Style.set` 按字段写进目标**，取代返回 `Style` 再拷贝。`Style` 有 24 个字段，超过寄存器 ABI 的 9 个整数寄存器，`styleOf` 经内存返回、逐字节写；紧接着的拷贝用 16 字节的 `movups` 读，写入缓冲转发不了，要等写入落到缓存：宁波上 `fillStyle` 四分之三的采样在三条 `movups` 上。`TUIFrame` 宁波 -11%（Go/Rust 1.29 → 约 1.15）、m1pro -1.4%（M1 上这类转发失败代价小）；`AppendCell` 宁波 -6.7%、m1pro -0.9%。
 - 其余基准在噪声内。宁波 simd 构建的 `RenderStateUpdatePartial` +2.3% 是布局：它走的函数两份机器码逐字相同（只有它不调用的 `RenderState.Cursor` 变了），m1pro 上两种构建都 -1%。
 - **`plainASCII` 不内联**，见 `docs/port.md` 的“按 profile 编译（PGO）与内联”（提交 `6b275a5`）。
+- **CSI 的入口和参数一次处理完**（`Parser.StartCSIParams`）：`WriteSGRHeavy` 宁波 -3.6%、m1pro -3.7%，`WriteScrollbackFull` -2.5%、-3.8%。
+- 还比 Rust 慢的三项（SGR、UTF8Wide、TUIFrame）按指令种类归因、哪些算 Go 编译器的上限，见 `docs/port.md` 的“还比 Rust 慢的写入项”；各项的最终比值见同文件的“最终比值”。
 
 ## 只读访问不解压回滚（2026-12-09）
 

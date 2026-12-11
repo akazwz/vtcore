@@ -301,7 +301,7 @@ go build -pgo=<latch>/wasm/default.pgo -gcflags='github.com/akazwz/vtcore/intern
 
 ## 还比 Rust 慢的写入项（2026-12-10）
 
-宁波（Xeon Platinum 8259CL）上，`39496c3` 对 terminal-rs 的 vt：`WriteSGRHeavy` 1.25、`WriteUTF8Wide` 1.25、`TUIFrame` 约 1.15–1.18。下面是查到的和试过的，都在宁波单核上量。
+宁波（Xeon Platinum 8259CL）上，`39496c3` 对 terminal-rs 的 vt：`WriteSGRHeavy` 1.25、`WriteUTF8Wide` 1.25、`TUIFrame` 约 1.15–1.18（之后的比值见下面“最终比值”）。下面是查到的和试过的，都在宁波单核上量。
 
 **指令数和 IPC（`perf stat`，每次操作）：**
 
@@ -317,7 +317,7 @@ go build -pgo=<latch>/wasm/default.pgo -gcflags='github.com/akazwz/vtcore/intern
 
 **已证实：约四成是没有内联。** 不改代码、只用这三项基准自己的 CPU profile 做 PGO（PGO 提高热调用的内联预算），12 轮交替：`WriteSGRHeavy` -9.3%、`WriteUTF8Wide` -6.6%、`TUIFrame` -6.3%，比值变成 1.13、1.17、1.10。Go 的内联预算（80 个节点）放不下这些函数，Go 的内部 ABI 没有被调用者保存的寄存器，循环里每次调用都要把活着的值存到栈上再取回。库不能带 PGO profile（`go build` 只读主包的 `default.pgo`），这部分只有使用方用 PGO 编译时才拿得到。
 
-**手工内联或去掉调用，量过都没有更快（8 轮交替，对当时的 HEAD）：**
+**手工去掉调用：** CSI 的入口字节和参数一次处理完（`Parser.StartCSIParams`，`untilGround` 不再为入口、参数各转一圈状态分派），12 轮交替保留了：`WriteSGRHeavy` 宁波 -3.6%、m1pro -3.7%，`WriteScrollbackFull` -2.5%、-3.8%，`TUIFrame` -1.2%、-1.4%；宁波 `WriteASCII` +1.1% 是布局（它跑到的函数两份机器码逐字相同，它不经过 `untilGround`），m1pro 上持平。下面几种量过没有更快（8 轮交替，对当时的 HEAD），没有保留：
 
 | 做法 | 结果 |
 | --- | --- |
@@ -329,7 +329,28 @@ go build -pgo=<latch>/wasm/default.pgo -gcflags='github.com/akazwz/vtcore/intern
 
 `TUIFrame` 对布局敏感，无关的改动常让它变 ±4%。
 
-**还没有查清的：** PGO 之后剩下的约六成（指令多一些、IPC 低一些）。已看到的具体机制是寄存器分配：Go 不在循环边界拆分活跃区间，循环头每圈从栈上重新装值（`plainASCII` 内联后每格多三次读，`mixedRow` 的循环头每圈四次读），也不做别名分析，经指针写之后会重新读结构体字段。这些还没有逐项量化到剩下的差距上，所以这三项暂不算已证实的语言上限。
+**剩下的差距按指令种类分（`StartCSIParams` 之后，宁波核 38）。** 读写次数是硬件计数（`mem_inst_retired.all_loads`、`all_stores`），调用和边界检查是按指令采样（`perf record -e instructions:u`）、把每个采样地址对回反汇编后数的：`call`/`ret`，以及跳向 `runtime.panicIndex` 一类调用（Rust 是 `ud2`）的条件跳转。每次操作：
+
+| 基准 | 指令 Go / Rust | 周期 Go / Rust | 读 Go / Rust | 写 Go / Rust | call+ret Go / Rust | 边界检查跳转 Go / Rust |
+| --- | --- | --- | --- | --- | --- | --- |
+| WriteUTF8Wide | 377k / 332k | 106k / 86k | 81k / 72k | 40k / 25k | 3.0k / 1.7k | 5.4k / 0 |
+| WriteSGRHeavy | 387k / 357k | 125k / 103k | 83k / 82k | 54k / 47k | 11.6k / 5.7k | 3.3k / 0 |
+| TUIFrame | 2909k / 2536k | 1095k / 945k | 670k / 547k | 457k / 399k | 90k / 16k | 21k / 0 |
+
+逐项对到机制上（边界检查每次连同前面的比较算两条指令）：
+
+- **WriteUTF8Wide**（指令差 45k）：多出的写 15k，几乎都在 `mixedRow`：按采样，`mixedRow` 每个字符写 23 次，Rust 的 `print_slice` 6.8 次。一部分是每圈经指针写回批的状态（上一个字符、计数：`mov %r15,(%r9)`、`mov %r11w,0x8(%r9)`）：Go 不把循环里地址不变的内存提升到寄存器，LLVM 的 LICM 会；另一部分是热路径上的溢出写：循环里冷路径有调用时，溢出要放在支配那条路径上重装的位置，就落在了热路径上。边界检查约 11k，调用 1.3k。合计约 27k，六成。读没有多在栈上（栈读 Go 33k、Rust 40k），所以“循环头每圈重装”在这一项不是主因。
+- **WriteSGRHeavy**（指令差 29k）：调用多一倍（每个 SGR 序列约 23 次对 11 次：`sgr.Next`、`WithAttribute`、`endCSI`、`escapes` 都超出内联预算），call+ret 6k；写多 6k；边界检查约 6.6k。合计约 19k，三分之二；读两边持平。
+- **TUIFrame**（指令差 373k）：调用是 Rust 的 5.6 倍，每次操作多约 37k 次调用，每格约 20 次：`AppendCell`、`Style.set`、`fillStyle`、`scanRow` 的取键都是调用，Rust 把它们全内联进 `tui_frame`（三分之一的采样在这一个函数里）。call+ret 74k、边界检查约 42k、写多 58k，合计约 174k，接近一半；另有读多 124k，按采样不在栈上，没有归到具体机制。
+
+**判断（宁波，Go 1.27.5）：**
+
+- **已证实是 Go 编译器的上限：内联。** 同一份代码只放宽热调用的内联预算（PGO）就快 6–9%，四成差距；库带不了 profile；手工合并调用试了六种，只有 CSI 一种更快（-3.6%），其余合进来的值又被溢出到栈上或写回内存（下一条）。
+- **推断是 Go 编译器的上限：循环里的内存和溢出。** Go 的 SSA 不做循环内内存到寄存器的提升（LICM scalar promotion），溢出的位置受冷路径上的调用牵制，内部 ABI 没有被调用者保存的寄存器。按上表，它们和调用、边界检查一起解释了 UTF8Wide 六成、SGR 三分之二、TUIFrame 一半的多余指令。“推断”是因为这是按指令数归因，没有逐项改掉再量。
+- **没有试过的写法：边界检查。** Go 的检查只有 `prove` 能证明下标在范围内时才消掉，Rust 的热路径上一个也没有。可以试先切好长度的切片（`s = s[:n]`）和提示性的 `_ = s[n-1]`，按上表最多值 2–4% 的指令。这一项不算上限。
+- **还没有对上的：** TUIFrame 硬件计数多 124k 次读，但按指令采样，带内存读的指令两边相当（Go 约 650k、Rust 约 700k），所以多出的读不是多出的指令。下一个要查的机制是一条指令读多次的块拷贝和清零（`runtime.memmove`、`memclrNoHeapPointers` 里的向量指令和 `rep movs`）；另外三项的 IPC 都低一些（多出的周期比多出的指令还多），原因未查。按协调的要求，这一轮到此为止，不再改写。
+
+复现：`.local` 下的 `mix.sh`（每个基准的 `perf stat` 和按指令种类分类）、`classify.py`（采样地址对回 `objdump` 的反汇编，位置无关的 Rust 二进制按 mmap 基址和文本段的虚拟地址差换算），都已随工作树删除；方法如上，重做只需 `perf record -e instructions:u` 加 `perf script -F ip --show-mmap-events`。
 
 ## 公开接口
 
