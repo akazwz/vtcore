@@ -299,6 +299,38 @@ go build -pgo=<latch>/wasm/default.pgo -gcflags='github.com/akazwz/vtcore/intern
 # 两个 test 二进制交替跑 SearchOutput、SearchTyping、TUIFrame，开 PGO 的不应比不开的慢
 ```
 
+## 还比 Rust 慢的写入项（2026-12-10）
+
+宁波（Xeon Platinum 8259CL）上，`39496c3` 对 terminal-rs 的 vt：`WriteSGRHeavy` 1.25、`WriteUTF8Wide` 1.25、`TUIFrame` 约 1.15–1.18。下面是查到的和试过的，都在宁波单核上量。
+
+**指令数和 IPC（`perf stat`，每次操作）：**
+
+| 基准 | Go 指令 | Rust 指令 | 差 | Go 周期 | Rust 周期 | 差 |
+| --- | --- | --- | --- | --- | --- | --- |
+| WriteUTF8Wide | 377k | 332k | +13.5% | 106k | 86k | +22.7% |
+| WriteSGRHeavy | 400k | 357k | +11.9% | 130k | 108k | +19.9% |
+
+差距一半是多执行的指令，一半是 IPC 低（3.55 对 3.84，3.08 对 3.31）。按函数分（`perf record -e instructions`）：
+
+- WriteUTF8Wide：解码两边相当（Go 92k，Rust 97k）；差在写格子，Go 236k、Rust 189k（`mixedRow` 及其周边对 `print_slice`）。
+- WriteSGRHeavy：写格子相当（127k 对 129k）；CSI 解析 Go 多 30k（`CSIParams`、`untilGround`、`escapes`、`endCSI` 各自是函数，Rust 把 `csi_params` 等内联进 `until_ground`），SGR 样式 Go 多 22k（`sgr.Next` 和 `WithAttribute` 各是一次调用，Rust 把迭代器的 `next` 和 `with_attribute` 内联进 `set_attributes`）。
+
+**已证实：约四成是没有内联。** 不改代码、只用这三项基准自己的 CPU profile 做 PGO（PGO 提高热调用的内联预算），12 轮交替：`WriteSGRHeavy` -9.3%、`WriteUTF8Wide` -6.6%、`TUIFrame` -6.3%，比值变成 1.13、1.17、1.10。Go 的内联预算（80 个节点）放不下这些函数，Go 的内部 ABI 没有被调用者保存的寄存器，循环里每次调用都要把活着的值存到栈上再取回。库不能带 PGO profile（`go build` 只读主包的 `default.pgo`），这部分只有使用方用 PGO 编译时才拿得到。
+
+**手工内联或去掉调用，量过都没有更快（8 轮交替，对当时的 HEAD）：**
+
+| 做法 | 结果 |
+| --- | --- |
+| SGR：单个参数的属性查表（`NextSimple`，内联进循环），`Style` 按指针就地改 | `WriteSGRHeavy` +0.7%，指令 +4.5k/次：就地改每个属性都读改写内存，原来按值在寄存器里 |
+| 文字找 ESC：前 8 字节先按字比较，再调 `IndexByte` | SGR -0.9%，`WriteASCII` +0.55%，`TUIFrame` +0.3% |
+| `mixedRow`：上一个字符和计数按值传、`r.cells` 提到参数 | `WriteUTF8Wide` +1.1%，`TUIFrame` +4.7% |
+| `mixedRow`：循环里不调用（样式不同时退出循环，由外层 `swapStyle` 后续上） | `WriteUTF8Wide` +0.1%（不显著），`TUIFrame` +5.2% |
+| `scanRow`：取键的函数值换成移位和掩码的表达式（消掉每格一次间接调用） | `TUIFrame` +3.6% |
+
+`TUIFrame` 对布局敏感，无关的改动常让它变 ±4%。
+
+**还没有查清的：** PGO 之后剩下的约六成（指令多一些、IPC 低一些）。已看到的具体机制是寄存器分配：Go 不在循环边界拆分活跃区间，循环头每圈从栈上重新装值（`plainASCII` 内联后每格多三次读，`mixedRow` 的循环头每圈四次读），也不做别名分析，经指针写之后会重新读结构体字段。这些还没有逐项量化到剩下的差距上，所以这三项暂不算已证实的语言上限。
+
 ## 公开接口
 
 实现都在 `internal/`，根包 `vtcore` 只有值类型、迭代器和回调。现在有：
