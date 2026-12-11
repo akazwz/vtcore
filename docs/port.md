@@ -352,6 +352,54 @@ go build -pgo=<latch>/wasm/default.pgo -gcflags='github.com/akazwz/vtcore/intern
 
 复现：`.local` 下的 `mix.sh`（每个基准的 `perf stat` 和按指令种类分类）、`classify.py`（采样地址对回 `objdump` 的反汇编，位置无关的 Rust 二进制按 mmap 基址和文本段的虚拟地址差换算），都已随工作树删除；方法如上，重做只需 `perf record -e instructions:u` 加 `perf script -F ip --show-mmap-events`。
 
+## 最终比值（2026-12-10，`03bb6d3`）
+
+Go/Rust 耗时比，小于 1 是 Go 快。vtcore `03bb6d3`（默认构建 / `GOEXPERIMENT=simd`），terminal-rs `c382c6d`（`cargo bench`，benches/vt.rs）。m1pro（Apple M1 Pro，单核串行，经 lockf 独占）是参照；宁波（Xeon Platinum 8259CL，核 32、34、36、38 各跑一部分基准，`GOAMD64=v1`）。都是三方逐项交替 12 轮、取中位数，两边差异都显著（Mann-Whitney p<0.05），只有宁波的 `WriteSmallChunks/4096`（p=0.54）不显著。wasm 是 terminal-rs 的 `bench/wasm`（同样的负载、逐字节相同的输入、做完后状态的散列相同），Go 照 latch 编成 `wasip1` reactor，Rust 是 `--profile wasm`、`wasm32-unknown-unknown`，宁波核 32 上的 node v26.15.0，12 轮、每轮对调两个模块的先后，p<0.001。
+
+| 基准 | m1pro | 宁波 | wasm（宁波） | 还大于 1 的原因 |
+| --- | --- | --- | --- | --- |
+| WriteASCII | 1.14 / 1.09 | 1.13 / 1.06 | 2.83 | 逐格的类型转换循环 Rust 自动向量化，Go 不向量化（simd 构建用 archsimd 补回一部分）；Cascade Lake 对代码对齐敏感（见 handoff“性能第二轮”） |
+| WriteUTF8Wide | 1.23 / 1.27 | 1.25 / 1.24 | 3.39 | 见上一节：内联（已证实约四成），循环里的写和溢出、边界检查（推断） |
+| WriteSGRHeavy | 1.32 / 1.31 | 1.20 / 1.22 | 3.33 | 同上 |
+| RenderStateUpdatePartial | 1.19 / 1.19 | 1.16 / 1.16 | 3.23 | 未查 |
+| RenderRowCells/Cell | 1.14 / 1.14 | 0.74 / 0.83 | — | M1 上未查 |
+| RenderRowCells/AppendCell | 1.34 / 1.34 | 0.75 / 0.75 | — | M1 上未查 |
+| SnapshotEncodeDecode | 1.69 / 1.69 | 0.65 / 0.64 | — | M1 上未查 |
+| WriteSmallChunks/15 | 1.08 / 1.09 | 1.12 / 1.12 | 2.90 | 每段文字的固定开销（`stream.Handler` 接口调用不能内联、每次打印的批次准备），没有单一热点 |
+| WriteSmallChunks/4096 | 0.92 / 0.93 | 1.07 / 1.05（不显著） | 2.45 | 同上 |
+| WriteScrollbackFull | 1.22 / 1.18 | 1.13 / 1.12 | 3.17 | 同 WriteASCII，加上滚动时新页的清零 |
+| WriteTUIRedraw/Whole | 1.27 / 1.26 | 1.13 / 1.14 | 3.04 | 同 SGR、UTF8Wide（写入路径的调用和内联） |
+| WriteTUIRedraw/15 | 1.30 / 1.30 | 1.16 / 1.33 | 3.25 | 同上；宁波 simd 构建 +15%，推断是 Go 运行时异步抢占后不做 `VZEROUPPER`，开 simd 后 Intel 上不走 SIMD 的代码也变慢（latch AGENTS.md 记过） |
+| TUIFrame | 1.41 / 1.41 | 1.17 / 1.17 | 3.19 | 见上一节：每格约 20 次调用 Rust 全内联（已证实一部分），写和边界检查（推断）；M1 上更大的那部分未查 |
+| SnapshotEncodeFull | 1.86 / 1.77 | 1.28 / 1.15 | — | 未查 |
+| SnapshotDecodeFull/Plain | 1.13 / 1.13 | 1.29 / 1.31 | 1.94 | 新页的清零：Go 的 `make` 对回收来的大块内存总要清零，没有公开的不清零分配；Rust 的 `alloc_zeroed` 直接拿内核清好的页。每页约 5 次分配（切片式的页） |
+| SnapshotDecodeFull/CompressHistory | 1.15 / 1.15 | 1.29 / 1.27 | 2.32 | 同上，加 lz4 压缩（归压缩那边：Rust 的 `match_end` 用 SSE2，每 32 字节 11 条指令，Go 约 33 条） |
+| ReadCompressedScrollback/Snapshot | 1.51 / 1.48 | 1.21 / 1.19 | — | 未查 |
+| ReadCompressedScrollback/Text | 0.90 / 0.90 | 0.97 / 0.96 | — | |
+| ReadCompressedScrollback/SelectedText | 1.04 / 1.04 | 1.13 / 1.15 | — | 未查 |
+| CompressScrollback | 1.12 / 1.12 | 1.27 / 1.27 | — | lz4 压缩，同上，归压缩那边 |
+| SearchTyping | 0.98 / 0.98 | 1.11 / 1.11 | — | 宁波上未查 |
+| SearchOutput | 0.90 / 0.90 | 0.81 / 0.81 | — | |
+
+几何平均：m1pro 1.20（simd 构建 1.19），宁波 1.07（1.08），wasm 17 项 2.99；其中 5 项是 wasm 才有的负载，不在表里：`FillScrollback` 3.51、`SnapshotReload10` 2.37、`Feed/seq15` 3.45、`Feed/tui15` 3.93、`Feed/log4096` 3.19。比 Rust 快的：m1pro 4 项，宁波 5 项，wasm 没有。
+
+**两台机器分歧很大的几项**（`AppendCell`、`Cell`、`SnapshotEncodeDecode`、`SnapshotEncodeFull`、`ReadCompressedScrollback/Snapshot`、`TUIFrame`）：宁波上 Go 快或只慢一点，M1 上 Rust 快 30–86%。已核对的：不是 CRC（terminal-rs 两个平台都在运行时检测后用硬件指令，`crates/vt/src/snapshot/crc.rs`）。已核对的事实：Rust 的 `x86_64-unknown-linux-gnu` 默认只开 SSE2，`aarch64-apple-darwin` 默认开 M1 的全部特性（NEON、crc、lse、dotprod 等，`rustc --print cfg`），Go 在 amd64 上是 `GOAMD64=v1` 加标准库里的运行时检测。推断：LLVM 在 M1 上能用的指令更多、自动向量化更多，而 Go 的 arm64 后端不向量化；没有在 m1pro 上剖析（它只用来计时），所以这些项在 M1 上记为“未查”，不算上限。下一个要查的就是它们在 M1 上的 profile（`sample` 或 Instruments 的 CPU 计数器）。
+
+**wasm 的 2–4 倍**：Go 的 wasm 后端把 Go 的栈放在线性内存里（`REG_SP`），每个调用之后插一个恢复点、函数入口按 `PC_B` 用 `br_table` 分派，为的是在没有栈切换的 wasm 上做 goroutine 切换（`cmd/internal/obj/wasm/wasmobj.go`，Go 1.27.5）；也没有 wasm 的 SIMD128（`simd/archsimd` 不支持 wasm）。Rust 编成的是普通的 wasm 函数，值在 wasm 的局部变量里。机制在源码里已证实；它占差距的多少没有量（wasm 没有 CPU 剖析器），所以是推断的 Go 编译器上限。
+
+**上限清单：**
+
+| 机制 | 涉及的项 | 程度 |
+| --- | --- | --- |
+| 内联预算（80 个节点）放不下热调用，库带不了 PGO profile | SGR、UTF8Wide、TUIFrame、TUIRedraw、SmallChunks | 已证实（PGO 不改代码收回约四成；手工合并调用六种只有一种更快） |
+| 循环里不把内存提升到寄存器（无 LICM scalar promotion）；冷路径的调用把溢出写拖到热路径；内部 ABI 没有被调用者保存的寄存器 | UTF8Wide、SGR、TUIFrame | 推断（按指令种类归因，没有逐项改掉再量） |
+| 不自动向量化逐格的循环 | WriteASCII、WriteScrollbackFull | 推断（simd 构建用 archsimd 补回一部分，默认构建不能用） |
+| `make` 总要清零，没有公开的不清零分配 | 快照解码、WriteScrollbackFull | 已证实（handoff“性能第二轮”：解码时间约四分之一是清零） |
+| wasm 后端的栈在线性内存里、每个调用一个恢复点；没有 SIMD128 | 全部 wasm 项 | 机制已证实，占比推断 |
+| 运行时异步抢占后不做 `VZEROUPPER` | 宁波的 simd 构建（TUIRedraw/15 +15%、Cell +12%） | 机制已证实（Go 运行时 `preempt_amd64.s`，latch AGENTS.md 记过 Intel 上的代价）；这两项归到它是推断 |
+
+**不算上限、还没查的：** M1 上的 `AppendCell`、`Cell`、`SnapshotEncodeDecode`、`SnapshotEncodeFull`、`ReadCompressedScrollback/Snapshot`、`TUIFrame` 多出的部分；两台机器上的 `RenderStateUpdatePartial`、`ReadCompressedScrollback/SelectedText`；宁波的 `SearchTyping`；边界检查（可以试先切好长度的切片和 `_ = s[n-1]`，按上一节最多值 2–4% 的指令）。lz4 的两项归压缩那边。
+
 ## 公开接口
 
 实现都在 `internal/`，根包 `vtcore` 只有值类型、迭代器和回调。现在有：

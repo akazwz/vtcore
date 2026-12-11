@@ -195,6 +195,7 @@ Go/Rust 耗时比的几何平均 1.11（默认构建）、1.13（simd 构建）�
 - **`plainASCII` 不内联**，见 `docs/port.md` 的“按 profile 编译（PGO）与内联”（提交 `6b275a5`）。
 - **CSI 的入口和参数一次处理完**（`Parser.StartCSIParams`）：`WriteSGRHeavy` 宁波 -3.6%、m1pro -3.7%，`WriteScrollbackFull` -2.5%、-3.8%。
 - 还比 Rust 慢的三项（SGR、UTF8Wide、TUIFrame）按指令种类归因、哪些算 Go 编译器的上限，见 `docs/port.md` 的“还比 Rust 慢的写入项”；各项的最终比值见同文件的“最终比值”。
+- **最终比值**（`03bb6d3`，12 轮交替）：Go/Rust 几何平均 m1pro 1.20、宁波 1.07、wasm 2.99；表、每项还大于 1 的原因和上限清单在 `docs/port.md` 的“最终比值”。m1pro 上有六项比宁波差得多（`AppendCell`、`Cell`、两项快照编码、`ReadCompressedScrollback/Snapshot`、`TUIFrame`），没有剖析，是下一步要查的。
 
 ## 只读访问不解压回滚（2026-12-09）
 
