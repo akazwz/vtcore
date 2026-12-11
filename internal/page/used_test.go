@@ -10,9 +10,11 @@ import (
 func TestUsedIsTheCellsBeforeTheEmptyEnd(t *testing.T) {
 	rng := rand.New(rand.NewPCG(9, 10))
 	for range 20000 {
-		cells := make([]Cell, rng.IntN(70))
+		// From every cell set to one in thirty, so that groups of eight and
+		// sixteen are found empty and not.
+		cells, sparse := make([]Cell, rng.IntN(70)), 1+rng.IntN(30)
 		for i := range cells {
-			if rng.IntN(3) == 0 {
+			if rng.IntN(sparse) == 0 {
 				cells[i] = Cell(rng.Uint64() >> rng.IntN(64))
 			}
 		}

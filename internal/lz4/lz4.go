@@ -487,8 +487,24 @@ func copyMatch(output []byte, op, offset, n int) {
 		case 8:
 			pattern = binary.LittleEndian.Uint64(output[op-8:])
 		}
+		// Sixteen bytes a step, of a window whose bounds are checked once.
+		for limit := min(end, len(output)-15); op < limit; op += 16 {
+			d := output[op : op+16 : op+16]
+			binary.LittleEndian.PutUint64(d, pattern)
+			binary.LittleEndian.PutUint64(d[8:], pattern)
+		}
 		for limit := min(end, len(output)-7); op < limit; op += 8 {
 			binary.LittleEndian.PutUint64(output[op:], pattern)
+		}
+	case offset >= 16:
+		// Each load is at least sixteen bytes behind the store: one copy of
+		// sixteen bytes a step, which is a load and a store of a vector.
+		for limit := min(end, len(output)-15); op < limit; op += 16 {
+			copy(output[op:op+16], output[op-offset:op-offset+16])
+		}
+		for limit := min(end, len(output)-7); op < limit; op += 8 {
+			binary.LittleEndian.PutUint64(output[op:],
+				binary.LittleEndian.Uint64(output[op-offset:]))
 		}
 	case offset >= 8:
 		// Each load is at least a word behind the store.

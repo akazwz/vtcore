@@ -209,23 +209,34 @@ func (c Cell) ASCII() (_ byte, ok bool) {
 }
 
 // Used returns how many cells there are before the empty ones at the end, and
-// the OR of all cells. It reads the cells once, from the first, eight at a
+// the OR of all cells. It reads the cells once, from the first, sixteen at a
 // time: the cells of the rows of a page are one after the other, so reading a
 // page row by row is one stream.
 func Used(cells []Cell) (n int, or Cell) {
-	g := cells
-	for len(g) >= 8 {
-		o := g[0] | g[1] | g[2] | g[3] | g[4] | g[5] | g[6] | g[7]
-		or |= o
-		g = g[8:]
-		if o != 0 {
-			n = len(cells) - len(g)
+	// Sixteen cells a step, from a window whose bounds are checked once.
+	i := 0
+	for ; i+16 <= len(cells); i += 16 {
+		g := (*[16]Cell)(cells[i : i+16])
+		lo, hi := or8(g[:8]), or8(g[8:])
+		or |= lo | hi
+		if lo != 0 {
+			n = i + 8
+		}
+		if hi != 0 {
+			n = i + 16
 		}
 	}
-	for i, c := range g {
-		if c != 0 {
+	if i+8 <= len(cells) {
+		if o := or8(cells[i : i+8]); o != 0 {
+			or |= o
+			n = i + 8
+		}
+		i += 8
+	}
+	for ; i < len(cells); i++ {
+		if c := cells[i]; c != 0 {
 			or |= c
-			n = len(cells) - len(g) + i + 1
+			n = i + 1
 		}
 	}
 	for n > 0 && cells[n-1] == 0 {
@@ -234,14 +245,21 @@ func Used(cells []Cell) (n int, or Cell) {
 	return n, or
 }
 
+// or8 is the OR of the first eight cells of g. It is written as a tree, which
+// the compiler keeps: as a chain, each OR waits for the one before it, and the
+// loops above took twice the time on an Apple M1.
+func or8(g []Cell) Cell {
+	g = g[:8:8]
+	return ((g[0] | g[1]) | (g[2] | g[3])) | ((g[4] | g[5]) | (g[6] | g[7]))
+}
+
 // LastNonZero returns the number of cells up to the last one that is not the
 // zero value. Cells at the end of a row mostly are, so they are checked eight
 // at a time.
 func LastNonZero(cells []Cell) int {
 	n := len(cells)
 	for n >= 8 {
-		g := cells[n-8 : n]
-		if g[0]|g[1]|g[2]|g[3]|g[4]|g[5]|g[6]|g[7] != 0 {
+		if or8(cells[n-8:n]) != 0 {
 			break
 		}
 		n -= 8

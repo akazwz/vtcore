@@ -48,15 +48,27 @@ func lo32(s []uint64) archsimd.Uint32x4 {
 	return archsimd.LoadUint64x2(s[0:2]).ReshapeToUint32s().ConcatEven(archsimd.LoadUint64x2(s[2:4]).ReshapeToUint32s())
 }
 
-// low32SIMD does groups of eight words and returns how many.
+// low32SIMD does groups of eight words and returns how many. A step does
+// sixteen, from windows whose bounds are checked once.
 func low32SIMD(dst []byte, src []uint64) int {
+	n := len(src) &^ 7
+	dst = dst[:4*n]
 	i := 0
-	for ; i+8 <= len(src); i += 8 {
-		d := dst[4*i : 4*i+32 : 4*i+32]
-		lo32(src[i : i+4]).ReshapeToUint8s().Store(d[0:16])
-		lo32(src[i+4 : i+8]).ReshapeToUint8s().Store(d[16:32])
+	for ; i+16 <= n; i += 16 {
+		s := (*[16]uint64)(src[i : i+16])
+		d := (*[64]byte)(dst[4*i : 4*i+64])
+		lo32(s[0:4]).ReshapeToUint8s().Store(d[0:16])
+		lo32(s[4:8]).ReshapeToUint8s().Store(d[16:32])
+		lo32(s[8:12]).ReshapeToUint8s().Store(d[32:48])
+		lo32(s[12:16]).ReshapeToUint8s().Store(d[48:64])
 	}
-	return i
+	if i < n {
+		s := (*[8]uint64)(src[i : i+8])
+		d := (*[32]byte)(dst[4*i : 4*i+32])
+		lo32(s[0:4]).ReshapeToUint8s().Store(d[0:16])
+		lo32(s[4:8]).ReshapeToUint8s().Store(d[16:32])
+	}
+	return n
 }
 
 // commonPrefixSIMD is not used (FastCommonPrefix): comparing match lengths
