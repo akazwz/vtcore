@@ -376,8 +376,20 @@ func (f PageFormatter) Append(b []byte) ([]byte, TrailingState) {
 // two of them: an empty cell or a space, which the general path writes as a
 // space for the cell, as the next is not blank. The cells start at x in row y.
 // Each is a byte and a point. It returns how many it wrote.
+//
+// It is not inlined. Append has some twenty values in registers where it calls
+// this, and the register allocator does not move them out of the way of a
+// loop: inlined (profile-guided optimization does, with latch's profile), the
+// values that the loop's registers held are loaded again at the head of the
+// loop on every turn, three loads a cell on arm64, five with the growslice of
+// an append in the loop. BenchmarkSearchOutput was 5% slower on arm64; a call
+// spills them once a run. Room is made first so that the loops call nothing,
+// which spares a store a cell here too.
+//
+//go:noinline
 func (r *pageRun) plainASCII(cells []page.Cell, x, y int) int {
 	b := slices.Grow(r.b, len(cells))
+	text := b[len(b):][:len(cells)]
 	n := 0
 	for ; n < len(cells); n++ {
 		ch, ok := cells[n].ASCII()
@@ -387,17 +399,18 @@ func (r *pageRun) plainASCII(cells []page.Cell, x, y int) int {
 			}
 			ch = ' '
 		}
-		b = append(b, ch)
+		text[n] = ch
 	}
-	r.b = b
+	r.b = b[:len(b)+n]
 	if r.Points == nil || n == 0 {
 		return n
 	}
 	pts := slices.Grow(*r.Points, n)
-	for i := range n {
-		pts = append(pts, point.Coordinate{X: x + i, Y: y})
+	at := pts[len(pts):][:n]
+	for i := range at {
+		at[i] = point.Coordinate{X: x + i, Y: y}
 	}
-	*r.Points = pts
+	*r.Points = pts[:len(pts)+n]
 	return n
 }
 

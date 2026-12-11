@@ -270,6 +270,35 @@ Go 修好后怎么验证：看 `preempt_amd64.s` 的 `restoreAVX512`、`restoreA
 
 latch 的选择（2026-12-10 用户定）：所有平台统一开 simd。vtcore 在 arm64 上用 Neon 的 `Widen`、`Low32`，amd64 上用 AVX2 的 `Low32`，wasm 上不用 SIMD（见上）；amd64 受上面的运行时问题影响，开 simd 后不调用 vec 的代码也变慢。
 
+## 按 profile 编译（PGO）与内联
+
+vtcore 自己不带 `default.pgo`，latch 的 WASM 客户端用自己的 profile 编译（latch `wasm/default.pgo`），Apple、Android 的库以后可能也用。PGO 会把热的调用内联，而内联不总是更快：
+
+- **`formatter.(*pageRun).plainASCII` 不内联（`//go:noinline`）。** 用 latch 的 profile 编译时它被内联进 `PageFormatter.Append`（page.go 的纯文本快路径），查找变慢：m1pro 上 `SearchOutput` +4.8%、`SearchTyping` +2.7%，latch 原生 libclient 的 `FindTyping` +14%。机制（已证实，看两份汇编）：`Append` 在调用处有约二十个值放在寄存器里，Go 的寄存器分配不会为一个循环把它们挪开，而是在循环头把循环要用的寄存器原来装的值重新装回，每一圈都执行：内联后 arm64 上每个格子多三次从栈读（循环里有 `append` 的 `growslice` 调用时是五次，加上把 n 存回栈）。不内联时调用处一次性存好它们，循环独占全部寄存器。另外先 `slices.Grow` 再按下标写，循环里不再调用任何东西，每个格子也少一次存 n。
+- 结果（各 12 轮交替，Mann-Whitney；对改前、不开 PGO）：
+
+  | 基准 | 平台 | 改前开 PGO | 改后 | 改后开 PGO |
+  | --- | --- | --- | --- | --- |
+  | SearchOutput | m1pro（arm64） | +4.80% | -11.29% | -13.20% |
+  | SearchTyping | m1pro（arm64） | +2.72% | -7.77% | -10.90% |
+  | SearchOutput | 宁波（amd64） | +1.80% | -4.15% | -4.06% |
+  | SearchTyping | 宁波（amd64） | -1.40% | -2.88% | -3.59% |
+  | SearchOutput | wasm（宁波 node） | -4.20% | -22.54% | -21.19% |
+  | SearchTyping | wasm（宁波 node） | -3.60% | -19.50% | -20.55% |
+  | TUIFrame | m1pro（arm64） | -9.92% | +0.19% | -9.81% |
+  | TUIFrame | 宁波（amd64） | -10.11% | -0.03%（不显著） | -10.24% |
+
+  PGO 对 `TUIFrame` 的收益（约 -10%）不受影响。
+
+复现（换 profile 或升级 Go 后重跑；同核交替至少 12 轮）：
+
+```sh
+go test -c -o nopgo.test .
+go test -c -pgo=<latch>/wasm/default.pgo -o pgo.test .
+go build -pgo=<latch>/wasm/default.pgo -gcflags='github.com/akazwz/vtcore/internal/formatter=-m' ./internal/formatter 2>&1 | grep plainASCII
+# 两个 test 二进制交替跑 SearchOutput、SearchTyping、TUIFrame，开 PGO 的不应比不开的慢
+```
+
 ## 公开接口
 
 实现都在 `internal/`，根包 `vtcore` 只有值类型、迭代器和回调。现在有：

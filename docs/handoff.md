@@ -30,6 +30,8 @@ cd oracle && go test -fuzz=FuzzOracleDifferential -fuzztime=60s ./...
 go test -run=^$ -bench=. -benchmem -count=5 .
 ```
 
+正式测量在哪台机器、怎么串行，见 AGENTS.md 验收第 5 条（amd64 在宁波，arm64 在 m1pro）。
+
 ## 性能（2026-12-10）
 
 条件：宁波 wuyu-ngb-01（Xeon Platinum 8259CL），Go 1.27.5，`GOAMD64=v1`，`page.SlowChecks` 关；`bench_test.go` 的 22 项。改前（`9ebbd22`）改后两个测试二进制在同一个核上逐项交替，每项 12 轮（`-benchtime=1s`），8 项一组分在核 32–39 上同时跑；取中位数，Mann-Whitney U 检验。同一节点上有别的编译任务，交替抵消漂移，但绝对值和 terminal-rs 的 `docs/bench.md`（核 12–15）的 Go 数有出入，所以“与 Rust 的比值”按 bench.md 的 Go 数乘以这里的改后/改前换算。
