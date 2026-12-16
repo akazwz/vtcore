@@ -205,6 +205,16 @@ func (t *Terminal) SemanticPrompt(p osc.SemanticPrompt) {
 	// A new command can also end another one, but commands are not tracked.
 	case osc.FreshLineNewPrompt, osc.NewCommand:
 		t.freshLine()
+
+		// A new prompt starts a line, so the row above does not wrap onto it.
+		// This is not for PromptStart: shells send that in the first column to
+		// draw a row of their own wrapped prompt again.
+		if c := t.cursor(); c.X == 0 && c.Row().WrapContinuation() {
+			clearWrapContinuation(*c.Pin)
+			if up, ok := c.Pin.Up(1); ok {
+				clearWrap(up)
+			}
+		}
 		kind, _ := p.PromptKind()
 		s.CursorSetPrompt(kind)
 		if v, ok := p.Redraw(); ok {

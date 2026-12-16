@@ -395,17 +395,63 @@ func (l *List) IncreaseCapacity(n *Node, d Dimension) (*Node, error) {
 	c := src.Capacity()
 	if d != Rehash {
 		var ok bool
-		if c, ok = increasedCapacity(src, d); !ok {
+		if c, ok = increasedCapacity(src, c, d); !ok {
 			return nil, ErrOutOfSpace
 		}
 	}
-	// The capacity is enough for everything in the page, so if this fails the
-	// page is corrupt.
-	dst := l.createPage(c)
-	if err := l.replacePage(n, dst); err != nil {
-		panic("pagelist: copying a page: " + err.Error())
+	for {
+		dst := l.createPage(c)
+		err := l.replacePage(n, dst)
+		if err == nil {
+			return dst, nil
+		}
+		l.destroyNode(dst, reclaim)
+		if c, err = capacityAfter(err, src, c); err != nil {
+			return nil, err
+		}
 	}
-	return dst, nil
+}
+
+// capacityAfter returns the capacity to try after copying rows of a page to an
+// empty one with capacity c failed with err, or [ErrOutOfSpace] if what ran
+// out can not be increased.
+//
+// The capacity that the rows had is not always enough. Graphemes and the
+// strings of hyperlinks are in bitmap allocators, where an allocation does not
+// span two words of the bitmap. Rows are copied in their order, which can pack
+// worse than the order in which they were written.
+func capacityAfter(err error, src *page.Page, c page.Capacity) (page.Capacity, error) {
+	d := DimensionForError(err)
+	if d == Rehash {
+		// The sets of an empty page never need that.
+		panic("pagelist: copying rows to an empty page: " + err.Error())
+	}
+	c, ok := increasedCapacity(src, c, d)
+	if !ok {
+		return c, ErrOutOfSpace
+	}
+	return c, nil
+}
+
+// createPageForRow returns a new page, which is not in the list, with a copy
+// of a row of another page. It has at least the capacity c. If no page can
+// hold everything in the row, the copy is without what does not fit.
+func (l *List) createPageForRow(c page.Capacity, src *page.Page, row *page.Row) *Node {
+	for {
+		n := l.createPage(c)
+		n.page.Size.Rows = 1
+		err := n.page.CloneRowFrom(src, n.page.Row(0), row)
+		if err == nil {
+			return n
+		}
+		next, err := capacityAfter(err, src, c)
+		if err != nil {
+			n.page.ClonePartialRowFromLossy(src, n.page.Row(0), row, 0, int(n.page.Size.Cols))
+			return n
+		}
+		l.destroyNode(n, reclaim)
+		c = next
+	}
 }
 
 // replacePage copies a page to a new one and puts that in its place. If there
@@ -427,13 +473,13 @@ func (l *List) replacePage(old, n *Node) error {
 	return nil
 }
 
-// increasedCapacity doubles a dimension. ok is false if it is already the
-// maximum, or the page would be too large.
+// increasedCapacity returns c, for a page with the content of pg, with a
+// dimension doubled. ok is false if it is already the maximum, or the page
+// would be too large.
 //
 // If the content so far suggests that a full page needs more, it increases it
 // to that, because each increase copies the page.
-func increasedCapacity(pg *page.Page, d Dimension) (_ page.Capacity, ok bool) {
-	c := pg.Capacity()
+func increasedCapacity(pg *page.Page, c page.Capacity, d Dimension) (_ page.Capacity, ok bool) {
 	old := d.get(c)
 	switch {
 	case old == 0:
@@ -526,7 +572,7 @@ func (l *List) Split(p Pin) error {
 	target := l.createPage(pg.Capacity())
 	target.page.Size.Rows = uint16(end - p.Y)
 	if err := target.page.CloneFrom(pg, p.Y, end); err != nil {
-		// Not expected, the capacity is the same.
+		// The rows can pack worse than before, see capacityAfter.
 		l.destroyNode(target, reclaim)
 		return ErrOutOfSpace
 	}
@@ -541,6 +587,9 @@ func (l *List) Split(p Pin) error {
 		pg.ResetRow(&rows[y])
 	}
 	pg.Size.Rows = uint16(p.Y)
+
+	// A dirty page means that all its rows are, also the ones that moved.
+	target.page.Dirty = pg.Dirty
 	l.pages.insertAfter(old, target)
 	return nil
 }

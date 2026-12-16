@@ -331,10 +331,13 @@ func (s *Screen) IncreaseCapacity(n *pagelist.Node, d pagelist.Dimension) (*page
 }
 
 // ClonePartialRowGrowCapacity copies the cells in columns from x0 to x1 of a
-// row to row y of a node, and increases the capacity as needed. It returns the
-// node, which can be a new one. The source must be another page.
+// row to row y of a node. The source must be another page. Callers have already
+// moved rows, so it always succeeds and makes room like the list does when it
+// erases rows: it increases the capacity, then splits the page, and at last
+// leaves out what does not fit.
 //
-// Callers have already moved rows, so it panics if there is no room.
+// It returns the node with the row, which can be a new one. After a split the
+// row can also have another index in it. Tracked pins follow.
 func (s *Screen) ClonePartialRowGrowCapacity(n *pagelist.Node, y int, src *page.Page, row *page.Row, x0, x1 int) *pagelist.Node {
 	assert(src != n.Page())
 	for {
@@ -343,8 +346,20 @@ func (s *Screen) ClonePartialRowGrowCapacity(n *pagelist.Node, y int, src *page.
 		if err == nil {
 			return n
 		}
-		if n, err = s.IncreaseCapacity(n, pagelist.DimensionForError(err)); err != nil {
-			panic("screen: increasing the capacity: " + err.Error())
+		if to, err := s.IncreaseCapacity(n, pagelist.DimensionForError(err)); err == nil {
+			n = to
+			continue
+		}
+
+		// If the row of the cursor moves, its style and link are added to the
+		// other page, which can replace a page again. The pin follows that.
+		pin := s.Pages.TrackPin(pagelist.Pin{Node: n, Y: y})
+		err = s.split(pagelist.Pin{Node: n, Y: n.Rows() / 2})
+		n, y = pin.Node, pin.Y
+		s.Pages.UntrackPin(pin)
+		if err != nil {
+			pg.ClonePartialRowFromLossy(src, pg.Row(y), row, x0, x1)
+			return n
 		}
 	}
 }
@@ -590,7 +605,13 @@ func (s *Screen) splitForCapacity(p pagelist.Pin) error {
 			p = down
 		}
 	}
+	return s.split(p)
+}
 
+// split splits a page, see [pagelist.List.Split]. It must be used instead of
+// that if the page can be the one of the cursor, because it moves the style and
+// the link of the cursor with its row.
+func (s *Screen) split(p pagelist.Pin) error {
 	old := *s.Cursor.Pin
 	if err := s.Pages.Split(p); err != nil {
 		return err

@@ -157,6 +157,7 @@ func (c *reflowCursor) reflowRow(row Pin, cursorPin *Pin) {
 			// The page is at its maximum capacity. Continue with the row in a
 			// new page, and write the cell again.
 			c.moveLastRowToNewPage(src)
+			c.clearPartialCell()
 		}
 	}
 
@@ -518,20 +519,28 @@ func (c *reflowCursor) writeStyle(src *page.Page, id page.StyleID) error {
 }
 
 // moveLastRowToNewPage moves the row of the cursor, which must be the last of
-// the page, to a new page with the capacity for a source page.
+// the page, to a new page with the capacity for a source page, or more if the
+// row needs it.
 func (c *reflowCursor) moveLastRowToNewPage(src *page.Page) {
 	assert(c.y == int(c.page.Size.Rows)-1)
 	assert(!c.pendingWrap)
 	node, pg, x, y, total := c.node, c.page, c.x, c.y, c.totalRows
 
-	c.newPage(src)
-	c.x = x
-	c.totalRows = total // it only moves
+	// The row can have cells of more than one source page, so it can need more
+	// than this one has. It fits in the old page, so start with that.
+	capacity, have := c.newPageCapacity(src), pg.Capacity()
+	for _, d := range []Dimension{Styles, GraphemeBytes, HyperlinkBytes, HyperlinkCells, StringBytes} {
+		d.set(&capacity, max(d.get(capacity), d.get(have)))
+	}
 
 	row := pg.Row(y)
-	if err := c.page.CloneRowFrom(pg, c.row(), row); err != nil {
-		panic("pagelist: moving a row: " + err.Error())
-	}
+	n := c.list.createPageForRow(capacity, pg, row)
+	c.list.pages.insertAfter(node, n)
+	newRows := c.newRows
+	c.init(n)
+	c.x = x
+	c.newRows = newRows
+	c.totalRows = total // it only moves
 	c.list.moveRowPins(node, y, y+1, c.node, 0)
 
 	pg.ResetRow(row)
@@ -539,6 +548,20 @@ func (c *reflowCursor) moveLastRowToNewPage(src *page.Page) {
 	if pg.Size.Rows == 0 {
 		c.list.pages.remove(node)
 		c.list.destroyNode(node, reclaim)
+	}
+}
+
+// clearPartialCell removes what a failed writeCell left in the cell of the
+// cursor, so that it can be written again.
+func (c *reflowCursor) clearPartialCell() {
+	row, cell := c.page.RowAndCell(c.x, c.y)
+	if cell.HasGrapheme() {
+		c.page.ClearGrapheme(row, c.x)
+		c.page.UpdateRowGraphemeFlag(row)
+	}
+	if cell.Hyperlink() {
+		c.page.ClearHyperlink(row, c.x)
+		c.page.UpdateRowHyperlinkFlag(row)
 	}
 }
 

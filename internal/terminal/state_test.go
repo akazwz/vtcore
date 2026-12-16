@@ -837,6 +837,14 @@ func TestResizePromptRedrawClearsPromptsThatReflowSplitsOrJoins(t *testing.T) {
 		// Bash draws only the last line again. The input can wrap.
 		bash        = "out\r\n\x1b]133;A;redraw=last;cl=line\x07first\r\n\x1b]133;P;k=s\x07abcdefghij"
 		bashWrapped = bash + "klmno"
+		// Output that wrapped and ended in a carriage return.
+		bashAfterCR = "0123456789abcdef\r\x1b[K\x1b]133;A;redraw=last;cl=line\x07$ ls"
+		// The prompt is over an old line that wrapped.
+		bashOverOutput = "0123456789abcdef\x1b[H\x1b]133;A;redraw=last;cl=line\x07$ ls"
+		// A command that filled its row, so the next prompt is on a row that
+		// was marked as its continuation.
+		bashAfterFullRow = "\x1b]133;A;redraw=last;cl=line\x07$ \x1b]133;B\x07: xxxxxxxx \r\x1b[A\x1b[C\x1b[C\r\n\r" +
+			"\x1b]133;A;redraw=last;cl=line\x07$ "
 	)
 
 	// What the shell does not draw again is kept. The prompt keeps its rows,
@@ -852,8 +860,15 @@ func TestResizePromptRedrawClearsPromptsThatReflowSplitsOrJoins(t *testing.T) {
 		{oneLine, 30, 8, "out", 7, 1},
 		{oneLine, 30, 40, "out", 20, 1},
 		{bash, 12, 6, "out\nfirst", 5, 2},
-		{bashWrapped, 12, 20, "out\nfirst\nabcdefghijkl", 3, 3},
-		{bashWrapped, 12, 6, "out\nfirst\nabcdef\nghijkl", 3, 3},
+		// These are the expectations of Ghostty ee9525019, which is after the
+		// pinned commit: the whole line of the cursor is drawn again.
+		{bashWrapped, 12, 11, "out\nfirst", 3, 3},
+		{bashWrapped, 12, 20, "out\nfirst", 3, 3},
+		{bashWrapped, 12, 6, "out\nfirst", 3, 3},
+		{bashWrapped, 6, 20, "out\nfirst", 3, 4},
+		{bashAfterCR, 12, 20, "0123456789ab", 4, 1},
+		{bashOverOutput, 12, 20, "\ncdef", 4, 0},
+		{bashAfterFullRow, 12, 20, "$ : xxxxxxxx", 2, 1},
 	} {
 		tm := newTerm(t, c.cols, 6)
 		feed(tm, c.input)

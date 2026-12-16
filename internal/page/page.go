@@ -413,6 +413,22 @@ func (p *Page) CloneRowFrom(other *Page, dst, src *Row) error {
 // ClonePartialRowFrom copies the cells from xStart to xEnd of a row of another
 // page, which may be the same page.
 func (p *Page) ClonePartialRowFrom(other *Page, dst, src *Row, xStart, xEnd int) error {
+	return p.clonePartialRow(other, dst, src, xStart, xEnd, false)
+}
+
+// ClonePartialRowFromLossy is like [Page.ClonePartialRowFrom] and always
+// succeeds: a grapheme, hyperlink or style that there is no room for is left
+// out, and its cell keeps its first codepoint. It is for callers that can
+// neither give the page more room nor return an error. The source must be
+// another page.
+func (p *Page) ClonePartialRowFromLossy(other *Page, dst, src *Row, xStart, xEnd int) {
+	assert(other != p)
+	if err := p.clonePartialRow(other, dst, src, xStart, xEnd, true); err != nil {
+		panic("page: copying a row without what does not fit: " + err.Error())
+	}
+}
+
+func (p *Page) clonePartialRow(other *Page, dst, src *Row, xStart, xEnd int, lossy bool) error {
 	p.PauseIntegrityChecks(true)
 	defer func() {
 		p.PauseIntegrityChecks(false)
@@ -456,7 +472,7 @@ func (p *Page) ClonePartialRowFrom(other *Page, dst, src *Row, xStart, xEnd int)
 	} else {
 		for i, c := range otherCells {
 			if err := p.cloneCell(other, dst, &cells[i], c,
-				dst.cells()+uint32(xStart+i), src.cells()+uint32(xStart+i)); err != nil {
+				dst.cells()+uint32(xStart+i), src.cells()+uint32(xStart+i), lossy); err != nil {
 				return err
 			}
 		}
@@ -472,8 +488,9 @@ func (p *Page) ClonePartialRowFrom(other *Page, dst, src *Row, xStart, xEnd int)
 	return nil
 }
 
-// cloneCell copies a cell with its managed memory.
-func (p *Page) cloneCell(other *Page, row *Row, dst *Cell, src Cell, dstIdx, srcIdx uint32) error {
+// cloneCell copies a cell with its managed memory. With lossy, what does not
+// fit is left out, and there is no error.
+func (p *Page) cloneCell(other *Page, row *Row, dst *Cell, src Cell, dstIdx, srcIdx uint32, lossy bool) error {
 	*dst = src
 
 	// Reset the markers of managed memory, so that the page is consistent if
@@ -486,22 +503,23 @@ func (p *Page) cloneCell(other *Page, row *Row, dst *Cell, src Cell, dstIdx, src
 
 	if src.HasGrapheme() {
 		cps := other.graphemes.slice(*other.graphemeMap.get(srcIdx))
-		if err := p.setGraphemes(row, dst, dstIdx, cps); err != nil {
+		if err := p.setGraphemes(row, dst, dstIdx, cps); err != nil && !lossy {
 			return err
 		}
 	}
 
 	if src.Hyperlink() {
 		id := *other.hyperlinkMap.get(srcIdx)
+		var err error
 		if other == p {
 			p.Hyperlinks.Use(id)
 		} else {
-			var err error
-			if id, err = p.cloneHyperlink(other, id); err != nil {
-				return err
-			}
+			id, err = p.cloneHyperlink(other, id)
 		}
-		if err := p.setHyperlink(row, dst, dstIdx, id); err != nil {
+		if err == nil {
+			err = p.setHyperlink(row, dst, dstIdx, id)
+		}
+		if err != nil && !lossy {
 			return err
 		}
 	}
@@ -513,14 +531,15 @@ func (p *Page) cloneCell(other *Page, row *Row, dst *Cell, src Cell, dstIdx, src
 			p.Styles.Use(id)
 		} else {
 			id, err := p.Styles.AddWithID(*other.Styles.Get(id), id)
-			switch err {
-			case nil:
-			case ErrNeedsRehash:
+			switch {
+			case err == nil:
+				dst.SetStyleID(id)
+			case lossy:
+			case err == ErrNeedsRehash:
 				return ErrStyleSetNeedsRehash
 			default:
 				return ErrStyleSetOutOfMemory
 			}
-			dst.SetStyleID(id)
 		}
 	}
 
@@ -554,9 +573,13 @@ func (p *Page) cloneHyperlink(other *Page, id HyperlinkID) (HyperlinkID, error) 
 	case nil:
 		return id, nil
 	case ErrNeedsRehash:
-		return 0, ErrHyperlinkSetNeedsRehash
+		err = ErrHyperlinkSetNeedsRehash
+	default:
+		err = ErrHyperlinkSetOutOfMemory
 	}
-	return 0, ErrHyperlinkSetOutOfMemory
+	// The set did not take the link, so nothing else frees its strings.
+	dup.free(p)
+	return 0, err
 }
 
 // HyperlinkStringsFit reports whether the strings of a hyperlink of another

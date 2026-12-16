@@ -507,7 +507,12 @@ func TestIncreaseCapacityErrors(t *testing.T) {
 	*cell = page.NewCell('x')
 	cell.SetStyleID(id)
 	row.SetStyled(true)
-	panics(t, func() { s.ClonePartialRowGrowCapacity(n, 0, src, row, 0, 10) })
+	// The row is alone in its page, which can not be split, so the copy is
+	// without the style.
+	expect(t, s.ClonePartialRowGrowCapacity(n, 0, src, row, 0, 10) == n)
+	expectEq(t, s.at(0, 0).Cell().Codepoint(), 'x')
+	expectEq(t, s.at(0, 0).Cell().StyleID(), 0)
+	noErr(t, n.Page().VerifyIntegrity())
 	panics(t, func() { s.ClonePartialRowGrowCapacity(n, 0, n.Page(), row, 0, 10) })
 
 	s = newScreen(t, 10, 1, 0)

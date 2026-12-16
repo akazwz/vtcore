@@ -10,6 +10,7 @@ import (
 	"errors"
 	"io"
 	"math"
+	"slices"
 	"testing"
 
 	"github.com/akazwz/vtcore/internal/page"
@@ -961,6 +962,46 @@ func TestPageDecodeIgnoresEmptyHyperlinkStrings(t *testing.T) {
 		}
 		if _, ok := decoded.LookupHyperlink(dr0, 0); ok {
 			t.Fatalf("fixture %d: unexpected hyperlink entry", i)
+		}
+	}
+}
+
+// Ghostty da95e03be (after the pinned commit): round trip keeps every grapheme
+// of a full page
+func TestPageRoundTripKeepsEveryGraphemeOfAFullPage(t *testing.T) {
+	suffix := slices.Repeat([]uint32{0x301}, page.GraphemeMaxLen)
+	// Lengths that need 2, 3, 4, 5, 9 and 16 chunks of four codepoints.
+	for _, n := range []int{5, 9, 13, 17, 33, 64} {
+		p := page.New(page.Capacity{Cols: 64, Rows: 8, GraphemeBytes: 8192})
+		last := p.Usage().GraphemeBytes.Capacity/16 - (n+3)/4
+		length := func(i int) int {
+			if i == last {
+				return n
+			}
+			return 1
+		}
+		for i := range last + 1 {
+			row, cell := p.RowAndCell(i%64, i/64)
+			*cell = page.NewCell('a')
+			if err := p.SetGraphemes(row, i%64, suffix[:length(i)]); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if u := p.Usage().GraphemeBytes; u.Used != u.Capacity {
+			t.Fatalf("the page is not full: %d of %d", u.Used, u.Capacity)
+		}
+		var buf bytes.Buffer
+		if err := encodePagePayload(p, &buf); err != nil {
+			t.Fatal(err)
+		}
+		q, err := decodePagePayload(bytes.NewReader(buf.Bytes()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i := range last + 1 {
+			if got := q.LookupGrapheme(q.Row(i/64), i%64); !slices.Equal(got, suffix[:length(i)]) {
+				t.Fatalf("suffix %d: cell %d has %d codepoints", n, i, len(got))
+			}
 		}
 	}
 }

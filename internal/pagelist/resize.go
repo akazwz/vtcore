@@ -54,7 +54,8 @@ type ResizeBlank struct {
 	// Start is a tracked pin in the first row.
 	Start *Pin
 
-	// ToBottom includes all rows below.
+	// ToBottom includes all rows below. Otherwise it is the row of Start and
+	// the ones that its line wraps onto.
 	ToBottom bool
 }
 
@@ -235,12 +236,17 @@ func (l *List) reflow(it *RowIterator, n *Node, cursor *Pin, blank *ResizeBlank)
 	// pin.
 	blanking, beforeBlank := false, blank != nil
 	for row, ok := it.Next(); ok; row, ok = it.Next() {
+		// The flag that a row wraps can be left over from older output, so a
+		// line also ends at a row without a prompt mark.
+		if blanking && !blank.ToBottom && row.Row().SemanticPrompt() == page.PromptNone {
+			blanking = false
+		}
 		if beforeBlank && blank.Start.Node == row.Node && blank.Start.Y == row.Y {
 			blanking, beforeBlank = true, false
 		}
 		if blanking {
 			c.reflowBlankRow(row)
-			blanking = blank.ToBottom
+			blanking = blank.ToBottom || row.Row().Wrap()
 		} else {
 			c.reflowRow(row, cursor)
 		}
@@ -351,9 +357,9 @@ func (l *List) growActiveRows(rows int, o Resize) {
 }
 
 // growPageCols makes a page wider.
-func (l *List) growPageCols(oldCols, cols int, n *Node) {
+func (l *List) growPageCols(oldCols, cols int, old *Node) {
 	assert(cols > oldCols)
-	pg := n.Page()
+	pg := old.Page()
 
 	// There can be room if the page was wider before. A spacer head in the
 	// last column would be in the middle then, which copying handles.
@@ -377,34 +383,45 @@ func (l *List) growPageCols(oldCols, cols int, n *Node) {
 
 	// Wider pages have less rows, so this leaves a partial page behind for
 	// each page. Fill the one of the previous page first.
-	if prev := n.prev; prev != nil && prev.Rows() < prev.rowsCap() {
+	if prev := old.prev; prev != nil && prev.Rows() < prev.rowsCap() {
 		dst := prev.Page()
 		start := prev.Rows()
 		rest := min(prev.rowsCap()-start, len(rows))
 		copied = copyRows(dst, pg, 0, rest)
-		l.moveRowPins(n, 0, copied, prev, start)
+		l.moveRowPins(old, 0, copied, prev, start)
 	}
 
 	for copied < len(rows) {
 		target := l.createPage(c)
 		start := copied
-		copied += copyRows(target.page, pg, start, min(int(c.Rows), len(rows)-start))
-		// A capacity with less rows has enough of everything else.
-		assert(copied > start)
-		l.pages.insertBefore(n, target)
-		l.moveRowPins(n, start, copied, target, 0)
+		n := min(int(c.Rows), len(rows)-start)
+		copied += copyRows(target.page, pg, start, n)
+		if copied == start {
+			// Another page with this capacity has no room for the row either.
+			l.destroyNode(target, reclaim)
+			target = l.createPageForRow(c, pg, &rows[start])
+			c = target.page.Capacity()
+			copied++
+			copied += copyRows(target.page, pg, copied, n-1)
+		}
+		l.pages.insertBefore(old, target)
+		l.moveRowPins(old, start, copied, target, 0)
 	}
 
-	l.pages.remove(n)
-	l.destroyNode(n, reclaim)
+	l.pages.remove(old)
+	l.destroyNode(old, reclaim)
 }
 
 // copyRows appends n rows of a page from y to another page, and returns the
 // number of rows that fit.
 func copyRows(dst, src *page.Page, y, n int) int {
-	defer dst.AssertIntegrity()
 	dst.PauseIntegrityChecks(true)
-	defer dst.PauseIntegrityChecks(false)
+	defer func() {
+		dst.PauseIntegrityChecks(false)
+		if dst.Size.Rows > 0 { // a new page can have no room for the first row
+			dst.AssertIntegrity()
+		}
+	}()
 	for i := range n {
 		dst.Size.Rows++
 		row := dst.Row(int(dst.Size.Rows) - 1)

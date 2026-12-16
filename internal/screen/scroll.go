@@ -136,9 +136,10 @@ func (s *Screen) cursorScrollAboveRotate(fresh *pagelist.Node) {
 		if n != fresh { // which has one row
 			s.Pages.RotateRowsDown(n, 0)
 		}
-		pg := prev.Page()
-		n = s.ClonePartialRowGrowCapacity(n, 0, pg, pg.Row(prev.Rows()-1), 0, s.Pages.Cols())
+		// Before the copy, because a split passes it on to the new page.
 		n.Page().Dirty = true
+		pg := prev.Page()
+		s.ClonePartialRowGrowCapacity(n, 0, pg, pg.Row(prev.Rows()-1), 0, s.Pages.Cols())
 		n = prev
 	}
 
@@ -253,7 +254,7 @@ type PromptRedraw uint8
 const (
 	// RedrawNothing keeps the prompt.
 	RedrawNothing PromptRedraw = iota
-	// RedrawLast is the row of the cursor.
+	// RedrawLast is the line of the cursor, which can wrap onto more rows.
 	RedrawLast
 	// RedrawPrompt is all rows of the prompt and everything below.
 	RedrawPrompt
@@ -278,7 +279,7 @@ func (s *Screen) Resize(o Resize) {
 	// changes, so find it before.
 	var promptPin *pagelist.Pin
 	var blank *pagelist.ResizeBlank
-	if p, ok := s.promptRedrawStart(o.PromptRedraw); ok {
+	if p, ok := s.promptRedrawStart(o.PromptRedraw, !o.NoReflow && o.Cols != s.Pages.Cols()); ok {
 		promptPin = s.Pages.TrackPin(p)
 		defer s.Pages.UntrackPin(promptPin)
 		blank = &pagelist.ResizeBlank{Start: promptPin, ToBottom: o.PromptRedraw == RedrawPrompt}
@@ -389,8 +390,9 @@ func (s *Screen) Resize(o Resize) {
 }
 
 // promptRedrawStart returns the first row that is drawn again. ok is false if
-// the cursor is not in a prompt.
-func (s *Screen) promptRedrawStart(r PromptRedraw) (_ pagelist.Pin, ok bool) {
+// the cursor is not in a prompt. For [RedrawLast], this is the first row of the
+// line of the cursor if the resize wraps lines again, else the row of the cursor.
+func (s *Screen) promptRedrawStart(r PromptRedraw, reflows bool) (_ pagelist.Pin, ok bool) {
 	// This does not use the mark of the row: some shells do not mark the next
 	// rows of input.
 	if s.Cursor.SemanticContent == page.SemanticOutput {
@@ -398,7 +400,18 @@ func (s *Screen) promptRedrawStart(r PromptRedraw) (_ pagelist.Pin, ok bool) {
 	}
 	switch r {
 	case RedrawLast:
-		return s.Cursor.Pin.Left(s.Cursor.X), true
+		p := s.Cursor.Pin.Left(s.Cursor.X)
+		for reflows && p.Row().WrapContinuation() {
+			// The row above can be output that wrapped onto the row of the
+			// prompt, like progress that ends in a carriage return. The shell
+			// does not draw that again.
+			up, ok := p.Up(1)
+			if !ok || up.Row().SemanticPrompt() == page.PromptNone {
+				break
+			}
+			p = up
+		}
+		return p, true
 	case RedrawPrompt:
 		it := s.Cursor.Pin.PromptIterator(pagelist.LeftUp, pagelist.Pin{})
 		return it.Next()

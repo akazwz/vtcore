@@ -516,19 +516,22 @@ func TestGridDropsUndeliverableGraphemeEntries(t *testing.T) {
 }
 
 // zig: terminal/snapshot/grid.zig: grid drops a complete grapheme when capacity fails mid-cluster
+//
+// Since Ghostty da95e03be, which is after the pinned commit, a cluster needs
+// only its own room, so here the last one is too much by itself.
 func TestGridDropsCompleteGraphemeOnMidClusterCapacityFailure(t *testing.T) {
-	p := page.New(page.Capacity{Cols: 4, Rows: 1, GraphemeBytes: 512})
+	p := page.New(page.Capacity{Cols: 5, Rows: 1, GraphemeBytes: 512})
 	var styleRemap, linkRemap idRemap
 
 	var payload bytes.Buffer
 	_ = writeByte(&payload, makeWireRowByte(false, false, 0, gridWidthEight))
-	_ = writeU16(&payload, 4)
-	for i := range 4 {
+	_ = writeU16(&payload, 5)
+	for i := range 5 {
 		_ = writeU64(&payload, makeWireCell(wireCellSpec{kind: 1, content: uint32('x' + i)}))
 	}
 
-	_ = writeU32(&payload, 4)
-	counts := []uint16{64, 64, 8, 61}
+	_ = writeU32(&payload, 5)
+	counts := []uint16{64, 64, 64, 64, 64}
 	for x, count := range counts {
 		_ = writeU16(&payload, 0)
 		_ = writeU16(&payload, uint16(x))
@@ -545,10 +548,16 @@ func TestGridDropsCompleteGraphemeOnMidClusterCapacityFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	r0, c3 := p.RowAndCell(3, 0)
-	if c3.Codepoint() != 'x'+3 || c3.HasGrapheme() || !r0.Grapheme() || p.GraphemeCount() != 3 {
-		t.Fatalf("col 3 state: cp=%#x hasGrapheme=%v rowGrapheme=%v count=%d",
-			c3.Codepoint(), c3.HasGrapheme(), r0.Grapheme(), p.GraphemeCount())
+	// The page has 64 chunks of four codepoints, so four clusters fill it.
+	r0, c4 := p.RowAndCell(4, 0)
+	if c4.Codepoint() != 'x'+4 || c4.HasGrapheme() || !r0.Grapheme() || p.GraphemeCount() != 4 {
+		t.Fatalf("col 4 state: cp=%#x hasGrapheme=%v rowGrapheme=%v count=%d",
+			c4.Codepoint(), c4.HasGrapheme(), r0.Grapheme(), p.GraphemeCount())
+	}
+	for x := range 4 {
+		if cps := p.LookupGrapheme(r0, x); len(cps) != 64 || cps[0] != 0x300 || cps[63] != 0x300+63 {
+			t.Fatalf("col %d has %d codepoints", x, len(cps))
+		}
 	}
 }
 

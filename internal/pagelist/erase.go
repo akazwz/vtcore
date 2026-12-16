@@ -16,8 +16,15 @@ func rotateOnce(rows []page.Row) {
 	rows[len(rows)-1] = first
 }
 
-// cloneRowGrowCapacity copies a row of another page to a row of a node, and
-// increases the capacity as needed. The node can be replaced by another one.
+// cloneRowGrowCapacity copies a row of another page to a row of a node. Rows
+// were already rotated, so there is no way back and it always succeeds. If there
+// is no room, it increases the capacity of the page. At the maximum it splits
+// the page and continues with the half that has the row, as often as needed. If
+// the row is alone in its page and still does not fit, the copy is without what
+// does not fit.
+//
+// The node can be replaced, and after a split there can be more. The row is
+// always in the one before what was the next node.
 func (l *List) cloneRowGrowCapacity(n *Node, y int, src *page.Page, row *page.Row) {
 	assert(src != n.Page())
 	for {
@@ -27,9 +34,17 @@ func (l *List) cloneRowGrowCapacity(n *Node, y int, src *page.Page, row *page.Ro
 			return
 		}
 
-		// Rows were already rotated, so there is no way back.
-		if n, err = l.IncreaseCapacity(n, DimensionForError(err)); err != nil {
-			panic("pagelist: cloning a row: " + err.Error())
+		if to, err := l.IncreaseCapacity(n, DimensionForError(err)); err == nil {
+			n = to
+			continue
+		}
+		mid := n.Rows() / 2
+		if l.Split(Pin{Node: n, Y: mid}) != nil {
+			pg.ClonePartialRowFromLossy(src, pg.Row(y), row, 0, int(pg.Size.Cols))
+			return
+		}
+		if y >= mid {
+			n, y = n.next, y-mid
 		}
 	}
 }

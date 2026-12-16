@@ -743,6 +743,7 @@ func decodeGraphemes(p *page.Page, r io.Reader) error {
 		return err
 	}
 	var hdr [6]byte
+	var cps [page.GraphemeMaxLen]uint32
 	for range entries {
 		if err := readSmall(r, hdr[:]); err != nil {
 			return err
@@ -752,13 +753,11 @@ func decodeGraphemes(p *page.Page, r io.Reader) error {
 		cpCount := int(binary.LittleEndian.Uint16(hdr[4:6]))
 
 		var row *page.Row
-		var cell *page.Cell
 		if y < int(p.Size.Rows) && x < int(p.Size.Cols) {
 			candRow := p.Row(y)
 			candCell := p.Cell(candRow, x)
 			if candCell.ContentTag() == page.ContentCodepoint && candCell.Codepoint() != 0 {
 				row = candRow
-				cell = candCell
 			}
 		}
 
@@ -769,22 +768,24 @@ func decodeGraphemes(p *page.Page, r io.Reader) error {
 			continue
 		}
 
-		accept := true
+		// Attach all codepoints at once. Appending them one at a time needs
+		// more room than the result: a cluster that outgrows its chunks is
+		// copied while it still has the old ones, and the page has room for
+		// the results only.
+		n := 0
 		for range cpCount {
 			cp, err := readU32(r)
 			if err != nil {
 				return err
 			}
-			if !accept || cp == 0 || !validScalar(cp) {
-				continue
+			if cp != 0 && validScalar(cp) && n < len(cps) {
+				cps[n] = cp
+				n++
 			}
-			if err := p.AppendGrapheme(row, x, cp); err != nil {
-				if cell.HasGrapheme() {
-					p.ClearGrapheme(row, x)
-					p.UpdateRowGraphemeFlag(row)
-				}
-				accept = false
-			}
+		}
+		if n > 0 {
+			// If there is no room the cell keeps its first codepoint.
+			_ = p.SetGraphemes(row, x, cps[:n])
 		}
 	}
 	return nil
