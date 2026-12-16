@@ -81,8 +81,8 @@ func TestCSI(t *testing.T) {
 		">4;2m":   m("ModifyKeyFormat", mode.Mode(ansi.ModifyKeyOtherKeysNumeric)),
 		">4;2;2m": "", ">3m": "", ">5m": "",
 
-		"5n": "DeviceStatus 0", "6n": "DeviceStatus 1", "?6n": "DeviceStatus 2",
-		"?996n": "DeviceStatus 3", "?998n": "DeviceStatus 4",
+		"5n": "DeviceStatus 0 0", "6n": "DeviceStatus 1 0", "?6n": "DeviceStatus 2 0",
+		"?996n": "DeviceStatus 3 0", "?998n": "DeviceStatus 4 0", "5;1n": "", "??5n": "",
 		"?5n": "", "996n": "", "n": "", "5;6n": "", "??6n": "", "=5n": "",
 		">n":   m("ModifyKeyFormat", mode.Mode(ansi.ModifyKeyOtherKeysNumericExcept)),
 		">4n":  m("ModifyKeyFormat", mode.Mode(ansi.ModifyKeyOtherKeysNumericExcept)),

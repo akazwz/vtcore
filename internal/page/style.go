@@ -1,4 +1,4 @@
-// Ported from Ghostty src/terminal/style.zig at commit b1341f00af6736b0da3c204acfdee27f9ab80a67.
+// Ported from Ghostty src/terminal/style.zig at commit 5d1dc626f6e6ca98cf6187042837c4c6ca1996f9.
 // Copyright (c) 2024 Mitchell Hashimoto, Ghostty contributors. MIT License, see
 // third_party/ghostty/LICENSE.
 

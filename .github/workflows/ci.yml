@@ -39,7 +39,7 @@ jobs:
     name: Portcheck & Oracle (libghostty-vt)
     runs-on: ubuntu-latest
     env:
-      GHOSTTY_COMMIT: b1341f00af6736b0da3c204acfdee27f9ab80a67
+      GHOSTTY_COMMIT: 5d1dc626f6e6ca98cf6187042837c4c6ca1996f9
     steps:
       - uses: actions/checkout@v4
 

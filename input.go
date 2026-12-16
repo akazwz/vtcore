@@ -46,6 +46,9 @@ const (
 // the text that the system made of it.
 type KeyEvent = input.KeyEvent
 
+// Win32Key is what Windows said about a key, the Win32 of a [KeyEvent].
+type Win32Key = input.Win32Key
+
 // OptionAsAlt is which option keys of a Mac are alt rather than keys that
 // compose characters.
 type OptionAsAlt = input.OptionAsAlt
@@ -66,6 +69,12 @@ type Keyboard struct {
 	// types no text.
 	MacOS       bool
 	OptionAsAlt OptionAsAlt
+
+	// Win32Input sends every key as a record of win32-input-mode, also the
+	// releases, unless the program asked for Kitty's protocol. Set it if the
+	// terminal is a ConPTY, whose console host reads the records. The mode 9001
+	// alone does not say that the program can.
+	Win32Input bool
 }
 
 // AppendKey appends what a key event sends to the program, in the protocol
@@ -73,7 +82,7 @@ type Keyboard struct {
 // Many events send nothing, such as releases in most protocols.
 func (t *Terminal) AppendKey(b []byte, e KeyEvent, k Keyboard) []byte {
 	o := input.KeyOptionsFrom(t.terminal)
-	o.MacOS, o.OptionAsAlt = k.MacOS, k.OptionAsAlt
+	o.MacOS, o.OptionAsAlt, o.Win32Input = k.MacOS, k.OptionAsAlt, k.Win32Input
 	return input.AppendKey(b, e, o)
 }
 

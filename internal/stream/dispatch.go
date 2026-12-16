@@ -1,4 +1,4 @@
-// Ported from Ghostty src/terminal/stream.zig at commit b1341f00af6736b0da3c204acfdee27f9ab80a67.
+// Ported from Ghostty src/terminal/stream.zig at commit 5d1dc626f6e6ca98cf6187042837c4c6ca1996f9.
 // Copyright (c) 2024 Mitchell Hashimoto, Ghostty contributors. MIT License, see
 // third_party/ghostty/LICENSE.
 
@@ -247,16 +247,25 @@ func (s *Stream) csi(in parser.CSI) {
 			h.SetAttributes(Attributes{p, in.ParamsSep})
 		case '>': // XTMODKEYS
 			s.modifyKeys(p)
+		case '?': // XTQMODKEYS, only for modifyOtherKeys. vim asks for it.
+			if len(p) == 1 && p[0] == 4 {
+				h.ModifyOtherKeysQuery()
+			}
 		}
 
 	case 'n':
 		switch {
 		case inter == 0 || inter == '?': // DSR
-			if len(p) != 1 {
+			if len(p) != 1 && len(p) != 2 {
 				return
 			}
-			if r, ok := report.ParseStatusRequest(p[0], inter == '?'); ok {
-				h.DeviceStatus(r)
+			r, ok := report.ParseStatusRequest(p[0], inter == '?')
+			switch {
+			case !ok:
+			case len(p) == 1:
+				h.DeviceStatus(r, 0)
+			case r == report.MemoryChecksum: // The only one with an ID.
+				h.DeviceStatus(r, p[1])
 			}
 		case inter == '>':
 			// The parameters say what is disabled, but only this is supported.

@@ -15,7 +15,7 @@
 | 8 search | 完成：`internal/search`（含 `terminal/search/terminal.zig` 第 7 个快照历史测试，全仓 0 pending） |
 | 根包公开接口 | 完成：写入、改尺寸、读屏幕/滚动条、事件/剪贴板/拖放、输入、选择与手势、搜索、增量渲染（含高亮、超链接、图片放置）、快照、Kitty 图片与动画帧推进、自定义字形；含 [example_test.go](../example_test.go)、[integration_test.go](../integration_test.go) 与 [bench_test.go](../bench_test.go) |
 | `oracle/` 官方库比对 | 完成：通过 `mise.toml` 声明 `zig 0.17.0` 构建锁定提交 `libghostty-vt`，独立 Go 模块 `oracle/` 覆盖核心控制码、宽字符/Emoji、Resize 重排、PTY 回写、历史全文本、双向快照互解、按键/鼠标编码、Kitty 图片、选词/搜索、对抗畸形控制码、Vim/htop/流式 CLI 仿真会话以及 `FuzzOracleDifferential`（6s / 128k 次覆盖率引导模糊执行零差异） |
-| 固定提交之后的来源修复 | 2026-12-16 先移了会崩溃、丢内容和影响 bash 提示符的几处，清单和还没移的见 `docs/port.md` 的“钉住的提交之后、已移植的来源修复”；下一步是把来源整体升级到上游当前版本 |
+| 来源版本 | Ghostty `5d1dc626`（2026-12-15，libghostty-vt 1.1.1），从 `b1341f00` 升级于 2026-12-16。比上一版多：win32-input-mode 的按键编码、XTQMODKEYS 和 DECRQSS `>4m`、DECDSR 的回答（没有的硬件也回答）；分块传的图片先按存储上限拒绝；三击选整行（带缩进）；点击移动光标时宽字符算一次；命令运行中清屏不把屏幕推进回滚 |
 
 `terminal/search/Thread.zig` 与 `terminal/StringMap.zig` 在来源 `libghostty-vt` 构建中均不启用，已登记为 `excluded`。
 
@@ -262,6 +262,19 @@ Go/Rust 耗时比的几何平均 1.11（默认构建）、1.13（simd 构建）�
 - 来源会崩溃的整数越界，Go 里改成夹紧，并登记差异、加用例。
 - 每完成一个模块，在 `.local/` 临时副本上跑变异检查并清理副本（脚本里传 `stdin=subprocess.DEVNULL` 和 `timeout`）；提交前必跑 `go vet ./...`、`go test ./...`、`go run ./internal/portcheck .local/ghostty`。
 - 不在用户的 Mac 上跑基准测试和长时间任务。`go test ./...` 几十秒，可以跑。
+
+## 升级到 Ghostty 5d1dc626 的性能（2026-12-16）
+
+根包 22 项基准，改前 `e0c4e45`，两个测试二进制交替 6 轮，取中位数：
+
+| 几何平均 改后/改前 | 默认构建 | simd 构建 |
+| --- | --- | --- |
+| m1pro | 1.002 | 0.999 |
+| 宁波（核 32、34） | 0.998 | 0.996 |
+
+宁波没有一项变慢超过 1.1%。m1pro 上六轮不重叠地变慢的有默认构建 `RenderRowCells/AppendCell` +6.3%、两种构建的 `CompressScrollback` +1.6% 和 `CompressHistory` +0.9%、simd 构建的 `SearchOutput` +1.7% 等。已证实不是代码变慢：升级前后 1765 个共有的函数里只有改过的 21 个指令不同，这些基准都不经过它们；用 `-ldflags=-randlayout=1..8` 各排一遍，8 种布局的平均差在 -0.7% 到 +0.3% 之间，同一份代码换布局自己就差到 7%（`CompressHistory` 没有单独复测，它慢的部分是同一个 LZ4 函数，推断同因）。
+
+上一步 `e0c4e45`（改前 `33be3a6`）当时没有在宁波测，这次补上：默认构建几何平均 0.993，simd 构建 1.003。simd 构建的 `WriteASCII` +5.4%、默认构建 -5.9%：`printNarrow`、`Print`、`stream.decode` 逐条指令相同，`printNarrow` 的起点相对 64 字节的偏移一个从 32 变成 0，一个从 0 变成 32，和 2026-12-10 记下的现象相同。
 
 ## M1 上的差距（2026-12-11）
 

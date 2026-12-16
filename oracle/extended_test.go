@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/akazwz/vtcore"
@@ -46,7 +47,7 @@ func TestOracleKeyEncoding(t *testing.T) {
 			p.write([]byte(m.setup))
 			for i, ev := range events {
 				got := p.goTerm.AppendKey(nil, ev, kb)
-				want, err := p.cTerm.EncodeKey(ev)
+				want, err := p.cTerm.EncodeKey(ev, false)
 				if err != nil {
 					t.Fatalf("event %d encode error: %v", i, err)
 				}
@@ -55,6 +56,45 @@ func TestOracleKeyEncoding(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Every key with sets of modifiers, as records of win32-input-mode.
+func TestOracleWin32KeyEncoding(t *testing.T) {
+	mods := []vtcore.Mods{
+		0, vtcore.Shift, vtcore.Ctrl, vtcore.Alt, vtcore.Super, vtcore.CapsLock, vtcore.NumLock,
+		vtcore.Ctrl | vtcore.Shift, vtcore.Ctrl | vtcore.Alt, vtcore.Shift | vtcore.Alt, vtcore.Shift | vtcore.CapsLock,
+	}
+	texts := []struct {
+		text      string
+		unshifted uint32
+	}{{"", 0}, {"a", 'a'}, {"A", 'a'}, {"é", 'é'}, {"ß", '-'}, {"漢", 0}, {"😀", 0}, {"e\u0301", 'e'}, {"#", '#'}, {"\x03", 'c'}}
+	win32 := []vtcore.Win32Key{
+		{}, {VirtualKey: 0xBF, ScanCode: 0x2B, HasUnicodeChar: true, UnicodeChar: 0x1C},
+		{VirtualKey: 0xE5}, {ScanCode: 0x1D, Extended: true}, {HasUnicodeChar: true}, {VirtualKey: 0x41},
+	}
+	for _, setup := range []string{"", "\x1b[>1u", "\x1b[?1h\x1b[>4;2m"} {
+		p := newPair(t, 80, 24)
+		p.write([]byte(setup))
+		for k := vtcore.Key(0); !strings.HasPrefix(k.String(), "Key("); k++ {
+			for _, m := range mods {
+				for _, x := range texts {
+					for _, w := range win32 {
+						for _, a := range []vtcore.KeyAction{vtcore.Press, vtcore.Release, vtcore.Repeat} {
+							ev := vtcore.KeyEvent{Action: a, Key: k, Mods: m, UTF8: x.text, UnshiftedCodepoint: x.unshifted, Win32: w}
+							got := p.goTerm.AppendKey(nil, ev, vtcore.Keyboard{MacOS: runtime.GOOS == "darwin", Win32Input: true})
+							want, err := p.cTerm.EncodeKey(ev, true)
+							if err != nil {
+								t.Fatal(err)
+							}
+							if !bytes.Equal(got, want) {
+								t.Fatalf("setup %q, %+v:\n  vtcore:  %q\n  ghostty: %q", setup, ev, got, want)
+							}
+						}
+					}
+				}
+			}
+		}
 	}
 }
 

@@ -21,6 +21,8 @@ var (
 	rgbData []byte
 	//go:embed testdata/image-rgb-zlib_deflate-128x96-2147483647-raw.data
 	rgbZlib []byte
+	//go:embed testdata/image-rgba-zlib_deflate-256x65-2147483647-raw.data
+	rgbaZlib []byte
 	//go:embed testdata/image-png-none-50x76-2147483647-raw.data
 	pngData []byte
 	//go:embed testdata/image-png-zlib_deflate-50x76-2147483647-raw.data
@@ -223,6 +225,19 @@ func compressed(tr Transmission) Transmission {
 // zig: terminal/kitty/graphics_image.zig: image load: rgb, zlib compressed, direct
 func TestLoadZlib(t *testing.T) {
 	load(t, compressed(rgb(128, 96, Direct)), string(rgbZlib), Limits{})
+}
+
+// zig: terminal/kitty/graphics_image.zig: image load: rgba, zlib compressed, inflates past the deflate window
+func TestLoadZlibPastWindow(t *testing.T) {
+	tr := compressed(rgb(256, 65, Direct))
+	tr.Format = RGBA
+	l, err := start(tr, string(rgbaZlib), Limits{})
+	isErr(t, err, nil)
+	img, err := l.complete()
+	isErr(t, err, nil)
+	is(t, img.Compression, NoCompression)
+	b, _ := img.Data.Bytes()
+	expect(t, bytes.Equal(b, bytes.Repeat([]byte{0xFF}, 256*65*4)))
 }
 
 // zig: terminal/kitty/graphics_image.zig: image load: rgb, not compressed, direct

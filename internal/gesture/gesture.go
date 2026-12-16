@@ -1,4 +1,4 @@
-// Ported from Ghostty src/terminal/SelectionGesture.zig at commit b1341f00af6736b0da3c204acfdee27f9ab80a67.
+// Ported from Ghostty src/terminal/SelectionGesture.zig at commit 5d1dc626f6e6ca98cf6187042837c4c6ca1996f9.
 // Copyright (c) 2024 Mitchell Hashimoto, Ghostty contributors. MIT License, see
 // third_party/ghostty/LICENSE.
 
@@ -397,16 +397,17 @@ func (g *Selection) pressSelection(s *screen.Screen, p Press) (screen.Selection,
 	case Word:
 		return s.SelectWord(p.Pin, p.WordBoundaries)
 	case Line:
-		return s.SelectLine(defaultLine(p.Pin))
+		return s.SelectLine(wholeLine(p.Pin))
 	case Output:
 		return s.SelectOutput(p.Pin)
 	}
 	return screen.Selection{}, false
 }
 
-// defaultLine are the default options of SelectLine in the source.
-func defaultLine(pin pagelist.Pin) screen.SelectLine {
-	return screen.SelectLine{Pin: pin, Whitespace: screen.DefaultLineWhitespace, SemanticBoundary: true}
+// wholeLine selects a line with the whitespace at its ends, so that the
+// indentation is copied and blank lines are selected.
+func wholeLine(pin pagelist.Pin) screen.SelectLine {
+	return screen.SelectLine{Pin: pin, SemanticBoundary: true}
 }
 
 // dragSelection is the selection by cell between the press and the drag,
@@ -516,22 +517,13 @@ func dragSelectionWord(s *screen.Screen, click, drag pagelist.Pin, boundaries []
 	return screen.NewSelection(first.Start(), current.End(), false), true
 }
 
-// dragSelectionLine is the selection by line of a triple click drag. Blank
-// lines are selected too, so that the selection does not vanish.
+// dragSelectionLine is the selection by line of a triple click drag.
 func dragSelectionLine(s *screen.Screen, click, drag pagelist.Pin) (screen.Selection, bool) {
-	line := func(p pagelist.Pin) (screen.Selection, bool) {
-		if sel, ok := s.SelectLine(defaultLine(p)); ok {
-			return sel, true
-		}
-		o := defaultLine(p)
-		o.Whitespace = nil
-		return s.SelectLine(o)
-	}
-	current, ok := line(drag)
+	current, ok := s.SelectLine(wholeLine(drag))
 	if !ok {
 		return screen.Selection{}, false
 	}
-	sel, ok := line(click)
+	sel, ok := s.SelectLine(wholeLine(click))
 	if !ok {
 		return screen.Selection{}, false
 	}

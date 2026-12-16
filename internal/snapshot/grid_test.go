@@ -1,4 +1,4 @@
-// Ported from Ghostty src/terminal/snapshot/grid.zig at commit b1341f00af6736b0da3c204acfdee27f9ab80a67.
+// Ported from Ghostty src/terminal/snapshot/grid.zig at commit 5d1dc626f6e6ca98cf6187042837c4c6ca1996f9.
 // Copyright (c) 2024 Mitchell Hashimoto, Ghostty contributors. MIT License, see
 // third_party/ghostty/LICENSE.
 
@@ -515,49 +515,109 @@ func TestGridDropsUndeliverableGraphemeEntries(t *testing.T) {
 	}
 }
 
-// zig: terminal/snapshot/grid.zig: grid drops a complete grapheme when capacity fails mid-cluster
-//
-// Since Ghostty da95e03be, which is after the pinned commit, a cluster needs
-// only its own room, so here the last one is too much by itself.
-func TestGridDropsCompleteGraphemeOnMidClusterCapacityFailure(t *testing.T) {
-	p := page.New(page.Capacity{Cols: 5, Rows: 1, GraphemeBytes: 512})
+// fullGrid decodes a row of n cells with graphemes of 64 codepoints, for a page
+// with 64 chunks of four.
+func fullGrid(t *testing.T, n int) *page.Page {
+	t.Helper()
+	p := page.New(page.Capacity{Cols: uint16(n), Rows: 1, GraphemeBytes: 512})
 	var styleRemap, linkRemap idRemap
 
 	var payload bytes.Buffer
 	_ = writeByte(&payload, makeWireRowByte(false, false, 0, gridWidthEight))
-	_ = writeU16(&payload, 5)
-	for i := range 5 {
+	_ = writeU16(&payload, uint16(n))
+	for i := range n {
 		_ = writeU64(&payload, makeWireCell(wireCellSpec{kind: 1, content: uint32('x' + i)}))
 	}
-
-	_ = writeU32(&payload, 5)
-	counts := []uint16{64, 64, 64, 64, 64}
-	for x, count := range counts {
-		_ = writeU16(&payload, 0)
-		_ = writeU16(&payload, uint16(x))
-		_ = writeU16(&payload, count)
-		for i := range count {
-			_ = writeU32(&payload, 0x0300+uint32(i))
-		}
+	_ = writeU32(&payload, uint32(n))
+	for x := range n {
+		writeGrapheme(&payload, x, marksFrom(64))
 	}
-
-	if err := decodeGrid(p, bytes.NewReader(payload.Bytes()), &styleRemap, &linkRemap); err != nil {
+	if err := decodeGrid(p, &payload, &styleRemap, &linkRemap); err != nil {
 		t.Fatal(err)
 	}
 	if err := p.VerifyIntegrity(); err != nil {
 		t.Fatal(err)
 	}
 
-	// The page has 64 chunks of four codepoints, so four clusters fill it.
-	r0, c4 := p.RowAndCell(4, 0)
-	if c4.Codepoint() != 'x'+4 || c4.HasGrapheme() || !r0.Grapheme() || p.GraphemeCount() != 4 {
-		t.Fatalf("col 4 state: cp=%#x hasGrapheme=%v rowGrapheme=%v count=%d",
-			c4.Codepoint(), c4.HasGrapheme(), r0.Grapheme(), p.GraphemeCount())
+	// Four fill the page.
+	if u := p.Usage().GraphemeBytes; u.Used != u.Capacity || p.GraphemeCount() != 4 {
+		t.Fatalf("%d graphemes with %d of %d bytes", p.GraphemeCount(), u.Used, u.Capacity)
 	}
 	for x := range 4 {
-		if cps := p.LookupGrapheme(r0, x); len(cps) != 64 || cps[0] != 0x300 || cps[63] != 0x300+63 {
+		if cps := p.LookupGrapheme(p.Row(0), x); !slices.Equal(cps, marksFrom(64)) {
 			t.Fatalf("col %d has %d codepoints", x, len(cps))
 		}
+	}
+	return p
+}
+
+// marksFrom returns n different codepoints.
+func marksFrom(n int) []uint32 {
+	cps := make([]uint32, n)
+	for i := range cps {
+		cps[i] = 0x300 + uint32(i)
+	}
+	return cps
+}
+
+func writeGrapheme(w *bytes.Buffer, x int, cps []uint32) {
+	_ = writeU16(w, 0)
+	_ = writeU16(w, uint16(x))
+	_ = writeU16(w, uint16(len(cps)))
+	for _, cp := range cps {
+		_ = writeU32(w, cp)
+	}
+}
+
+// zig: terminal/snapshot/grid.zig: grid drops a complete grapheme that exceeds capacity
+func TestGridDropsACompleteGraphemeThatExceedsCapacity(t *testing.T) {
+	p := fullGrid(t, 5)
+	r, c := p.RowAndCell(4, 0)
+	if c.Codepoint() != 'x'+4 || c.HasGrapheme() || !r.Grapheme() {
+		t.Fatalf("col 4: cp=%#x hasGrapheme=%v rowGrapheme=%v", c.Codepoint(), c.HasGrapheme(), r.Grapheme())
+	}
+}
+
+// zig: terminal/snapshot/grid.zig: grid restores graphemes that fill the capacity
+func TestGridRestoresGraphemesThatFillTheCapacity(t *testing.T) { fullGrid(t, 4) }
+
+// zig: terminal/snapshot/grid.zig: grid caps a grapheme entry at the native cluster length
+func TestGridCapsAGraphemeEntryAtTheNativeClusterLength(t *testing.T) {
+	p := page.New(page.Capacity{Cols: 3, Rows: 1, GraphemeBytes: 512})
+	var styleRemap, linkRemap idRemap
+
+	var payload bytes.Buffer
+	_ = writeByte(&payload, makeWireRowByte(false, false, 0, gridWidthEight))
+	_ = writeU16(&payload, 3)
+	for i := range 3 {
+		_ = writeU64(&payload, makeWireCell(wireCellSpec{kind: 1, content: uint32('x' + i)}))
+	}
+	_ = writeU32(&payload, 3)
+	// The invalid one does not count for the limit.
+	writeGrapheme(&payload, 0, append([]uint32{0xD800}, marksFrom(80)...))
+	// None is valid, so the cell has no grapheme.
+	writeGrapheme(&payload, 1, []uint32{0, 0xD800, 0x110000})
+	// This is only read if all of the others was.
+	writeGrapheme(&payload, 2, []uint32{0x301})
+
+	if err := decodeGrid(p, &payload, &styleRemap, &linkRemap); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.VerifyIntegrity(); err != nil {
+		t.Fatal(err)
+	}
+	if payload.Len() != 0 {
+		t.Fatalf("%d bytes are left", payload.Len())
+	}
+	r := p.Row(0)
+	if cps := p.LookupGrapheme(r, 0); !slices.Equal(cps, marksFrom(page.GraphemeMaxLen)) {
+		t.Fatalf("col 0 has %d codepoints", len(cps))
+	}
+	if _, c := p.RowAndCell(1, 0); c.Codepoint() != 'y' || c.HasGrapheme() {
+		t.Fatalf("col 1: cp=%#x hasGrapheme=%v", c.Codepoint(), c.HasGrapheme())
+	}
+	if cps := p.LookupGrapheme(r, 2); !slices.Equal(cps, []uint32{0x301}) || p.GraphemeCount() != 2 {
+		t.Fatalf("col 2 has %v, of %d graphemes", cps, p.GraphemeCount())
 	}
 }
 

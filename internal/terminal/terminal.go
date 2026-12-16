@@ -1,4 +1,4 @@
-// Ported from Ghostty src/terminal/Terminal.zig at commit b1341f00af6736b0da3c204acfdee27f9ab80a67.
+// Ported from Ghostty src/terminal/Terminal.zig at commit 5d1dc626f6e6ca98cf6187042837c4c6ca1996f9.
 // Copyright (c) 2024 Mitchell Hashimoto, Ghostty contributors. MIT License, see
 // third_party/ghostty/LICENSE.
 
@@ -512,6 +512,16 @@ func (t *Terminal) SetAttribute(a sgr.Attribute) error { return t.Screen().SetAt
 
 // SetAttributes sets the attributes of a sequence.
 func (t *Terminal) SetAttributes(p sgr.Parser) error { return t.Screen().SetAttributes(p) }
+
+// modifyOtherKeysReport is the reply to XTQMODKEYS for modifyOtherKeys, as an
+// XTMODKEYS without CSI. Keys that are ambiguous are always encoded as with the
+// value 1, so it is never less.
+func (t *Terminal) modifyOtherKeysReport() string {
+	if t.Flags.ModifyOtherKeys2 {
+		return ">4;2m"
+	}
+	return ">4;1m"
+}
 
 // AppendAttributes appends the current attributes as parameters of SGR.
 func (t *Terminal) AppendAttributes(b []byte) []byte {

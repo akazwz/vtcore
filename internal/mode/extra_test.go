@@ -98,6 +98,7 @@ func TestValues(t *testing.T) {
 		{2033, false, false}, // report_visibility
 		{2048, false, false}, // in_band_size_reports
 		{5522, false, false}, // kitty_paste_events
+		{9001, false, false}, // win32_input
 	}
 	eq(t, len(want), int(count))
 	for m, w := range want {

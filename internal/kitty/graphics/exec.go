@@ -1,4 +1,4 @@
-// Ported from Ghostty src/terminal/kitty/graphics_exec.zig at commit b1341f00af6736b0da3c204acfdee27f9ab80a67.
+// Ported from Ghostty src/terminal/kitty/graphics_exec.zig at commit 5d1dc626f6e6ca98cf6187042837c4c6ca1996f9.
 // Copyright (c) 2024 Mitchell Hashimoto, Ghostty contributors. MIT License, see
 // third_party/ghostty/LICENSE.
 
@@ -251,6 +251,9 @@ func (e executor) transmitFrame(c Command, f FrameLoading) Response {
 		if l.frame == nil {
 			return e.transmit(c, t)
 		}
+		if err := e.checkLoadLimit(c.Data); err != nil {
+			return l.response.failWith(err)
+		}
 		if err := l.addData(c.Data); err != nil {
 			return l.response.failWith(err)
 		}
@@ -280,6 +283,9 @@ func (e executor) transmitFrame(c Command, f FrameLoading) Response {
 	l.frame = &frameContext{f, img.Generation}
 	l.response.ID = img.ID
 	if t.MoreChunks {
+		if len(l.data) > e.s.limit {
+			return r.failWith(ErrNoSpace)
+		}
 		e.s.loading = l
 		return Response{}
 	}
@@ -515,11 +521,26 @@ func (e executor) abandon() {
 	}
 }
 
+// checkLoadLimit abandons the load in progress if a chunk does not fit in the
+// limit of the storage. Otherwise a load that never ends could hold up to maxSize
+// bytes whatever the limit is, which is only checked for a complete image.
+func (e executor) checkLoadLimit(chunk []byte) error {
+	l := e.s.loading
+	if l == nil || len(l.data)+len(chunk) <= e.s.limit {
+		return nil
+	}
+	e.abandon()
+	return ErrNoSpace
+}
+
 // load loads an image. If more is true, there are more chunks.
 //
 // The image with the same ID is deleted with its placements. This happens when
 // the load ends, in any way, so that the old image is displayed until then.
 func (e executor) load(c Command, t Transmission) (_ Image, _ *Display, more bool, _ error) {
+	if err := e.checkLoadLimit(c.Data); err != nil {
+		return Image{}, nil, false, err
+	}
 	l := e.s.loading
 	if l != nil {
 		if err := l.addData(c.Data); err != nil {
@@ -544,6 +565,10 @@ func (e executor) load(c Command, t Transmission) (_ Image, _ *Display, more boo
 		l.image.ID = e.s.NextImageID(l.image.ImplicitID)
 	}
 	if t.MoreChunks {
+		if len(l.data) > e.s.limit {
+			e.deleteReplaced(l.replaced())
+			return Image{}, nil, false, ErrNoSpace
+		}
 		e.s.loading = l
 		return l.image, nil, true, nil
 	}

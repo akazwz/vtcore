@@ -1,4 +1,4 @@
-// Ported from Ghostty src/terminal/snapshot/page.zig at commit b1341f00af6736b0da3c204acfdee27f9ab80a67.
+// Ported from Ghostty src/terminal/snapshot/page.zig at commit 5d1dc626f6e6ca98cf6187042837c4c6ca1996f9.
 // Copyright (c) 2024 Mitchell Hashimoto, Ghostty contributors. MIT License, see
 // third_party/ghostty/LICENSE.
 
@@ -966,8 +966,7 @@ func TestPageDecodeIgnoresEmptyHyperlinkStrings(t *testing.T) {
 	}
 }
 
-// Ghostty da95e03be (after the pinned commit): round trip keeps every grapheme
-// of a full page
+// zig: terminal/snapshot/page.zig: round trip keeps every grapheme of a full page
 func TestPageRoundTripKeepsEveryGraphemeOfAFullPage(t *testing.T) {
 	suffix := slices.Repeat([]uint32{0x301}, page.GraphemeMaxLen)
 	// Lengths that need 2, 3, 4, 5, 9 and 16 chunks of four codepoints.
@@ -1003,5 +1002,30 @@ func TestPageRoundTripKeepsEveryGraphemeOfAFullPage(t *testing.T) {
 				t.Fatalf("suffix %d: cell %d has %d codepoints", n, i, len(got))
 			}
 		}
+	}
+}
+
+// zig: terminal/snapshot/page.zig: decode ignores a hyperlink URI larger than the string capacity
+func TestPageDecodeIgnoresAHyperlinkURILargerThanTheStringCapacity(t *testing.T) {
+	const strings = 2048
+	h := PageHeader{Columns: 1, Rows: 1, HyperlinkCount: 1, HyperlinkCapacityBytes: 256, StringCapacityBytes: strings}
+	var buf bytes.Buffer
+	_ = h.encode(&buf)
+	_ = writeU16(&buf, 1)
+	_ = encodeHyperlink(page.Hyperlink{Implicit: 1, URI: string(bytes.Repeat([]byte{'a'}, strings+1))}, &buf)
+	_ = writeByte(&buf, makeWireRowByte(false, false, 0, gridWidthEight))
+	_ = writeU16(&buf, 1)
+	_ = writeU64(&buf, makeWireCell(wireCellSpec{content: 'A', hyperlink: true, hyperlinkID: 1}))
+	_ = writeU32(&buf, 0)
+
+	p, err := decodePagePayload(bytes.NewReader(buf.Bytes()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := p.Hyperlinks.Count(); n != 0 {
+		t.Fatalf("%d links, want 0", n)
+	}
+	if _, c := p.RowAndCell(0, 0); c.Codepoint() != 'A' || c.Hyperlink() {
+		t.Fatalf("cell %#x, link %v", c.Codepoint(), c.Hyperlink())
 	}
 }

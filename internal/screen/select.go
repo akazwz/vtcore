@@ -1,4 +1,4 @@
-// Ported from Ghostty src/terminal/Screen.zig at commit b1341f00af6736b0da3c204acfdee27f9ab80a67.
+// Ported from Ghostty src/terminal/Screen.zig at commit 5d1dc626f6e6ca98cf6187042837c4c6ca1996f9.
 // Copyright (c) 2024 Mitchell Hashimoto, Ghostty contributors. MIT License, see
 // third_party/ghostty/LICENSE.
 
@@ -332,6 +332,18 @@ func (s *Screen) PromptClickMove(click pagelist.Pin) PromptClickMove {
 // promptClickLine is PromptClickMove within one line, which can be several
 // soft-wrapped rows.
 func (s *Screen) promptClickLine(click pagelist.Pin) PromptClickMove {
+	// The right half of a wide character is that character, and so is the spacer
+	// at the end of a row if it wrapped to the next one.
+	switch click.Cell().Wide() {
+	case page.SpacerTail:
+		click.X--
+	case page.SpacerHead:
+		if next, ok := click.Down(1); ok {
+			click = next
+			click.X = 0
+		}
+	}
+
 	cursor := *s.Cursor.Pin
 	if cursor.Eql(click) {
 		return PromptClickMove{}
@@ -341,6 +353,12 @@ func (s *Screen) promptClickLine(click pagelist.Pin) PromptClickMove {
 		return p.Node == click.Node && p.Y == click.Y && x == click.X
 	}
 	isInput := func(c page.Cell) bool { return c.SemanticContent() == page.SemanticInput }
+	// counts reports whether an arrow key moves over a cell. A wide character is
+	// one move, for its left half.
+	counts := func(c page.Cell) bool {
+		w := c.Wide()
+		return isInput(c) && w != page.SpacerTail && w != page.SpacerHead
+	}
 
 	n := 0
 	if cursor.Before(click) {
@@ -358,7 +376,7 @@ func (s *Screen) promptClickLine(click pagelist.Pin) PromptClickMove {
 				start = cursor.X + 1
 			}
 			for x := start; x < len(cells); x++ {
-				if !isInput(cells[x]) {
+				if !counts(cells[x]) {
 					continue
 				}
 				n++
@@ -387,7 +405,7 @@ func (s *Screen) promptClickLine(click pagelist.Pin) PromptClickMove {
 			end = cursor.X
 		}
 		for x := end - 1; x >= 0; x-- {
-			if !isInput(cells[x]) {
+			if !counts(cells[x]) {
 				continue
 			}
 			n++

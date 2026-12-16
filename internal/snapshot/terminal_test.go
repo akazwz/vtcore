@@ -1,4 +1,4 @@
-// Ported from Ghostty src/terminal/snapshot/terminal.zig at commit b1341f00af6736b0da3c204acfdee27f9ab80a67.
+// Ported from Ghostty src/terminal/snapshot/terminal.zig at commit 5d1dc626f6e6ca98cf6187042837c4c6ca1996f9.
 // Copyright (c) 2024 Mitchell Hashimoto, Ghostty contributors. MIT License, see
 // third_party/ghostty/LICENSE.
 
@@ -112,6 +112,9 @@ func TestTerminalModeBitLayout(t *testing.T) {
 	}
 	if uint64(1)<<mode.KittyPasteEvents != 1<<42 {
 		t.Fatalf("KittyPasteEvents bit mismatch")
+	}
+	if uint64(1)<<mode.Win32Input != 1<<43 || terminalModeMask != 1<<44-1 {
+		t.Fatalf("Win32Input bit mismatch")
 	}
 }
 

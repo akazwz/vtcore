@@ -16,7 +16,7 @@ separate `oracle/` module so the main module remains pure Go without cgo.
 
 vtcore is a Go port of `libghostty-vt` from
 [Ghostty](https://github.com/ghostty-org/ghostty), pinned to commit
-`b1341f00af6736b0da3c204acfdee27f9ab80a67`. It is not affiliated with or endorsed by the Ghostty project.
+`5d1dc626f6e6ca98cf6187042837c4c6ca1996f9`. It is not affiliated with or endorsed by the Ghostty project.
 Ghostty's MIT license is in [third_party/ghostty/LICENSE](third_party/ghostty/LICENSE).
 
 The X11 color table is under the license in
@@ -24,6 +24,9 @@ The X11 color table is under the license in
 
 The blending of image pixels is ported from [Wuffs](https://github.com/google/wuffs),
 whose license is in [third_party/wuffs/LICENSE-MIT](third_party/wuffs/LICENSE-MIT).
+
+The table of the scan codes of keys is from Chromium, whose license is in
+[third_party/chromium/LICENSE](third_party/chromium/LICENSE).
 
 ## Scope
 

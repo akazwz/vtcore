@@ -1,4 +1,4 @@
-// Ported from Ghostty src/terminal/Terminal.zig at commit b1341f00af6736b0da3c204acfdee27f9ab80a67.
+// Ported from Ghostty src/terminal/Terminal.zig at commit 5d1dc626f6e6ca98cf6187042837c4c6ca1996f9.
 // Copyright (c) 2024 Mitchell Hashimoto, Ghostty contributors. MIT License, see
 // third_party/ghostty/LICENSE.
 
@@ -536,6 +536,11 @@ func (t *Terminal) EraseLine(e ansi.EraseLine, protected bool) {
 // If the whole primary screen is erased and its last row that is not blank is a
 // prompt, the contents go to the scrollback first. So the output before it is
 // kept if the user clears the screen. This needs marks of the shell.
+//
+// While a command runs, it only erases. The command did it then, and not the
+// user with ctrl+L at a prompt: clear of macOS erases the scrollback and then
+// the screen, where the prompt that it was typed at is the last row, and that
+// would go to the scrollback that was just erased.
 func (t *Terminal) EraseDisplay(e ansi.EraseDisplay, protected bool) {
 	s := t.Screen()
 	c := &s.Cursor
@@ -577,12 +582,12 @@ func (t *Terminal) EraseDisplay(e ansi.EraseDisplay, protected bool) {
 }
 
 // atPrompt reports whether the last row of the active area that is not blank is
-// a prompt.
+// a prompt, and no command runs.
 func (t *Terminal) atPrompt() bool {
 	s := t.Screen()
 	// Programs that clear the screen often do not have marks. Looking for
 	// text would be slow.
-	if !s.SemanticPrompt.Seen {
+	if !s.SemanticPrompt.Seen || s.Cursor.SemanticContent == page.SemanticOutput {
 		return false
 	}
 	bottom, ok := s.Pages.BottomRight(point.Active)

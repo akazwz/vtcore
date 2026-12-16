@@ -547,3 +547,26 @@ func TestAPCBoundaries(t *testing.T) {
 		}
 	}
 }
+
+// zig: terminal/stream.zig: stream: XTQMODKEYS query modifyOtherKeys (CSI ? 4 m)
+func TestModifyOtherKeysQuery(t *testing.T) {
+	want(t, "\x1b[?4m", "ModifyOtherKeysQuery")
+	for _, in := range []string{"?0m", "?1m", "?2m", "?4;2m", "?m"} {
+		want(t, "\x1b["+in)
+	}
+}
+
+// zig: terminal/stream.zig: stream: device status dispatch
+func TestDeviceStatusDispatch(t *testing.T) {
+	status := func(in string, r report.StatusRequest, id int) {
+		want(t, in, fmt.Sprint("DeviceStatus ", r, " ", id))
+	}
+	status("\x1b[5n", report.OperatingStatus, 0)
+	status("\x1b[?26n", report.KeyboardStatus, 0)
+	status("\x1b[?63;123n", report.MemoryChecksum, 123)
+	status("\x1b[?63n", report.MemoryChecksum, 0)
+	// Only this one has an ID.
+	for _, in := range []string{"?26;1n", "?63;1;2n", "n", "?64n"} {
+		want(t, "\x1b["+in)
+	}
+}

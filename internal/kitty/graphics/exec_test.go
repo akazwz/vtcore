@@ -111,6 +111,64 @@ func TestExecDeleteAborts(t *testing.T) {
 	is(t, tm.images[1].Data.Len(), 6)
 }
 
+// limited returns a terminal whose images can have 8 bytes.
+func limited(t *testing.T) *term {
+	tm := newTerm(t, 5, 5)
+	tm.SetLimit(tm.l, 8)
+	return tm
+}
+
+const noMemory = "ENOMEM: out of memory"
+
+// zig: terminal/kitty/graphics_exec.zig: kittygfx chunked load past the storage limit is abandoned
+func TestExecChunksPastLimit(t *testing.T) {
+	tm := limited(t)
+	tm.none("a=t,f=24,s=1,v=3,i=1,m=1;AAAA", "m=1;AAAA")
+	is(t, len(tm.loading.data), 6)
+	tm.fails("m=1;AAAA", noMemory)
+	expect(t, tm.loading == nil)
+	tm.counts(0, 0)
+}
+
+// zig: terminal/kitty/graphics_exec.zig: kittygfx chunked animation frame past the storage limit is abandoned
+func TestExecFrameChunksPastLimit(t *testing.T) {
+	tm := limited(t)
+	tm.ok("a=t,f=24,s=1,v=1,i=1;AAAA")
+	tm.none("a=f,f=24,s=1,v=1,i=1,m=1;AAAA")
+	expect(t, tm.loading != nil)
+	tm.fails("m=1;AAAAAAAAAAAA", noMemory)
+	expect(t, tm.loading == nil)
+	tm.counts(1, 0)
+}
+
+// zig: terminal/kitty/graphics_exec.zig: kittygfx first chunk past the storage limit is rejected
+func TestExecFirstChunkPastLimit(t *testing.T) {
+	tm := limited(t)
+	tm.fails("a=t,f=24,s=1,v=3,i=1,m=1;AAAAAAAAAAAA", noMemory)
+	expect(t, tm.loading == nil)
+	tm.counts(0, 0)
+}
+
+// zig: terminal/kitty/graphics_exec.zig: kittygfx first animation frame chunk past the storage limit is rejected
+func TestExecFirstFrameChunkPastLimit(t *testing.T) {
+	tm := limited(t)
+	tm.ok("a=t,f=24,s=1,v=1,i=1;AAAA")
+	tm.fails("a=f,f=24,s=1,v=1,i=1,m=1;AAAAAAAAAAAA", noMemory)
+	expect(t, tm.loading == nil)
+	tm.counts(1, 0)
+}
+
+// zig: terminal/kitty/graphics_exec.zig: kittygfx replacing chunked load past the storage limit is abandoned
+func TestExecReplacingChunksPastLimit(t *testing.T) {
+	tm := limited(t)
+	tm.ok("a=t,f=24,s=1,v=1,i=1;AAAA")
+	tm.none("a=t,f=24,s=1,v=3,i=1,m=1;AAAA")
+	tm.counts(1, 0)
+	tm.fails("m=1;AAAAAAAA", noMemory)
+	expect(t, tm.loading == nil)
+	tm.counts(0, 0)
+}
+
 func (t *term) file(data ...byte) string {
 	t.Limits.File = true
 	return base64.StdEncoding.EncodeToString([]byte(file(t.t, "image.data", data)))
@@ -746,6 +804,7 @@ func TestExecReplacedOnError(t *testing.T) {
 
 func TestExecChunkTooLarge(t *testing.T) {
 	tm := newTerm(t, 5, 5)
+	tm.SetLimit(tm.l, 2*maxSize) // else the limit of the storage is first
 	tm.ok(red)
 	tm.none("f=24,s=1,v=2,i=1,m=1;AAAA")
 	// The memory is never touched.
@@ -1000,4 +1059,13 @@ func TestExecPNG(t *testing.T) {
 	tm.SetLimit(tm.l, 0)
 	tm.SetLimit(tm.l, 1<<20)
 	tm.ok("a=q,f=100,i=1;" + b)
+}
+
+// A first chunk past the limit deletes the image that it would replace, as any
+// load that fails does.
+func TestExecFirstChunkPastLimitDeletesReplaced(t *testing.T) {
+	tm := limited(t)
+	tm.ok("a=t,f=24,s=1,v=1,i=1;AAAA")
+	tm.fails("a=t,f=24,s=1,v=3,i=1,m=1;AAAAAAAAAAAA", noMemory)
+	tm.counts(0, 0)
 }

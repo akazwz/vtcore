@@ -1,4 +1,4 @@
-// Ported from Ghostty src/terminal/modes.zig at commit b1341f00af6736b0da3c204acfdee27f9ab80a67.
+// Ported from Ghostty src/terminal/modes.zig at commit 5d1dc626f6e6ca98cf6187042837c4c6ca1996f9.
 // Copyright (c) 2024 Mitchell Hashimoto, Ghostty contributors. MIT License, see
 // third_party/ghostty/LICENSE.
 
@@ -63,6 +63,10 @@ const (
 	// KittyPasteEvents makes a paste by the user send a list of types with a
 	// one-time password as OSC 5522, instead of the text.
 	KittyPasteEvents
+
+	// Win32Input is win32-input-mode: keys are sent as Windows key records. It
+	// changes nothing here, the embedder decides how to encode keys.
+	Win32Input
 
 	count
 )
@@ -134,6 +138,7 @@ var entries = [count]entry{
 	ReportVisibility:              {2033, fixed},
 	InBandSizeReports:             {2048, 0},
 	KittyPasteEvents:              {5522, 0},
+	Win32Input:                    {9001, 0},
 }
 
 // Value returns the number of the mode.

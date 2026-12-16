@@ -1,3 +1,7 @@
+// Ported from Ghostty src/terminal/Terminal.zig at commit 5d1dc626f6e6ca98cf6187042837c4c6ca1996f9.
+// Copyright (c) 2024 Mitchell Hashimoto, Ghostty contributors. MIT License, see
+// third_party/ghostty/LICENSE.
+
 package terminal
 
 import (
@@ -11,9 +15,10 @@ import (
 	"github.com/akazwz/vtcore/internal/point"
 )
 
-// Ghostty 983d59618 (after the pinned commit): Terminal: row shift into a page
-// with a full hyperlink set. A program that prints many links and moves rows
-// over the border of two pages made it panic.
+// A program that prints many links and moves rows over the border of two pages
+// made it panic.
+//
+// zig: terminal/Terminal.zig: Terminal: row shift into a page with a full hyperlink set
 func TestRowShiftIntoAPageWithAFullHyperlinkSet(t *testing.T) {
 	for _, c := range []struct {
 		name, seq string
@@ -147,7 +152,7 @@ func countLinks(l *pagelist.List) (n int) {
 	return n
 }
 
-// Ghostty f042126a6: Terminal: OSC133A at x=0 ends a wide char wrap above it
+// zig: terminal/Terminal.zig: Terminal: OSC133A at x=0 ends a wide char wrap above it
 func TestPromptAtTheLeftEdgeEndsAWideCharWrapAboveIt(t *testing.T) {
 	tm := newTerm(t, 12, 5)
 	feed(tm, "0123456789a中\r\x1b]133;A\x07")
@@ -157,10 +162,19 @@ func TestPromptAtTheLeftEdgeEndsAWideCharWrapAboveIt(t *testing.T) {
 	expectEq(t, above.Cell().Wide(), page.Narrow)
 }
 
-// Ghostty f042126a6: Terminal: OSC133P at x=0 keeps a wrapped prompt's wrap
+// zig: terminal/Terminal.zig: Terminal: OSC133P at x=0 keeps a wrapped prompt's wrap
 func TestPromptPartAtTheLeftEdgeKeepsTheWrap(t *testing.T) {
 	tm := newTerm(t, 12, 5)
 	feed(tm, "\x1b]133;A;redraw=0\x070123456789abcdef\r\x1b]133;P;k=i\x07cdef")
 	noErr(t, tm.Resize(Resize{Cols: 20, Rows: 5}))
 	expectEq(t, tm.PlainString(), "0123456789abcdef")
+}
+
+// zig: terminal/Terminal.zig: Terminal: resize reflow doesn't join a prompt onto the row above
+func TestResizeReflowDoesntJoinAPromptOntoTheRowAbove(t *testing.T) {
+	// The shell clears a row that output wrapped onto and starts its prompt there.
+	tm := newTerm(t, 12, 5)
+	feed(tm, "0123456789abcdef\r\x1b[K\x1b]133;A;redraw=0\x07$ \x1b]133;B\x07ls")
+	noErr(t, tm.Resize(Resize{Cols: 20, Rows: 5}))
+	expectEq(t, tm.PlainString(), "0123456789ab\n$ ls")
 }

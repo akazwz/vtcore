@@ -1,4 +1,4 @@
-// Ported from Ghostty src/terminal/SelectionGesture.zig at commit b1341f00af6736b0da3c204acfdee27f9ab80a67.
+// Ported from Ghostty src/terminal/SelectionGesture.zig at commit 5d1dc626f6e6ca98cf6187042837c4c6ca1996f9.
 // Copyright (c) 2024 Mitchell Hashimoto, Ghostty contributors. MIT License, see
 // third_party/ghostty/LICENSE.
 
@@ -349,7 +349,7 @@ func TestPressReturnsStandardClickSelections(t *testing.T) {
 	expectSel(t, sel, ok, screen.NewSelection(testPin(t, tm, 0, 0), testPin(t, tm, 4, 0), false))
 
 	sel, ok = g.Press(tm, ev)
-	expectSel(t, sel, ok, screen.NewSelection(testPin(t, tm, 0, 0), testPin(t, tm, 9, 0), false))
+	expectSel(t, sel, ok, screen.NewSelection(testPin(t, tm, 0, 0), testPin(t, tm, 19, 0), false))
 }
 
 // zig: terminal/SelectionGesture.zig: SelectionGesture press behaviors choose press and drag behavior
@@ -374,10 +374,10 @@ func TestPressBehaviorsChoosePressAndDragBehavior(t *testing.T) {
 	if g.behavior != Line {
 		t.Fatalf("behavior = %v, want Line", g.behavior)
 	}
-	expectSel(t, sel, ok, screen.NewSelection(testPin(t, tm, 0, 0), testPin(t, tm, 9, 0), false))
+	expectSel(t, sel, ok, screen.NewSelection(testPin(t, tm, 0, 0), testPin(t, tm, 19, 0), false))
 
 	dragSel, ok := g.Drag(tm, testDrag(t, tm, 2, 2, 20, 50))
-	expectSel(t, dragSel, ok, screen.NewSelection(testPin(t, tm, 0, 0), testPin(t, tm, 9, 2), false))
+	expectSel(t, dragSel, ok, screen.NewSelection(testPin(t, tm, 0, 0), testPin(t, tm, 19, 2), false))
 }
 
 // zig: terminal/SelectionGesture.zig: SelectionGesture output behavior selects and drags semantic output
@@ -829,7 +829,7 @@ func TestTripleClickDragSelectsByLine(t *testing.T) {
 	g.Press(tm, testPress(t, tm, 1, 0, ts))
 
 	sel, ok := g.Drag(tm, testDrag(t, tm, 2, 2, 20, 50))
-	expectSel(t, sel, ok, screen.NewSelection(testPin(t, tm, 0, 0), testPin(t, tm, 9, 2), false))
+	expectSel(t, sel, ok, screen.NewSelection(testPin(t, tm, 0, 0), testPin(t, tm, 19, 2), false))
 }
 
 // zig: terminal/SelectionGesture.zig: SelectionGesture triple-click drag selects by line backwards
@@ -846,7 +846,30 @@ func TestTripleClickDragSelectsByLineBackwards(t *testing.T) {
 	g.Press(tm, testPress(t, tm, 2, 2, ts))
 
 	sel, ok := g.Drag(tm, testDrag(t, tm, 1, 0, 10, 50))
-	expectSel(t, sel, ok, screen.NewSelection(testPin(t, tm, 0, 0), testPin(t, tm, 9, 2), false))
+	expectSel(t, sel, ok, screen.NewSelection(testPin(t, tm, 0, 0), testPin(t, tm, 19, 2), false))
+}
+
+// zig: terminal/SelectionGesture.zig: SelectionGesture triple-click keeps indentation
+func TestTripleClickKeepsIndentation(t *testing.T) {
+	tm := newTerm(t, 20, 5)
+	printStr(t, tm, "    let x = 1;\n        y();")
+
+	var g Selection
+	defer g.Reset(tm)
+
+	ts := time.Now()
+	g.Press(tm, testPress(t, tm, 6, 0, ts))
+	g.Press(tm, testPress(t, tm, 6, 0, ts))
+	sel, ok := g.Press(tm, testPress(t, tm, 6, 0, ts))
+	expectSel(t, sel, ok, screen.NewSelection(testPin(t, tm, 0, 0), testPin(t, tm, 19, 0), false))
+
+	sel, ok = g.Drag(tm, testDrag(t, tm, 2, 1, 20, 50))
+	if !ok {
+		t.Fatal("no selection")
+	}
+	if got := tm.Screen().SelectionString(sel, true, nil); got != "    let x = 1;\n        y();" {
+		t.Fatalf("got %q", got)
+	}
 }
 
 // zig: terminal/SelectionGesture.zig: SelectionGesture triple-click drag extends selection through blank line

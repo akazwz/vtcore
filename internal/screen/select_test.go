@@ -1,4 +1,4 @@
-// Ported from Ghostty src/terminal/Screen.zig at commit b1341f00af6736b0da3c204acfdee27f9ab80a67.
+// Ported from Ghostty src/terminal/Screen.zig at commit 5d1dc626f6e6ca98cf6187042837c4c6ca1996f9.
 // Copyright (c) 2024 Mitchell Hashimoto, Ghostty contributors. MIT License, see
 // third_party/ghostty/LICENSE.
 
@@ -1528,6 +1528,53 @@ func TestPromptClickMoveLineLeftBasic(t *testing.T) {
 	result := s.PromptClickMove(clickPin)
 	expectEq(t, result.Left, 4)
 	expectEq(t, result.Right, 0)
+}
+
+// wideInput returns a screen with "> " as the prompt and an input, for line
+// clicks.
+func wideInput(t *testing.T, cols int, input string) (*Screen, func(x int, left, right int)) {
+	s := newScreen(t, cols, 5, 0)
+	s.SemanticPrompt.Click = SemanticClick{Kind: ClickKeys, Keys: osc.ClickLine}
+	s.CursorSetPrompt(osc.PromptInitial)
+	s.write("> ")
+	s.CursorSetInput(false)
+	s.write(input)
+	return s, func(x, left, right int) {
+		t.Helper()
+		r := s.PromptClickMove(must(s.Pages.Pin(point.Active.At(x, 0))))
+		expectEq(t, r.Left, left)
+		expectEq(t, r.Right, right)
+	}
+}
+
+// zig: terminal/Screen.zig: Screen: promptClickMove line left over wide character
+func TestPromptClickMoveLineLeftOverWideCharacter(t *testing.T) {
+	// The wide character is in the columns 3 and 4.
+	s, click := wideInput(t, 20, "a漢b")
+	expectEq(t, s.Cursor.X, 6)
+	click(2, 3, 0)
+	click(3, 2, 0)
+	click(4, 2, 0)
+}
+
+// zig: terminal/Screen.zig: Screen: promptClickMove line right over wide character
+func TestPromptClickMoveLineRightOverWideCharacter(t *testing.T) {
+	s, click := wideInput(t, 20, "a漢b")
+	s.CursorAbsolute(2, 0)
+	click(5, 0, 2)
+	click(3, 0, 1)
+	click(4, 0, 1)
+}
+
+// zig: terminal/Screen.zig: Screen: promptClickMove line over wide character wrapped by a spacer
+func TestPromptClickMoveLineOverWideCharacterWrappedByASpacer(t *testing.T) {
+	// The wide character does not fit in column 5.
+	s, click := wideInput(t, 6, "abc漢d")
+	expectEq(t, s.Cursor.Y, 1)
+	expectEq(t, s.Cursor.X, 3)
+	click(2, 5, 0)
+	s.CursorAbsolute(2, 0)
+	click(5, 0, 3)
 }
 
 // zig: terminal/Screen.zig: Screen: promptClickMove line left skips non-input cells

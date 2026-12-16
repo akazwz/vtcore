@@ -29,7 +29,7 @@ import (
 	"strings"
 )
 
-const commit = "b1341f00af6736b0da3c204acfdee27f9ab80a67"
+const commit = "5d1dc626f6e6ca98cf6187042837c4c6ca1996f9"
 
 // scope are the files and directories that are ported or looked at, relative
 // to src.
@@ -37,7 +37,7 @@ var scope = []string{
 	"terminal", "unicode", "simd", "lib/parse_int.zig", "os/string_encoding.zig",
 	"input/key.zig", "input/key_encode.zig", "input/key_mods.zig",
 	"input/function_keys.zig", "input/kitty.zig", "input/mouse.zig",
-	"input/mouse_encode.zig", "input/paste.zig",
+	"input/mouse_encode.zig", "input/paste.zig", "input/win32.zig", "input/keycodes.zig",
 	"font/opentype/glyf.zig", "font/Glyph.zig",
 }
 

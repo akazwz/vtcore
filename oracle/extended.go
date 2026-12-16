@@ -14,6 +14,8 @@ static GhosttyResult oracle_encode_key(
     uint32_t unshifted_cp,
     const char* utf8,
     size_t utf8_len,
+    bool win32_input,
+    GhosttyKeyEventWin32 win32,
     uint8_t* out_buf,
     size_t out_cap,
     size_t* out_written
@@ -41,6 +43,13 @@ static GhosttyResult oracle_encode_key(
     if (utf8_len > 0) {
         GhosttyString s = { .ptr = (const uint8_t*)utf8, .len = utf8_len };
         ghostty_key_event_set_utf8(ev, s);
+    }
+    r = ghostty_key_encoder_set(enc, GHOSTTY_KEY_ENCODER_OPT_WIN32_INPUT, &win32_input);
+    if (r == GHOSTTY_SUCCESS) r = ghostty_key_event_set_win32(ev, win32);
+    if (r != GHOSTTY_SUCCESS) {
+        ghostty_key_event_free(ev);
+        ghostty_key_encoder_free(enc);
+        return r;
     }
 
     r = ghostty_key_encoder_encode(enc, ev, out_buf, out_cap, out_written);
@@ -227,7 +236,7 @@ func cKeyAction(a vtcore.KeyAction) C.GhosttyKeyAction {
 	}
 }
 
-func (g *Ghostty) EncodeKey(ev vtcore.KeyEvent) ([]byte, error) {
+func (g *Ghostty) EncodeKey(ev vtcore.KeyEvent, win32Input bool) ([]byte, error) {
 	var buf [256]byte
 	var written C.size_t
 	var utf8Ptr *C.char
@@ -243,6 +252,14 @@ func (g *Ghostty) EncodeKey(ev vtcore.KeyEvent) ([]byte, error) {
 		C.uint32_t(ev.UnshiftedCodepoint),
 		utf8Ptr,
 		C.size_t(len(ev.UTF8)),
+		C.bool(win32Input),
+		C.GhosttyKeyEventWin32{
+			virtual_key:      C.uint16_t(ev.Win32.VirtualKey),
+			scan_code:        C.uint16_t(ev.Win32.ScanCode),
+			extended:         C.bool(ev.Win32.Extended),
+			has_unicode_char: C.bool(ev.Win32.HasUnicodeChar),
+			unicode_char:     C.uint16_t(ev.Win32.UnicodeChar),
+		},
 		(*C.uint8_t)(unsafe.Pointer(&buf[0])),
 		C.size_t(len(buf)),
 		&written,

@@ -1,4 +1,4 @@
-// Ported from Ghostty src/input/key_encode.zig at commit b1341f00af6736b0da3c204acfdee27f9ab80a67.
+// Ported from Ghostty src/input/key_encode.zig at commit 5d1dc626f6e6ca98cf6187042837c4c6ca1996f9.
 // Copyright (c) 2024 Mitchell Hashimoto, Ghostty contributors. MIT License, see
 // third_party/ghostty/LICENSE.
 
@@ -6,6 +6,7 @@ package input
 
 import (
 	"strconv"
+	"unicode/utf16"
 	"unicode/utf8"
 
 	"github.com/akazwz/vtcore/internal/kitty"
@@ -34,10 +35,18 @@ type KeyOptions struct {
 	MacOS bool
 	// OptionAsAlt is which option keys are alt, if MacOS is set.
 	OptionAsAlt OptionAsAlt
+
+	// Win32Input makes a record of win32-input-mode of every event. The Kitty
+	// protocol takes precedence, as in Windows Terminal: ConPTY keeps the mode
+	// 9001 set for the life of the console, and a program could never use that
+	// protocol otherwise.
+	Win32Input bool
 }
 
-// KeyOptionsFrom are the options of the state of t. MacOS and OptionAsAlt
-// are not part of it, the caller sets them.
+// KeyOptionsFrom are the options of the state of t. MacOS, OptionAsAlt and
+// Win32Input are not part of it, the caller sets them. The mode 9001 does not
+// decide Win32Input: consoles of Windows always set it, and so do some programs
+// that can not read the records.
 func KeyOptionsFrom(t *terminal.Terminal) KeyOptions {
 	return KeyOptions{
 		AltEscPrefix:            t.Modes.Get(mode.AltEscPrefix),
@@ -51,13 +60,63 @@ func KeyOptionsFrom(t *terminal.Terminal) KeyOptions {
 }
 
 // AppendKey appends what the key event sends to the program: in the Kitty
-// format if the program asked for it, in the legacy formats otherwise.
-// Many events send nothing.
+// format if the program asked for it, as a record of Windows if the options say
+// so, in the legacy formats otherwise. Many events send nothing.
 func AppendKey(b []byte, e KeyEvent, o KeyOptions) []byte {
-	if o.KittyFlags != 0 {
+	switch {
+	case o.KittyFlags != 0:
 		return appendKitty(b, e, o)
+	case o.Win32Input:
+		return appendWin32(b, e, o)
 	}
 	return appendLegacy(b, e, o)
+}
+
+// appendWin32 encodes for win32-input-mode: every press, repeat and release is a
+// record, CSI Vk ; Sc ; Uc ; Kd ; Cs ; Rc _. The console host does not make
+// releases on its own.
+func appendWin32(b []byte, e KeyEvent, o KeyOptions) []byte {
+	// The input method has the keys while it composes.
+	if e.Composing {
+		return b
+	}
+
+	// Composed text is sent as it is, and so is that of a key without a
+	// virtual key code.
+	if e.Action != Release && e.UTF8 != "" && !isKeyText(e) {
+		return append(b, e.UTF8...)
+	}
+	r, ok := newWin32Record(e, o)
+	if !ok {
+		if e.Action != Release {
+			b = append(b, e.UTF8...)
+		}
+		return b
+	}
+
+	// A character that needs two UTF-16 code units is two records for a press,
+	// as Windows does it, and none for a release.
+	switch {
+	case r.char <= 0xFFFF:
+		return r.append(b, uint16(r.char))
+	case r.down:
+		hi, lo := utf16.EncodeRune(rune(r.char))
+		return r.append(r.append(b, uint16(hi)), uint16(lo))
+	}
+	return r.append(b, 0)
+}
+
+func (r win32Record) append(b []byte, unit uint16) []byte {
+	down := uint16(0)
+	if r.down {
+		down = 1
+	}
+	b = append(b, "\x1b["...)
+	for _, v := range [5]uint16{uint16(r.vk), uint16(r.sc), unit, down, uint16(r.state)} {
+		b = strconv.AppendUint(b, uint64(v), 10)
+		b = append(b, ';')
+	}
+	return append(b, "1_"...)
 }
 
 // appendKitty encodes in the Kitty keyboard protocol.

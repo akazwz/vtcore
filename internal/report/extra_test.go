@@ -14,6 +14,9 @@ func TestAttributes(t *testing.T) {
 func TestParseStatusRequest(t *testing.T) {
 	want := map[[2]uint16]StatusRequest{
 		{5, 0}: OperatingStatus, {6, 0}: CursorPosition, {6, 1}: CursorPositionExtended,
+		{15, 1}: PrinterStatus, {25, 1}: UDKStatus, {26, 1}: KeyboardStatus,
+		{55, 1}: LocatorStatus, {56, 1}: LocatorType, {62, 1}: MacroSpace,
+		{63, 1}: MemoryChecksum, {75, 1}: DataIntegrity, {85, 1}: MultipleSessions,
 		{996, 1}: ColorSchemeStatus, {998, 1}: VisibilityStatus,
 	}
 	for v := range 1 << 16 {

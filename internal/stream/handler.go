@@ -1,4 +1,4 @@
-// Ported from Ghostty src/terminal/stream.zig at commit b1341f00af6736b0da3c204acfdee27f9ab80a67.
+// Ported from Ghostty src/terminal/stream.zig at commit 5d1dc626f6e6ca98cf6187042837c4c6ca1996f9.
 // Copyright (c) 2024 Mitchell Hashimoto, Ghostty contributors. MIT License, see
 // third_party/ghostty/LICENSE.
 
@@ -91,6 +91,8 @@ type Handler interface {
 	RequestMode(m mode.Mode)
 	RequestUnknownMode(m mode.Tag)
 	ModifyKeyFormat(f ansi.ModifyKeyFormat)
+	// ModifyOtherKeysQuery is XTQMODKEYS for modifyOtherKeys.
+	ModifyOtherKeysQuery()
 	MouseShiftCapture(v bool)
 	ProtectedMode(m ansi.ProtectedMode)
 	ActiveStatusDisplay(d ansi.StatusDisplay)
@@ -112,7 +114,9 @@ type Handler interface {
 	ResizeWindow(rows, cols uint16)
 	XTVersion()
 	DeviceAttributes(r report.DARequest)
-	DeviceStatus(r report.StatusRequest)
+	// DeviceStatus has the ID to repeat in the reply to MemoryChecksum. It is 0
+	// for others.
+	DeviceStatus(r report.StatusRequest, id uint16)
 	RequestChecksum(r report.ChecksumRequest)
 	ChecksumExtension(f report.ChecksumFlags)
 
@@ -246,6 +250,7 @@ func (Nop) RestoreMode(mode.Mode)                                {}
 func (Nop) RequestMode(mode.Mode)                                {}
 func (Nop) RequestUnknownMode(mode.Tag)                          {}
 func (Nop) ModifyKeyFormat(ansi.ModifyKeyFormat)                 {}
+func (Nop) ModifyOtherKeysQuery()                                {}
 func (Nop) MouseShiftCapture(bool)                               {}
 func (Nop) ProtectedMode(ansi.ProtectedMode)                     {}
 func (Nop) ActiveStatusDisplay(ansi.StatusDisplay)               {}
@@ -259,7 +264,7 @@ func (Nop) TitlePop(uint16)                                      {}
 func (Nop) ResizeWindow(uint16, uint16)                          {}
 func (Nop) XTVersion()                                           {}
 func (Nop) DeviceAttributes(report.DARequest)                    {}
-func (Nop) DeviceStatus(report.StatusRequest)                    {}
+func (Nop) DeviceStatus(report.StatusRequest, uint16)            {}
 func (Nop) RequestChecksum(report.ChecksumRequest)               {}
 func (Nop) ChecksumExtension(report.ChecksumFlags)               {}
 func (Nop) KittyKeyboardQuery()                                  {}

@@ -1,4 +1,4 @@
-// Ported from Ghostty src/input/key.zig at commit b1341f00af6736b0da3c204acfdee27f9ab80a67.
+// Ported from Ghostty src/input/key.zig at commit 5d1dc626f6e6ca98cf6187042837c4c6ca1996f9.
 // Copyright (c) 2024 Mitchell Hashimoto, Ghostty contributors. MIT License, see
 // third_party/ghostty/LICENSE.
 
@@ -30,6 +30,9 @@ type KeyEvent struct {
 	// UnshiftedCodepoint is the codepoint of the key without shift: 'a'
 	// for shift+a. 0 if unknown.
 	UnshiftedCodepoint uint32
+	// Win32 is what Windows said about the key, for win32-input-mode. It is
+	// optional.
+	Win32 Win32Key
 }
 
 // EffectiveMods are the modifiers that were not used to produce the text.

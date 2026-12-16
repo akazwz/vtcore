@@ -1,3 +1,7 @@
+// Ported from Ghostty src/terminal/PageList.zig at commit 5d1dc626f6e6ca98cf6187042837c4c6ca1996f9.
+// Copyright (c) 2024 Mitchell Hashimoto, Ghostty contributors. MIT License, see
+// third_party/ghostty/LICENSE.
+
 package pagelist
 
 import (
@@ -8,8 +12,7 @@ import (
 	"github.com/akazwz/vtcore/internal/point"
 )
 
-// These are tests of Ghostty for problems fixed after the pinned commit. An
-// allocation of graphemes or strings does not span two words of the bitmap, so
+// An allocation of graphemes or strings does not span two words of the bitmap, so
 // what fits in a page may not fit when it is copied in another order.
 
 var marks = slices.Repeat([]uint32{0x301}, 64)
@@ -56,7 +59,7 @@ func expectPacked(t *testing.T, s *List) {
 	}
 }
 
-// Ghostty 83a98fa82: PageList increaseCapacity when graphemes pack worse in row order
+// zig: terminal/PageList.zig: PageList increaseCapacity when graphemes pack worse in row order
 func TestIncreaseCapacityWhenGraphemesPackWorseInRowOrder(t *testing.T) {
 	s := packedList(t)
 	before := s.pages.first.Page().Capacity().Styles
@@ -65,7 +68,7 @@ func TestIncreaseCapacityWhenGraphemesPackWorseInRowOrder(t *testing.T) {
 	expectPacked(t, s)
 }
 
-// Ghostty 6127d17b6: PageList resize (no reflow) more cols when graphemes pack worse in row order
+// zig: terminal/PageList.zig: PageList resize (no reflow) more cols when graphemes pack worse in row order
 func TestResizeNoReflowMoreColsWhenGraphemesPackWorseInRowOrder(t *testing.T) {
 	s := packedList(t)
 	expect(t, s.pages.first.Page().Capacity().Cols < 300)
@@ -76,7 +79,7 @@ func TestResizeNoReflowMoreColsWhenGraphemesPackWorseInRowOrder(t *testing.T) {
 	expectPacked(t, s)
 }
 
-// Ghostty 6127d17b6: PageList resize (no reflow) more cols when a later row fails to clone
+// zig: terminal/PageList.zig: PageList resize (no reflow) more cols when a later row fails to clone
 func TestResizeNoReflowMoreColsWhenALaterRowFailsToClone(t *testing.T) {
 	s := newList(t, Options{Cols: 10, Rows: 2, MaxSize: new(0)})
 	n := growGraphemes(t, s, s.pages.first, 2048)
@@ -153,7 +156,7 @@ func setLink(t *testing.T, pg *page.Page, x, y int, cp uint32, n int) {
 	noErr(t, pg.SetHyperlink(row, x, id))
 }
 
-// Ghostty 80d7a77c4: PageList resize reflow grapheme cell whose hyperlink is out of space
+// zig: terminal/PageList.zig: PageList resize reflow grapheme cell whose hyperlink is out of space
 func TestResizeReflowGraphemeCellWhoseHyperlinkIsOutOfSpace(t *testing.T) {
 	s := newList(t, Options{Cols: 2, Rows: 10, MaxSize: new(0)})
 	secondPage(t, s, 1)
@@ -172,7 +175,7 @@ func TestResizeReflowGraphemeCellWhoseHyperlinkIsOutOfSpace(t *testing.T) {
 	noErr(t, p.Node.Page().VerifyIntegrity())
 }
 
-// Ghostty 9f5ca9111: PageList resize reflow moves a joined row that outgrew its source page
+// zig: terminal/PageList.zig: PageList resize reflow moves a joined row that outgrew its source page
 func TestResizeReflowMovesAJoinedRowThatOutgrewItsSourcePage(t *testing.T) {
 	s := newList(t, Options{Cols: 200, Rows: 10, MaxSize: new(0)})
 	secondPage(t, s, 1)
@@ -201,7 +204,7 @@ func TestResizeReflowMovesAJoinedRowThatOutgrewItsSourcePage(t *testing.T) {
 	expect(t, p.Cell().Hyperlink())
 }
 
-// Ghostty cc975a401: PageList resize reflow moves a row that packs worse on its own
+// zig: terminal/PageList.zig: PageList resize reflow moves a row that packs worse on its own
 func TestResizeReflowMovesARowThatPacksWorseOnItsOwn(t *testing.T) {
 	s := newList(t, Options{Cols: 24, Rows: 10, MaxSize: new(0)})
 	secondPage(t, s, 2)
@@ -237,4 +240,16 @@ func TestSplitKeepsDirty(t *testing.T) {
 	s.pages.first.Page().Dirty = true
 	noErr(t, s.Split(Pin{Node: s.pages.first, Y: 2}))
 	expect(t, s.pages.first.Page().Dirty && s.pages.last.Page().Dirty)
+}
+
+// zig: terminal/PageList.zig: PageList split keeps the page dirty flag
+func TestSplitKeepsThePageDirtyFlag(t *testing.T) {
+	// All rows of a dirty page are dirty, also the ones that move to the new one.
+	for _, dirty := range []bool{false, true} {
+		s := newList(t, Options{Cols: 10, Rows: 10, MaxSize: new(0)})
+		s.First().Page().Dirty = dirty
+		noErr(t, s.Split(Pin{Node: s.First(), Y: 5}))
+		expectEq(t, s.First().Page().Dirty, dirty)
+		expectEq(t, s.First().Next().Page().Dirty, dirty)
+	}
 }

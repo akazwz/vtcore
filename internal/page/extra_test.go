@@ -181,21 +181,27 @@ func TestFitRowsNotOne(t *testing.T) {
 	eq(t, NewLayout(f).TotalSize, 4096)
 }
 
-// The source reads past the bitmap if the last word is free and more is
-// needed, see docs/port.md.
+// Every span needs chunks of a word after the last one.
+//
+// zig: terminal/bitmap_allocator.zig: findFreeChunks larger than 64 chunks past the end
 func TestFindFreeChunksPastEnd(t *testing.T) {
 	for _, c := range []struct {
 		bitmaps []uint64
 		n       int
 	}{
+		{[]uint64{1<<54 - 1}, 65},
 		{[]uint64{0}, 65},
 		{[]uint64{0}, 128},
 		{[]uint64{0, 0}, 129},
+		{[]uint64{0, 0}, 192},
+		{[]uint64{1<<54 - 1, 0}, 75},
 		{[]uint64{0xFF, 0}, 121},
 		{[]uint64{0, 1 << 62}, 65 + 64},
 	} {
+		before := slices.Clone(c.bitmaps)
 		_, found := findFreeChunks(c.bitmaps, c.n)
 		eq(t, found, false)
+		ok(t, slices.Equal(c.bitmaps, before))
 	}
 
 	p := newPage(10, 10)

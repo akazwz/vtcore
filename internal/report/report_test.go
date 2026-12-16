@@ -106,3 +106,19 @@ func TestChecksumEncode(t *testing.T) {
 	eq(t, string(ChecksumRequest{ID: 65535}.Append(nil, 0xFFFF)), "\x1bP65535!~FFFF\x1b\\")
 	eq(t, string(ChecksumRequest{ID: 1}.Append(nil, 0x1A)), "\x1bP1!~001A\x1b\\")
 }
+
+// zig: terminal/device_status.zig: encode keyboard report follows conformance level
+func TestKeyboard(t *testing.T) {
+	for level, want := range map[ConformanceLevel]string{
+		VT100: "\x1b[?27;0n", VT220: "\x1b[?27;0n", VT320: "\x1b[?27;0;0n",
+		VT420: "\x1b[?27;0;0;0n", VT520: "\x1b[?27;0;0;0n",
+	} {
+		eq(t, string(AppendKeyboard(nil, level)), want)
+	}
+}
+
+// zig: terminal/device_status.zig: encode memory checksum report
+func TestMemoryChecksum(t *testing.T) {
+	eq(t, string(AppendMemoryChecksum(nil, 123)), "\x1bP123!~0000\x1b\\")
+	eq(t, string(AppendMemoryChecksum(nil, 65535)), "\x1bP65535!~0000\x1b\\")
+}

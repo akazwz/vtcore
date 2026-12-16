@@ -195,6 +195,9 @@ func (s *Screen) write(text string) {
 				link()
 				s.wrap()
 				c.Row().SetBlank(false)
+				if c.SemanticContent != page.SemanticOutput {
+					c.Row().SetSemanticPrompt(page.PromptContinuation)
+				}
 			}
 			put(cp, page.WideChar, true)
 			link()

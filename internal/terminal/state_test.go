@@ -860,8 +860,8 @@ func TestResizePromptRedrawClearsPromptsThatReflowSplitsOrJoins(t *testing.T) {
 		{oneLine, 30, 8, "out", 7, 1},
 		{oneLine, 30, 40, "out", 20, 1},
 		{bash, 12, 6, "out\nfirst", 5, 2},
-		// These are the expectations of Ghostty ee9525019, which is after the
-		// pinned commit: the whole line of the cursor is drawn again.
+		// The whole line of the cursor is drawn again, and not the output and the
+		// command around it.
 		{bashWrapped, 12, 11, "out\nfirst", 3, 3},
 		{bashWrapped, 12, 20, "out\nfirst", 3, 3},
 		{bashWrapped, 12, 6, "out\nfirst", 3, 3},

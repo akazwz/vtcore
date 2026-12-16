@@ -1,5 +1,5 @@
 // Ported from Ghostty src/unicode/{main,props_uucode}.zig and
-// src/simd/codepoint_width.zig at commit b1341f00af6736b0da3c204acfdee27f9ab80a67.
+// src/simd/codepoint_width.zig at commit 5d1dc626f6e6ca98cf6187042837c4c6ca1996f9.
 // Copyright (c) 2024 Mitchell Hashimoto, Ghostty contributors. MIT License, see
 // third_party/ghostty/LICENSE.
 

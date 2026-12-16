@@ -421,7 +421,7 @@ func TestDECRQSS(t *testing.T) {
 
 	// Nothing is kept of a request that is too long.
 	h.asks("\x1b[0;53m")
-	h.asks("\x1bP$qfoo\x1b\\")
+	h.asks("\x1bP$qfoob\x1b\\")
 	h.ok()
 	h.asks("\x1bP$qm\x1b\\", "\x1bP1$r0;53m\x1b\\")
 
@@ -432,6 +432,9 @@ func TestDECRQSS(t *testing.T) {
 	h.asks("\x1b[?69h\x1b[2;5s\x1bP$qs\x1b\\", "\x1bP1$r2;5s\x1b\\")
 	h.asks("\x1b[5 q\x1bP$q q\x1b\\", "\x1bP1$r5 q\x1b\\")
 	h.asks("\x1b[2 q\x1bP$q q\x1b\\", "\x1bP1$r2 q\x1b\\")
+	h.asks("\x1bP$q>4m\x1b\\", "\x1bP1$r>4;1m\x1b\\")
+	h.asks("\x1b[>4;2m\x1bP$q>4m\x1b\\", "\x1bP1$r>4;2m\x1b\\")
+	h.asks("\x1bP$q>1m\x1b\\", "\x1bP0$r\x1b\\")
 }
 
 // zig: terminal/stream_terminal.zig: DECRQSS without write effect is ignored
@@ -1034,6 +1037,15 @@ func TestTitleCanceled(t *testing.T) {
 	expectEq(t, n, 2)
 }
 
+// zig: terminal/stream_terminal.zig: modifyOtherKeys query XTQMODKEYS
+// zig: terminal/Terminal.zig: Terminal: modifyOtherKeysReport
+func TestModifyOtherKeysQuery(t *testing.T) {
+	h := newPTY(t, 80, 24)
+	h.asks("\x1b[?4m", "\x1b[>4;1m")
+	h.asks("\x1b[>4;2m\x1b[?4m", "\x1b[>4;2m")
+	h.asks("\x1b[>4m\x1b[?4m", "\x1b[>4;1m")
+}
+
 // zig: terminal/stream_terminal.zig: kitty_keyboard_query
 func TestKittyKeyboard(t *testing.T) {
 	h := newPTY(t, 80, 24)
@@ -1177,6 +1189,33 @@ func TestDeviceStatusOrigin(t *testing.T) {
 	h.asks("\x1b[?6n", "\x1b[?3;5;1R")
 }
 
+// zig: terminal/stream_terminal.zig: device status: hardware Ghostty doesn't have
+func TestDeviceStatusMissingHardware(t *testing.T) {
+	h := newPTY(t, 80, 24)
+	h.asks("\x1b[?15n", "\x1b[?13n")
+	h.asks("\x1b[?25n", "\x1b[?21n")
+	h.asks("\x1b[?55n", "\x1b[?50n")
+	h.asks("\x1b[?56n", "\x1b[?57;0n")
+	h.asks("\x1b[?62n", "\x1b[0*{")
+	h.asks("\x1b[?63;123n", "\x1bP123!~0000\x1b\\")
+	h.asks("\x1b[?75n", "\x1b[?70n")
+	h.asks("\x1b[?85n", "\x1b[?83n")
+}
+
+// zig: terminal/stream_terminal.zig: device status: keyboard follows conformance level
+func TestDeviceStatusKeyboard(t *testing.T) {
+	h := newPTY(t, 80, 24)
+	h.asks("\x1b[?26n", "\x1b[?27;0n") // the default level
+	for level, want := range map[report.ConformanceLevel]string{
+		report.VT420: "\x1b[?27;0;0;0n", report.VT320: "\x1b[?27;0;0n",
+	} {
+		h.h.Effects.DeviceAttributes = func() report.Attributes {
+			return report.Attributes{Primary: report.PrimaryDA{ConformanceLevel: level}}
+		}
+		h.asks("\x1b[?26n", want)
+	}
+}
+
 // zig: terminal/stream_terminal.zig: device status: color scheme dark
 // zig: terminal/stream_terminal.zig: device status: color scheme light
 // zig: terminal/stream_terminal.zig: device status: color scheme without callback
@@ -1208,7 +1247,7 @@ func TestVisibility(t *testing.T) {
 // zig: terminal/stream_terminal.zig: device attributes: readonly ignores
 func TestDeviceReadOnly(t *testing.T) {
 	h := newHost(t, 80, 24)
-	h.feed("\x1b[5n", "\x1b[6n", "\x1b[?996n", "\x1b[?998n", "\x1b[c", "\x1b[>c", "\x1b[=c", "Test")
+	h.feed("\x1b[5n", "\x1b[6n", "\x1b[?996n", "\x1b[?998n", "\x1b[?26n", "\x1b[?63;1n", "\x1b[?4m", "\x1b[c", "\x1b[>c", "\x1b[=c", "Test")
 	h.text("Test")
 }
 

@@ -1,4 +1,4 @@
-// Ported from Ghostty src/terminal/Screen.zig at commit b1341f00af6736b0da3c204acfdee27f9ab80a67.
+// Ported from Ghostty src/terminal/Screen.zig at commit 5d1dc626f6e6ca98cf6187042837c4c6ca1996f9.
 // Copyright (c) 2024 Mitchell Hashimoto, Ghostty contributors. MIT License, see
 // third_party/ghostty/LICENSE.
 
@@ -631,6 +631,18 @@ func TestHyperlinkReuse(t *testing.T) {
 	}
 }
 
+// zig: terminal/Screen.zig: Screen: startHyperlink URI larger than the string alloc
+func TestStartHyperlinkURILargerThanTheStringAlloc(t *testing.T) {
+	s := newScreen(t, 80, 24, 0)
+	uri := strings.Repeat("a", int(page.StdCapacity.StringBytes)+1)
+	noErr(t, s.StartHyperlink(uri, "", false))
+
+	pg := s.Cursor.Page()
+	expect(t, pg.Capacity().StringBytes > page.StdCapacity.StringBytes)
+	expectEq(t, pg.Hyperlinks.Count(), 1)
+	expectEq(t, pg.Hyperlink(s.Cursor.HyperlinkID).URI, uri)
+}
+
 // zig: terminal/Screen.zig: Screen: cursorSetHyperlink OOM + URI too large for string alloc
 func TestCursorSetHyperlinkOOMURITooLargeForStringAlloc(t *testing.T) {
 	s := newScreen(t, 80, 24, 0)
@@ -951,4 +963,64 @@ func TestSetAttributeSplitsPageOnOutOfSpaceAtMaxStyles(t *testing.T) {
 	// The page should have been split
 	expect(t, s.Cursor.Pin.Node != nodeBeforeSet || nodeBeforeSet.Next() != nil ||
 		nodeBeforeSet.Prev() != nil || s.Cursor.Pin.Node != originalNode)
+}
+
+// zig: terminal/Screen.zig: Screen clonePartialRowGrowCapacity into a page with a full style set
+func TestClonePartialRowGrowCapacityIntoAPageWithAFullStyleSet(t *testing.T) {
+	// A row with bold and italic cells in turn.
+	src := page.New(page.Capacity{Cols: 10, Rows: 1, Styles: 8})
+	flags := func(x int) page.StyleFlags { return []page.StyleFlags{page.Bold, page.Italic}[x%2] }
+	for x := range 10 {
+		row, cell := src.RowAndCell(x, 0)
+		*cell = page.NewCell(uint32('A' + x))
+		id, err := src.Styles.Add(page.Style{Flags: flags(x)})
+		noErr(t, err)
+		cell.SetStyleID(id)
+		row.SetStyled(true)
+	}
+
+	// With ten rows the page is split, and the new one has room. One row can not
+	// be split, so the styles that do not fit are lost.
+	for _, rows := range []int{10, 1} {
+		split := rows > 1
+		s := newScreen(t, 10, rows, 0)
+		s.CursorAbsolute(0, rows-1)
+		noErr(t, s.SetAttribute(sgr.Attribute{Kind: sgr.Bold}))
+		for s.Cursor.Page().Capacity().Styles < math.MaxUint16 {
+			_, err := s.IncreaseCapacity(s.Cursor.Pin.Node, pagelist.Styles)
+			noErr(t, err)
+		}
+		n := s.Cursor.Pin.Node
+		fillStyles(n.Page())
+
+		pin := s.Pages.TrackPin(pagelist.Pin{Node: n, Y: rows - 1})
+		got := s.ClonePartialRowGrowCapacity(n, pin.Y, src, src.Row(0), 0, 10)
+		expect(t, got == pin.Node)
+		expectEq(t, got != n, split)
+		nodes := 0
+		for n := s.Pages.First(); n != nil; n = n.Next() {
+			nodes++
+		}
+		expectEq(t, nodes, map[bool]int{true: 2, false: 1}[split])
+
+		// The cursor is still on its row, with its style.
+		expect(t, s.Cursor.Pin.Node == got)
+		expect(t, s.Cursor.Style.Flags&page.Bold != 0 && s.Cursor.StyleID != 0)
+		s.AssertIntegrity()
+
+		pg := got.Page()
+		noErr(t, pg.VerifyIntegrity())
+		for x := range 10 {
+			cell := pg.Cell(pg.Row(pin.Y), x)
+			expectEq(t, cell.Codepoint(), uint32('A'+x))
+			// The page has bold already, so it always fits.
+			if flags(x) == page.Italic && !split {
+				expectEq(t, cell.StyleID(), 0)
+				continue
+			}
+			expect(t, cell.StyleID() != 0)
+			expectEq(t, pg.Styles.Get(cell.StyleID()).Flags, flags(x))
+		}
+		s.Pages.UntrackPin(pin)
+	}
 }

@@ -1,11 +1,13 @@
-// Ported from Ghostty src/terminal/page.zig at commit b1341f00af6736b0da3c204acfdee27f9ab80a67.
+// Ported from Ghostty src/terminal/page.zig at commit 5d1dc626f6e6ca98cf6187042837c4c6ca1996f9.
 // Copyright (c) 2024 Mitchell Hashimoto, Ghostty contributors. MIT License, see
 // third_party/ghostty/LICENSE.
 
 package page
 
 import (
+	"fmt"
 	"math"
+	"slices"
 	"testing"
 )
 
@@ -1236,4 +1238,91 @@ func TestLayoutHyperlinks(t *testing.T) {
 	ok(t, l.meta.hyperlinkSet.totalSize > 0)
 	l = NewLayout(capacity(0, hyperlinkCellsDefault))
 	eq(t, l.meta.hyperlinkMap.capacity, 128)
+}
+
+// zig: terminal/page.zig: Page cloneRowFrom frees the link strings when the hyperlink set is full
+func TestCloneRowFreesLinkStrings(t *testing.T) {
+	p := New(Capacity{Cols: 20, Rows: 1, HyperlinkBytes: 64 * hyperlinkItemSize, HyperlinkCells: hyperlinkCellsDefault, StringBytes: 1024})
+	for x := range 20 {
+		row, _ := put(p, x, 0, 'x')
+		id := must[HyperlinkID](t)(p.InsertHyperlink(Hyperlink{Implicit: uint32(x), URI: fmt.Sprintf("https://example.com/%02d", x)}))
+		noErr(t, p.SetHyperlink(row, x, id))
+	}
+
+	// There is room for the strings, and not for the links.
+	q := New(Capacity{Cols: 20, Rows: 1, HyperlinkBytes: 16 * hyperlinkItemSize, HyperlinkCells: hyperlinkCellsDefault, StringBytes: 1024})
+	isErr(t, q.CloneRowFrom(p, q.Row(0), p.Row(0)), ErrHyperlinkSetOutOfMemory)
+	ok(t, q.Hyperlinks.Count() > 0)
+	eq(t, q.strings.used(), q.Hyperlinks.Count()*p.strings.used()/20)
+}
+
+// zig: terminal/page.zig: Page clonePartialRowFromLossy drops only what doesn't fit
+func TestClonePartialRowLossyDropsOnlyWhatDoesNotFit(t *testing.T) {
+	const cols = 20
+	const graphemeChunk = 16 // bytes
+	roomy := Capacity{
+		Cols: cols, Rows: 1, Styles: 64, HyperlinkBytes: 64 * hyperlinkItemSize,
+		HyperlinkCells: 64, StringBytes: 8192, GraphemeBytes: 64 * graphemeChunk,
+	}
+	// Each cell has its own style, link and grapheme.
+	p := New(roomy)
+	for x := range cols {
+		row, cell := put(p, x, 0, uint32('A'+x))
+		cell.SetStyleID(must[StyleID](t)(p.Styles.Add(Style{Fg: PaletteColor(uint8(x))})))
+		row.SetStyled(true)
+		id := must[HyperlinkID](t)(p.InsertHyperlink(Hyperlink{Implicit: uint32(x), URI: fmt.Sprintf("https://example.com/%0200d", x)}))
+		noErr(t, p.SetHyperlink(row, x, id))
+		noErr(t, p.AppendGrapheme(row, x, 0x301))
+	}
+	noErr(t, p.VerifyIntegrity())
+
+	for _, c := range []struct {
+		shrink func(c *Capacity)
+		err    error
+		short  int // which of styles, links and graphemes there is no room for
+	}{
+		{func(c *Capacity) { c.Styles = 8 }, ErrStyleSetOutOfMemory, 0},
+		{func(c *Capacity) { c.HyperlinkBytes = 16 * hyperlinkItemSize }, ErrHyperlinkSetOutOfMemory, 1},
+		{func(c *Capacity) { c.HyperlinkCells = 8 }, ErrHyperlinkMapOutOfMemory, 1},
+		{func(c *Capacity) { c.StringBytes = 1024 }, ErrStringAllocOutOfMemory, 1},
+		{func(c *Capacity) { c.GraphemeBytes = 8 * graphemeChunk }, ErrGraphemeMapOutOfMemory, 2},
+	} {
+		small := roomy
+		c.shrink(&small)
+		strict := New(small)
+		isErr(t, strict.CloneRowFrom(p, strict.Row(0), p.Row(0)), c.err)
+
+		q := New(small)
+		q.ClonePartialRowFromLossy(p, q.Row(0), p.Row(0), 0, cols)
+		noErr(t, q.VerifyIntegrity())
+		var kept [3]int
+		from, to := p.Row(0), q.Row(0)
+		for x := range cols {
+			src, dst := p.Cell(from, x), q.Cell(to, x)
+			eq(t, dst.Codepoint(), src.Codepoint())
+			if dst.StyleID() != 0 {
+				kept[0]++
+				eq(t, *q.Styles.Get(dst.StyleID()), *p.Styles.Get(src.StyleID()))
+			}
+			if dst.Hyperlink() {
+				kept[1]++
+				a, _ := p.LookupHyperlink(from, x)
+				b, _ := q.LookupHyperlink(to, x)
+				eq(t, q.Hyperlink(b).URI, p.Hyperlink(a).URI)
+			}
+			if dst.HasGrapheme() {
+				kept[2]++
+				ok(t, slices.Equal(q.LookupGrapheme(to, x), p.LookupGrapheme(from, x)))
+			}
+		}
+		for i, n := range kept {
+			if i == c.short {
+				ok(t, n > 0 && n < cols)
+			} else {
+				eq(t, n, cols)
+			}
+		}
+		// No other strings are left.
+		eq(t, q.strings.used(), kept[1]*p.strings.used()/cols)
+	}
 }

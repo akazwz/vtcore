@@ -1,4 +1,4 @@
-// Ported from Ghostty src/terminal/stream_terminal.zig at commit b1341f00af6736b0da3c204acfdee27f9ab80a67.
+// Ported from Ghostty src/terminal/stream_terminal.zig at commit 5d1dc626f6e6ca98cf6187042837c4c6ca1996f9.
 // Copyright (c) 2024 Mitchell Hashimoto, Ghostty contributors. MIT License, see
 // third_party/ghostty/LICENSE.
 
@@ -530,11 +530,17 @@ func (h *Handler) DeviceAttributes(r report.DARequest) {
 
 // DeviceStatus answers with the position of the cursor, which is relative to the
 // region in origin mode. There is only one page.
-func (h *Handler) DeviceStatus(r report.StatusRequest) {
+func (h *Handler) DeviceStatus(r report.StatusRequest, id uint16) {
 	row, col := h.Terminal.cursorPos()
 	switch r {
-	case report.OperatingStatus:
-		h.writef("\x1b[0n")
+	case report.KeyboardStatus:
+		a := report.DefaultAttributes()
+		if h.Effects.DeviceAttributes != nil {
+			a = h.Effects.DeviceAttributes()
+		}
+		h.writePTY(report.AppendKeyboard(nil, a.Primary.ConformanceLevel))
+	case report.MemoryChecksum:
+		h.writePTY(report.AppendMemoryChecksum(nil, id))
 	case report.CursorPosition:
 		h.writef("\x1b[%d;%dR", row, col)
 	case report.CursorPositionExtended:
@@ -548,6 +554,8 @@ func (h *Handler) DeviceStatus(r report.StatusRequest) {
 		}
 	case report.VisibilityStatus:
 		h.reportVisibility()
+	default:
+		h.writePTY([]byte(r.FixedReport()))
 	}
 }
 
@@ -571,6 +579,10 @@ func (h *Handler) ChecksumExtension(f report.ChecksumFlags) {
 	}
 }
 
+func (h *Handler) ModifyOtherKeysQuery() {
+	h.writef("\x1b[%s", h.Terminal.modifyOtherKeysReport())
+}
+
 func (h *Handler) keyboard() *kitty.FlagStack { return &h.Terminal.Screen().KittyKeyboard }
 
 func (h *Handler) KittyKeyboardQuery()             { h.writef("\x1b[?%du", h.keyboard().Current()) }
@@ -592,6 +604,7 @@ func (h *Handler) DCSUnhook() {
 			CursorBlink:        h.Terminal.Modes.Get(mode.CursorBlinking),
 			Region:             h.Terminal.Region,
 			LeftAndRightMargin: h.Terminal.Modes.Get(mode.EnableLeftAndRightMargin),
+			ModifyOtherKeys:    h.Terminal.modifyOtherKeysReport(),
 		}))
 	case dcs.XTGETTCAP:
 		for key := range c.Keys() {

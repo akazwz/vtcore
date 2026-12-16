@@ -1,4 +1,4 @@
-// Ported from Ghostty src/terminal/dcs.zig at commit b1341f00af6736b0da3c204acfdee27f9ab80a67.
+// Ported from Ghostty src/terminal/dcs.zig at commit 5d1dc626f6e6ca98cf6187042837c4c6ca1996f9.
 // Copyright (c) 2024 Mitchell Hashimoto, Ghostty contributors. MIT License, see
 // third_party/ghostty/LICENSE.
 
@@ -68,7 +68,7 @@ func (h *Handler) Put(c byte) {
 		return
 	case decrqss:
 		// Nothing is longer.
-		limit = 2
+		limit = 3
 	}
 	if len(h.data) >= limit {
 		h.state, h.data = ignore, nil
@@ -99,6 +99,8 @@ func (h *Handler) Unhook() Command {
 			return RequestDECSLRM
 		case " q":
 			return RequestDECSCUSR
+		case ">4m": // XTQMODKEYS, only for modifyOtherKeys
+			return RequestModifyOtherKeys
 		}
 		return RequestNone
 	}
@@ -139,6 +141,7 @@ const (
 	RequestDECSCUSR
 	RequestDECSTBM
 	RequestDECSLRM
+	RequestModifyOtherKeys
 )
 
 // Settings are the values for the replies to DECRQSS.
@@ -150,6 +153,9 @@ type Settings struct {
 
 	// LeftAndRightMargin is the mode EnableLeftAndRightMargin.
 	LeftAndRightMargin bool
+
+	// ModifyOtherKeys is the report of XTQMODKEYS without CSI.
+	ModifyOtherKeys string
 }
 
 // Append appends the reply.
@@ -178,6 +184,8 @@ func (r DECRQSS) Append(b []byte, s Settings) []byte {
 		if s.LeftAndRightMargin {
 			v = fmt.Sprintf("%d;%ds", s.Region.Left+1, s.Region.Right+1)
 		}
+	case RequestModifyOtherKeys:
+		v = s.ModifyOtherKeys
 	}
 	valid := 0
 	if v != "" {

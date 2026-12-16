@@ -158,6 +158,7 @@ func (r *rec) RestoreMode(a mode.Mode)                            { r.add("Resto
 func (r *rec) RequestMode(a mode.Mode)                            { r.add("RequestMode", a) }
 func (r *rec) RequestUnknownMode(a mode.Tag)                      { r.add("RequestUnknownMode", a) }
 func (r *rec) ModifyKeyFormat(a ansi.ModifyKeyFormat)             { r.add("ModifyKeyFormat", a) }
+func (r *rec) ModifyOtherKeysQuery()                              { r.add("ModifyOtherKeysQuery") }
 func (r *rec) MouseShiftCapture(a bool)                           { r.add("MouseShiftCapture", a) }
 func (r *rec) ProtectedMode(a ansi.ProtectedMode)                 { r.add("ProtectedMode", a) }
 func (r *rec) ActiveStatusDisplay(a ansi.StatusDisplay)           { r.add("ActiveStatusDisplay", a) }
@@ -170,7 +171,7 @@ func (r *rec) TitlePop(a uint16)                                  { r.add("Title
 func (r *rec) ResizeWindow(a uint16, b uint16)                    { r.add("ResizeWindow", a, b) }
 func (r *rec) XTVersion()                                         { r.add("XTVersion") }
 func (r *rec) DeviceAttributes(a report.DARequest)                { r.add("DeviceAttributes", a) }
-func (r *rec) DeviceStatus(a report.StatusRequest)                { r.add("DeviceStatus", a) }
+func (r *rec) DeviceStatus(a report.StatusRequest, b uint16)      { r.add("DeviceStatus", a, b) }
 func (r *rec) RequestChecksum(a report.ChecksumRequest)           { r.add("RequestChecksum", a) }
 func (r *rec) ChecksumExtension(a report.ChecksumFlags)           { r.add("ChecksumExtension", a) }
 func (r *rec) KittyKeyboardQuery()                                { r.add("KittyKeyboardQuery") }

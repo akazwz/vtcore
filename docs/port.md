@@ -1,6 +1,6 @@
 # 移植方案
 
-来源：Ghostty `b1341f00af6736b0da3c204acfdee27f9ab80a67` 的 libghostty-vt。逐文件的代码行、测试数、状态和依赖见 [port/files.md](port/files.md)，由工具生成。
+来源：Ghostty `5d1dc626f6e6ca98cf6187042837c4c6ca1996f9` 的 libghostty-vt。逐文件的代码行、测试数、状态和依赖见 [port/files.md](port/files.md)，由工具生成。
 
 ## 取来源
 
@@ -9,10 +9,11 @@
 ```sh
 mkdir -p .local/ghostty && cd .local/ghostty && git init
 git remote add origin https://github.com/ghostty-org/ghostty.git
-git sparse-checkout set src/terminal src/simd src/unicode src/input src/lib src/os src/datastruct src/font include
-git fetch --depth 1 --filter=blob:none origin b1341f00af6736b0da3c204acfdee27f9ab80a67
+git fetch --depth 1 origin 5d1dc626f6e6ca98cf6187042837c4c6ca1996f9
 git checkout FETCH_HEAD
 ```
+
+要取全部目录：比对用的官方库也从这里构建，`build.zig` 用到 `src/build`、`pkg` 等。
 
 ## 测试怎么对账
 
@@ -514,7 +515,7 @@ Go/Rust 耗时比，小于 1 是 Go 快。vtcore `e3b701e`（默认构建 / `GOE
 | OSC 命令返回拷贝 | Go 里避免引用会被改写的缓冲区 |
 | 颜色的幂、立方根用 `float64` 计算再转 `float32`，并阻止乘加合并 | 各平台结果一致；与来源可能差最后一位，待比对 |
 | OSC 52 等命令结束后释放超过 64 KiB 的缓冲区 | 来源由分配器释放 |
-| 位图分配器找 64 块以上的空位时，到末尾还不够就返回“没有” | 来源在最后一个字为空且还差块时会读到位图之外（`findFreeChunks`，调试构建崩溃，发布构建读到后面的数据）。用例 `TestFindFreeChunksPastEnd` |
+| 重排或移行时，一行需要的样式、链接或字素比一整页能放的还多，就丢掉放不下的，文字保留 | 来源在重排时崩溃（`moveLastRowToNewPage` 的 `@panic`），移行时也是丢掉。用例 `TestReflowRowAboveMaximumCapacity` |
 | 字素表、链接表和链接集合用别的散列函数 | 来源在 WebAssembly 上也不用 Wyhash；顺序不可见。样式的散列照来源，已核对 |
 | 压缩的是按切片序列化的字节，不是整块内存 | 见“页压缩”。编码长度与来源不同，只影响内存统计 |
 | `pagelist` 只能在 64 位平台编译 | 一页最大 4 GiB，按 `int` 计算。来源在 wasm32 上也能用 |
@@ -570,26 +571,6 @@ Go/Rust 耗时比，小于 1 是 Go 快。vtcore `e3b701e`（默认构建 / `GOE
 | 没有 `search.Thread`；`internal/search` 没有分配失败返回和公开的 `deinitListInvalid`，改用 `Close`（`Terminal.Close` 接受可为 `nil` 的终端）释放跟踪的 pin；ASCII 忽略大小写匹配与来源 `std.ascii.findIgnoreCase` 一致 | `Thread` 在来源的 `libghostty-vt` 构建中为 `void`，依赖应用事件循环；Go 无显式分配器，只折叠 ASCII 以保持字节与格子下标一一对应 |
 | `internal/render` 行内格子拆为不含指针的 `RawCells`、`Styles` 切片与按行复用的 `graphemeBuf`，不设 `ArenaAllocator`；`rebuildRoots` 对放置键排序后再构建根表 | Go 中避免每帧分配和 GC 扫描格子；排序消除 Go map 随机遍历顺序对 `ImagePlacementsGeneration` 的干扰 |
 | 引用计数超过 65535 时崩溃 | 来源的调试构建也崩溃，发布构建未定义 |
-
-## 钉住的提交之后、已移植的来源修复
-
-来源还钉在 `b1341f0`。2026-12-16 对照上游 main（当时领先 133 个提交，其中约 29 个改 `src/terminal`），把会崩溃、会丢内容和影响 bash 提示符的几处先移过来；整体升级时这一节随之清空。它们的测试在来源的固定提交里还没有，所以不写 `// zig:`，写的是 `// Ghostty <提交>: <测试名>`，portcheck 不对账。
-
-| 上游提交 | 问题 | 用例 |
-| --- | --- | --- |
-| 983d59618 | 行移到另一页时，那一页的样式或链接已到上限，增加容量失败就崩溃。一个程序打印几千个不同的 OSC 8 链接，再在跨页的屏幕上删行、插行或滚动区域就会碰上。现在增大不了就拆页，拆不了才丢掉放不下的样式、链接和字素，文字保留 | `TestRowShiftIntoAPageWithAFullHyperlinkSet`、`TestIncreaseCapacityErrors` |
-| 83a98fa82 | 位图里一段不能跨两个 64 块的字，所以按行重新复制可能比原来的写入顺序更占地方：增加样式容量时字素反而放不下，崩溃 | `TestIncreaseCapacityWhenGraphemesPackWorseInRowOrder` |
-| 6127d17b6 | 同一个原因，不重排地加列时新页一行也放不下：来源死循环，Go 断言失败 | `TestResizeNoReflowMoreColsWhenGraphemesPackWorseInRowOrder`、`TestResizeNoReflowMoreColsWhenALaterRowFailsToClone` |
-| cc975a401、9f5ca9111（55d44cc15） | 重排时把最后一行移到新页，新页的容量不够这一行，崩溃 | `TestResizeReflowMovesARowThatPacksWorseOnItsOwn`、`TestResizeReflowMovesAJoinedRowThatOutgrewItsSourcePage` |
-| 80d7a77c4 | 重排写到一半的格子（字素已写、链接放不下）没清掉就重试，断言失败 | `TestResizeReflowGraphemeCellWhoseHyperlinkIsOutOfSpace` |
-| da95e03be | 快照逐个码点追加字素，变长时新旧两段同时占着，满的页上长字素整个丢失 | `TestPageRoundTripKeepsEveryGraphemeOfAFullPage` |
-| ee9525019、f042126a6 | `redraw=last` 时只清光标所在的一行，折成几行的命令改列数后留下残影；在第一列开始的提示符（OSC 133;A）不再算上一行折下来的 | `TestResizePromptRedrawClearsPromptsThatReflowSplitsOrJoins`、`TestPromptAtTheLeftEdgeEndsAWideCharWrapAboveIt`、`TestPromptPartAtTheLeftEdgeKeepsTheWrap` |
-
-两个按固定提交移植的测试因此换成了上游的新期望，写在测试里：`TestResizePromptRedrawClearsPromptsThatReflowSplitsOrJoins`、`TestGridDropsCompleteGraphemeOnMidClusterCapacityFailure`。
-
-性能（m1pro，2026-12-16，根包 22 项基准，改前 33be3a6，交替 6 轮取中位数）：几何平均默认构建 1.000、simd 1.002。`WriteSmallChunks` 两项慢 1.6–2.5%、六轮不重叠，是函数在二进制里的位置变了：这条路上的 21 个函数指令序列相同（略去地址和偏移），用 `-ldflags=-randlayout=1..8` 随机排布各测一遍，同一份代码上下差 2–4%，8 种排布的平均只差 0.7–0.8%。宁波没有测。
-
-看过、还没有移植的：b3210e27a（清屏把屏幕推进回滚）、55ddc3b6c（三击选整行）、1cc29db48（点击移动光标时宽字符算两次）、7e87c995d 和 dd63f6986（Kitty 图片分块的上限）；新功能 win32-input-mode（b295cbfc5、57f843b35、ba53121d5、eab9d18bc）、XTQMODKEYS（5b21dd02e）、DECDSR 的回答（9702d0f8b）。966318548（位图读越界）Go 本来就没有。
 
 ## 疑似来源缺陷
 

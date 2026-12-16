@@ -68,7 +68,25 @@ func TestDECRQSS(t *testing.T) { eq[Command](t, feed(NewHandler(), "$", "m"), Re
 func TestDECRQSSInvalid(t *testing.T) {
 	h := NewHandler()
 	eq[Command](t, feed(h, "$", "z"), RequestNone)
-	eq(t, feed(h, "$", "\" q"), nil)
+	// What does not fit is discarded.
+	eq(t, feed(h, "$", "\" qq"), nil)
+}
+
+// zig: terminal/dcs.zig: DECRQSS XTQMODKEYS modifyOtherKeys
+func TestDECRQSSModifyOtherKeys(t *testing.T) {
+	h := NewHandler()
+	eq[Command](t, feed(h, "$", ">4m"), RequestModifyOtherKeys)
+	for _, v := range []string{">4;1m", ">4;2m"} {
+		reply(t, RequestModifyOtherKeys, Settings{ModifyOtherKeys: v}, "\x1bP1$r"+v+"\x1b\\")
+	}
+}
+
+// zig: terminal/dcs.zig: DECRQSS XTQMODKEYS unsupported resource
+func TestDECRQSSModifyOtherResource(t *testing.T) {
+	h := NewHandler()
+	for _, v := range []string{">0m", ">1m", "?4m", ">4n"} {
+		eq[Command](t, feed(h, "$", v), RequestNone)
+	}
 }
 
 func style(attrs ...sgr.Attribute) (s page.Style) {

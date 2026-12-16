@@ -1,4 +1,4 @@
-// Ported from Ghostty src/unicode/grapheme.zig at commit b1341f00af6736b0da3c204acfdee27f9ab80a67
+// Ported from Ghostty src/unicode/grapheme.zig at commit 5d1dc626f6e6ca98cf6187042837c4c6ca1996f9
 // and uucode src/{grapheme,types}.zig at commit 1fb73433bba5d93366c57f23ff2e9d7939746500.
 // Copyright (c) 2024 Mitchell Hashimoto, Ghostty contributors. MIT License, see
 // third_party/ghostty/LICENSE.

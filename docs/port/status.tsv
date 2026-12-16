@@ -134,6 +134,8 @@ input/key_mods.zig	ported	internal/input/mods.go	没有 RemapSet
 input/function_keys.zig	ported	internal/input/function_keys.go	
 input/kitty.zig	ported	internal/input/kitty.go	
 input/key_encode.zig	ported	internal/input/key_encode.go	平台由选项决定
+input/win32.zig	ported	internal/input/win32.go	布局表用 Go 的数组；按键的重复次数照事件写
+input/keycodes.zig	excluded		各平台原生键码到按键的表，应用用；win32.go 只取了 Windows 的一列，生成的用例 TestWin32 覆盖它
 input/mouse.zig	ported	internal/input/mouse.go	只有 Action 和 Button；没有按钮是零值
 input/mouse_encode.zig	ported	internal/input/{mouse_encode,size}.go	越界的格子和像素夹紧
 terminal/SelectionGesture.zig	ported	internal/gesture/gesture.go	没有 deinit，丢弃前用 Reset 释放跟踪的 pin

@@ -1822,6 +1822,31 @@ func TestEraseDisplayCompleteAtPromptNotOnLastRowScrolls(t *testing.T) {
 	expect(t, tm.Screen().Pages.TotalRows() > tm.Screen().Pages.Rows())
 }
 
+// zig: terminal/Terminal.zig: Terminal: eraseDisplay complete while a command runs does not scroll
+func TestEraseDisplayCompleteWhileACommandRunsDoesNotScroll(t *testing.T) {
+	tm := newTerm(t, 10, 15)
+	// Output, then clear typed at a prompt that is the last row with text.
+	for range 10 {
+		tm.str("x")
+		tm.CarriageReturn()
+		tm.Linefeed()
+	}
+	tm.SemanticPrompt(osc.SemanticPrompt{Action: osc.PromptStart})
+	tm.str("$ ")
+	tm.SemanticPrompt(osc.SemanticPrompt{Action: osc.EndPromptStartInput})
+	tm.str("clear")
+	tm.CarriageReturn()
+	tm.Linefeed()
+	tm.SemanticPrompt(osc.SemanticPrompt{Action: osc.EndInputStartOutput})
+
+	// What clear of macOS sends.
+	tm.EraseDisplay(ansi.EraseDisplayScrollback, false)
+	tm.SetCursorPos(1, 1)
+	tm.EraseDisplay(ansi.EraseDisplayComplete, false)
+	expectEq(t, tm.Screen().Pages.TotalRows(), tm.Screen().Pages.Rows())
+	expectEq(t, tm.PlainString(), "")
+}
+
 // zig: terminal/Terminal.zig: Terminal: eraseDisplay complete at input-only prompt scrolls
 func TestEraseDisplayCompleteAtInputOnlyPromptScrolls(t *testing.T) {
 	tm := newTerm(t, 10, 15)

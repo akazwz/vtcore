@@ -249,6 +249,18 @@ func TestOracleQueriesAndReplies(t *testing.T) {
 	p.write([]byte("hello\r\nworld\x1b[c\x1b[>c\x1b[5n\x1b[6n\x1b[?25$p\x1b[4$p"))
 	p.assertEqual("queries", true)
 
+	// The reports of hardware that is not there, XTQMODKEYS and DECRQSS.
+	for _, in := range []string{
+		"\x1b[?15n\x1b[?25n\x1b[?26n\x1b[?55n\x1b[?56n\x1b[?62n\x1b[?75n\x1b[?85n",
+		"\x1b[?63n\x1b[?63;123n\x1b[?63;1;2n\x1b[?26;1n\x1b[?64n",
+		"\x1b[?4m\x1b[>4;2m\x1b[?4m\x1bP$q>4m\x1b\\\x1b[>4m\x1b[?4m\x1b[?1m\x1b[?4;2m",
+		"\x1bP$q>1m\x1b\\\x1bP$q>m\x1b\\\x1bP$qfoob\x1b\\",
+		"\x1b[?9001$p\x1b[?9001h\x1b[?9001$p\x1b[?9001l",
+	} {
+		p.write([]byte(in))
+		p.assertEqual(fmt.Sprintf("%q", in), true)
+	}
+
 	// Known documented exception in exceptions.tsv: XTVERSION returns "vtcore" vs "libghostty".
 	p.write([]byte("\x1b[>0q"))
 	goReply := p.goOut.String()
