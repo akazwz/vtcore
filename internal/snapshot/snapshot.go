@@ -9,6 +9,7 @@ import (
 	"io"
 	"math"
 
+	"github.com/akazwz/vtcore/internal/kitty/graphics"
 	"github.com/akazwz/vtcore/internal/page"
 	"github.com/akazwz/vtcore/internal/pagelist"
 	"github.com/akazwz/vtcore/internal/screen"
@@ -144,6 +145,12 @@ type DecodeOptions struct {
 	MaxContinuationBytes   int
 	CompressHistory        bool
 	KittyImageStorageLimit *int
+
+	// KittyImageLimits and DecodePNG are given to the restored screens'
+	// image storages before their images are restored, so that an image that
+	// was being loaded goes on loading with them.
+	KittyImageLimits graphics.Limits
+	DecodePNG        graphics.PNGDecoder
 }
 
 // Decoded holds the restored Terminal and metadata produced at READY or full Decode.
@@ -256,9 +263,11 @@ func (d *Decoder) Ready(opts DecodeOptions) (*Decoded, error) {
 	primary := tm.Screens.Get(screen.Primary)
 	expBytes, expLines := primary.Pages.Limits()
 	screenOpts := screen.Options{
-		Cols:            tm.Cols,
-		Rows:            tm.Rows,
-		KittyImageLimit: opts.KittyImageStorageLimit,
+		Cols:             tm.Cols,
+		Rows:             tm.Rows,
+		KittyImageLimit:  opts.KittyImageStorageLimit,
+		KittyImageLimits: opts.KittyImageLimits,
+		DecodePNG:        opts.DecodePNG,
 	}
 	if expBytes != math.MaxInt {
 		b := expBytes

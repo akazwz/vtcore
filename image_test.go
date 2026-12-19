@@ -3,6 +3,9 @@ package vtcore_test
 import (
 	"bytes"
 	"encoding/base64"
+	"image"
+	"image/draw"
+	"image/png"
 	"testing"
 
 	"github.com/akazwz/vtcore"
@@ -155,5 +158,53 @@ func TestASnapshotKeepsItsCellSize(t *testing.T) {
 	}
 	if sz := decode(unsized, 0, 0).Size(); sz.CellWidth != 0 || sz.CellHeight != 0 {
 		t.Fatalf("cell %dx%d, want none", sz.CellWidth, sz.CellHeight)
+	}
+}
+
+// A PNG a program was in the middle of sending (m=1) when the snapshot was
+// taken goes on loading in the restored terminal, with its decoder: the rest
+// of it completes it.
+func TestASnapshotKeepsAPNGBeingLoaded(t *testing.T) {
+	decode := func(b []byte, limit int) (vtcore.PNGImage, error) {
+		img, err := png.Decode(bytes.NewReader(b))
+		if err != nil {
+			return vtcore.PNGImage{}, err
+		}
+		n := image.NewNRGBA(img.Bounds())
+		draw.Draw(n, n.Bounds(), img, image.Point{}, draw.Src)
+		return vtcore.PNGImage{Width: uint32(n.Rect.Dx()), Height: uint32(n.Rect.Dy()), RGBA: n.Pix}, nil
+	}
+	var data bytes.Buffer
+	if err := png.Encode(&data, image.NewNRGBA(image.Rect(0, 0, 3, 2))); err != nil {
+		t.Fatal(err)
+	}
+	b64 := base64.StdEncoding.EncodeToString(data.Bytes())
+	cut := len(b64) / 8 * 4
+
+	o := vtcore.DefaultOptions(20, 4)
+	o.KittyImageLimit = vtcore.DefaultKittyImageLimit
+	o.DecodePNG = decode
+	tm, err := vtcore.New(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = tm.Write([]byte("\x1b_Ga=T,f=100,i=2,q=2,m=1;" + b64[:cut] + "\x1b\\"))
+	var snap bytes.Buffer
+	if err := tm.EncodeSnapshot(&snap); err != nil {
+		t.Fatal(err)
+	}
+
+	var reply bytes.Buffer
+	do := vtcore.DefaultSnapshotDecodeOptions()
+	do.KittyImageLimit = vtcore.DefaultKittyImageLimit
+	do.DecodePNG = decode
+	do.Events.Reply = func(b []byte) { reply.Write(b) }
+	restored, err := vtcore.DecodeSnapshot(bytes.NewReader(snap.Bytes()), do)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = restored.Write([]byte("\x1b_Gm=0;" + b64[cut:] + "\x1b\\"))
+	if img, ok := restored.Image(2); !ok || img.Width != 3 || img.Height != 2 || img.Format != vtcore.ImageRGBA {
+		t.Fatalf("the image after the rest of it: %+v (%v), answered %q", img, ok, reply.String())
 	}
 }

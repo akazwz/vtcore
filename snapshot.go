@@ -152,6 +152,8 @@ func snapshotInternalDecodeOpts(opts SnapshotDecodeOptions) snapshot.DecodeOptio
 		MaxContinuationBytes:   opts.MaxContinuationBytes,
 		CompressHistory:        opts.CompressHistory,
 		KittyImageStorageLimit: &imgLimit,
+		KittyImageLimits:       opts.ImageLimits,
+		DecodePNG:              opts.DecodePNG,
 	}
 }
 
