@@ -24,6 +24,7 @@ func (t imageTerm) Images() *graphics.Storage { return t.KittyImages }
 func (t imageTerm) CursorPin() pagelist.Pin   { return *t.Cursor.Pin }
 func (t imageTerm) Index()                    { t.cursorDownOrScroll() }
 func (t imageTerm) SetCursorX(x int)          { t.CursorHorizontalAbsolute(x) }
+func (t imageTerm) ImageEdit(uint32)          {}
 
 // The source resets a terminal. It resets its screen like here.
 //

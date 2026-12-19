@@ -27,6 +27,12 @@ type Terminal interface {
 	// SetCursorX moves the cursor in its row, and does not leave a wrap
 	// pending.
 	SetCursorX(x int)
+
+	// ImageEdit is called before a command works on the pixels or the frames
+	// of a stored image, whatever comes of it: a frame loaded into it or
+	// edited, a composition, frames deleted. What such a command does
+	// depends on the pixels; with them pending, it changes nothing.
+	ImageEdit(id uint32)
 }
 
 // Execute runs a command. ok is false if there is no response. The response can
@@ -67,6 +73,11 @@ func (e executor) run(c Command, quiet *Quiet) Response {
 	case Delete:
 		// This also ends a load.
 		e.abandon()
+		if control.What == DeleteFrames {
+			if img := e.s.Image(control.ImageID, control.ImageNumber); img != nil {
+				e.t.ImageEdit(img.ID)
+			}
+		}
 		e.s.Delete(e.t.View(), control)
 		return Response{}
 	case AnimationControl:
@@ -261,7 +272,7 @@ func (e executor) transmitFrame(c Command, f FrameLoading) Response {
 			return Response{}
 		}
 		e.s.loading = nil
-		return e.completeFrame(l)
+		return e.completeFrame(l, false)
 	}
 
 	t := f.Transmission
@@ -275,6 +286,7 @@ func (e executor) transmitFrame(c Command, f FrameLoading) Response {
 		return r.fail("ENOENT: image not found")
 	}
 	r.ID = img.ID
+	e.t.ImageEdit(img.ID)
 
 	l, err := NewLoadingImage(c, e.s.Limits, e.s.DecodePNG)
 	if err != nil {
@@ -289,11 +301,12 @@ func (e executor) transmitFrame(c Command, f FrameLoading) Response {
 		e.s.loading = l
 		return Response{}
 	}
-	return e.completeFrame(l)
+	return e.completeFrame(l, true)
 }
 
-// completeFrame adds a loaded frame to its image.
-func (e executor) completeFrame(l *LoadingImage) Response {
+// completeFrame adds a loaded frame to its image. told: the command that
+// started the load told of the work on its image (ImageEdit), and ends it.
+func (e executor) completeFrame(l *LoadingImage, told bool) Response {
 	r := l.response
 	f := l.frame.cmd
 
@@ -301,6 +314,9 @@ func (e executor) completeFrame(l *LoadingImage) Response {
 	img := e.s.Image(l.image.ID, l.image.Number)
 	if img == nil || img.Generation != l.frame.generation {
 		return r.fail("ENOENT: image not found")
+	}
+	if !told {
+		e.t.ImageEdit(img.ID)
 	}
 	if img.Data.Pending() {
 		return r.fail("EINVAL: image data incomplete")
@@ -334,7 +350,7 @@ func (e executor) completeFrame(l *LoadingImage) Response {
 	if number <= count {
 		// The size does not change, so nothing is reserved.
 		var ok bool
-		if dst.pixels, ok = img.FrameData(number); !ok {
+		if dst.pixels, ok = img.writableFrame(number); !ok {
 			return r.fail("EINVAL: frame data incomplete")
 		}
 		if f.Gap != 0 {
@@ -439,6 +455,7 @@ func (e executor) compose(c FrameComposition) Response {
 		return r.fail("ENOENT: image not found")
 	}
 	r.ID = img.ID
+	e.t.ImageEdit(img.ID)
 	if img.Data.Pending() {
 		return r.fail("EINVAL: image data incomplete")
 	}
@@ -474,8 +491,10 @@ func (e executor) compose(c FrameComposition) Response {
 	}
 
 	e.s.toRGBA(img)
+	// The destination first: a copy of it, if it was handed out, is what the
+	// source is too when they are one frame.
+	dst, _ := img.writableFrame(c.Dest)
 	src, _ := img.FrameData(c.Source)
-	dst, _ := img.FrameData(c.Dest)
 	size := canvas{width: int(img.Width), height: int(img.Height)}
 	to, from := size, size
 	to.pixels, from.pixels = dst, src

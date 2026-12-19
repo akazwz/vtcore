@@ -160,6 +160,14 @@ type Events struct {
 	// Drag is called for changes of drags out of the terminal. Without it
 	// programs cannot offer drags.
 	Drag func(DragEvent)
+
+	// ImageEdit is called before a program works on the pixels or the frames
+	// of a stored Kitty graphics image, whatever comes of it: a frame loaded
+	// into it or edited (a=f), a composition (a=c), frames deleted (a=d with
+	// d=f or F). What such a command does depends on the pixels: while they
+	// are pending (a snapshot's that have not come, [SnapshotDecoder.Apply])
+	// it fails and changes nothing.
+	ImageEdit func(altScreen bool, imageID uint32)
 }
 
 // Terminal is a terminal: programs write to it, and it keeps the screen.
@@ -248,6 +256,9 @@ func wrapTerminal(inner *terminal.Terminal, o Options) *Terminal {
 				f(step)
 			}
 		}
+	}
+	if f := o.Events.ImageEdit; f != nil {
+		e.KittyImageEdit = func(k screen.Key, id uint32) { f(k == screen.Alternate, id) }
 	}
 	if f := o.Events.ResizeRequest; f != nil {
 		e.ResizeWindow = func(rows, cols uint16) { f(int(cols), int(rows)) }

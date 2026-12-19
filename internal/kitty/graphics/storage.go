@@ -282,7 +282,15 @@ func (p PendingImage) CompleteFrame(s *Storage, number uint32, data []byte) bool
 	}
 	*f = Frame{Data: data, Gap: f.Gap}
 	if i.Animation.Current == int(number-1) {
+		old := i.Generation
 		s.markImageChanged(i)
+		// The image is the same: a frame being loaded into it still is
+		// (completeFrame tells a replaced image by its generation). The
+		// source leaves the load to fail.
+		if l := s.loading; l != nil && l.frame != nil && l.frame.generation == old &&
+			s.Image(l.image.ID, l.image.Number) == i {
+			l.frame.generation = i.Generation
+		}
 	} else {
 		s.MarkMutated()
 	}

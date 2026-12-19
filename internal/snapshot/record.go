@@ -141,6 +141,9 @@ type recordWriter struct {
 	header    [RecordHeaderLen]byte // memory for the header, which goes to dst
 	hasActive bool
 	activeTag RecordTag
+	// payloads takes the records of images' pixels in place of dst
+	// (EncodeOptions.Payloads).
+	payloads *[]Payload
 }
 
 // payloads keeps the buffers of record payloads from one snapshot for the
@@ -199,6 +202,35 @@ func (w *recordWriter) finish() error {
 		return err
 	}
 	return writeAll(w.dst, payload)
+}
+
+// whole writes a record of parts, which are not copied: a record of an
+// image's pixels is tens of MB, and building it in scratch first cost a
+// buffer as large, grown to it (and faulted in) for every snapshot.
+func (w *recordWriter) whole(tag RecordTag, parts ...[]byte) error {
+	assert(!w.hasActive)
+	n := 0
+	for _, p := range parts {
+		n += len(p)
+	}
+	if uint64(n) > math.MaxUint32 {
+		return ErrPayloadTooLarge
+	}
+	crc := crc32cPrefix(tag, uint32(n))
+	for _, p := range parts {
+		crc = crc32c.Update(crc, p)
+	}
+	hdr := RecordHeader{Tag: tag, PayloadLen: uint32(n), CRC32C: crc}
+	hdr.put(&w.header)
+	if err := writeAll(w.dst, w.header[:]); err != nil {
+		return err
+	}
+	for _, p := range parts {
+		if err := writeAll(w.dst, p); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (w *recordWriter) cancel() {

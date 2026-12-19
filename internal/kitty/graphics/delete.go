@@ -204,7 +204,7 @@ func (s *Storage) deleteFrame(l *pagelist.List, d Delete) {
 		if f.Pending() {
 			i.Data = PendingData(f.PendingLen)
 		} else {
-			i.Data = Complete(f.Data)
+			i.Data = Data{bytes: f.Data, shared: f.shared}
 		}
 		a.RootGap = f.Gap
 	} else {

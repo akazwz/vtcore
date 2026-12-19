@@ -39,6 +39,11 @@ var (
 // EncodeOptions configures Encode.
 type EncodeOptions struct {
 	Continuation Continuation
+	// Payloads, if not nil, takes the records of the images' pixels in place
+	// of the snapshot: each is appended, its Pixels the terminal's own, not
+	// copied, and its Record nil. The snapshot is then as Split leaves it. The
+	// terminal does not write those pixels again (graphics.Image.ShareFrame).
+	Payloads *[]Payload
 }
 
 var allScreenKeys = [2]screen.Key{screen.Primary, screen.Alternate}
@@ -51,6 +56,7 @@ func Encode(dst io.Writer, tm *terminal.Terminal, opts EncodeOptions) error {
 
 	rw := newRecordWriter(dst)
 	defer rw.release()
+	rw.payloads = opts.Payloads
 
 	var kittyPlans [2]*kittyScreenPlan
 	for _, key := range allScreenKeys {
@@ -476,16 +482,18 @@ func (d *Decoder) restoredScreen(tm *terminal.Terminal, key screen.Key) *screen.
 }
 
 func (d *Decoder) nextPayload(tm *terminal.Terminal, hdr RecordHeader) (*Progress, error) {
+	return d.payload(tm, d.source, hdr)
+}
+
+// payload applies the payload record of hdr, read from r.
+func (d *Decoder) payload(tm *terminal.Terminal, r io.Reader, hdr RecordHeader) (*Progress, error) {
 	targets := make(map[screen.Key]kittyPayloadTarget, len(d.generations))
 	for key := range d.generations {
-		if s := d.restoredScreen(tm, key); s != nil {
-			targets[key] = kittyPayloadTarget{
-				screen:   s,
-				readyGen: d.kittyGenerations[key],
-			}
+		if t, ok := d.payloadTarget(tm, key); ok {
+			targets[key] = t
 		}
 	}
-	res, err := decodeKittyPayload(d.source, hdr, targets)
+	res, err := decodeKittyPayload(r, hdr, targets)
 	if err != nil {
 		return nil, err
 	}

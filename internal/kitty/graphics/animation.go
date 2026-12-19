@@ -63,6 +63,10 @@ type Frame struct {
 
 	// PendingLen is the size of the pixels that are not there yet, or 0.
 	PendingLen int
+
+	// shared: Data was handed out as it is (Image.ShareFrame), and is not
+	// written again.
+	shared bool
 }
 
 // Pending reports whether the pixels are not there yet.

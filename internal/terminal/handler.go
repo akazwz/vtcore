@@ -21,6 +21,7 @@ import (
 	"github.com/akazwz/vtcore/internal/osc"
 	"github.com/akazwz/vtcore/internal/parser"
 	"github.com/akazwz/vtcore/internal/report"
+	"github.com/akazwz/vtcore/internal/screen"
 	"github.com/akazwz/vtcore/internal/stream"
 	"github.com/akazwz/vtcore/internal/terminfo"
 )
@@ -75,6 +76,11 @@ type Effects struct {
 
 	// Bell is called for BEL.
 	Bell func()
+
+	// KittyImageEdit is called before a command of the graphics protocol
+	// works on the pixels or the frames of a stored image of a screen
+	// (graphics.Terminal.ImageEdit).
+	KittyImageEdit func(key screen.Key, id uint32)
 
 	// DesktopNotification is called for OSC 9 and OSC 777.
 	DesktopNotification func(title, body string)
@@ -632,7 +638,7 @@ func (h *Handler) APCEnd(terminated bool) {
 	}
 	switch c := c.(type) {
 	case apc.KittyCommand:
-		if r, ok := h.Terminal.KittyGraphics(graphics.Command(c)); ok {
+		if r, ok := h.Terminal.KittyGraphics(graphics.Command(c), h.Effects.KittyImageEdit); ok {
 			h.writePTY(r.Append(nil))
 		}
 	case apc.GlyphCommand:

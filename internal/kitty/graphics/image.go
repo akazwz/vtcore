@@ -5,7 +5,11 @@
 // Package graphics has the images of the Kitty graphics protocol.
 package graphics
 
-import "github.com/akazwz/vtcore/internal/pagelist"
+import (
+	"slices"
+
+	"github.com/akazwz/vtcore/internal/pagelist"
+)
 
 // assert is for conditions that the source asserts.
 func assert(ok bool) {
@@ -100,6 +104,9 @@ type Data struct {
 	bytes   []byte
 	pending int
 	isPend  bool
+	// shared: the bytes were handed out as they are (Image.ShareFrame), and
+	// are not written again.
+	shared bool
 }
 
 // Complete returns data that is there.
@@ -148,6 +155,41 @@ func (i *Image) FrameData(number uint32) (_ []byte, ok bool) {
 	}
 	f := i.Animation.Frames[number-2]
 	return f.Data, !f.Pending()
+}
+
+// ShareFrame notes that the pixels of a frame, from 1, are handed out as they
+// are, not copied (a snapshot's, to send them apart from the terminal): they
+// are not written again. A frame worked on after it is worked on in a copy,
+// made then (writableFrame), so that handing them out costs no copy, and a
+// frame not worked on is never copied.
+func (i *Image) ShareFrame(number uint32) {
+	switch {
+	case number == 1:
+		i.Data.shared = true
+	case number > 1 && i.Animation != nil && int(number-2) < len(i.Animation.Frames):
+		i.Animation.Frames[number-2].shared = true
+	}
+}
+
+// writableFrame is FrameData of a frame to write into: pixels handed out
+// (ShareFrame) are copied first, and the copy takes their place.
+func (i *Image) writableFrame(number uint32) (_ []byte, ok bool) {
+	b, ok := i.FrameData(number)
+	if !ok {
+		return nil, false
+	}
+	if number == 1 {
+		if i.Data.shared {
+			b = slices.Clone(b)
+			i.Data = Complete(b)
+		}
+		return b, true
+	}
+	if f := &i.Animation.Frames[number-2]; f.shared {
+		b = slices.Clone(b)
+		f.Data, f.shared = b, false
+	}
+	return b, true
 }
 
 // StorageSize is the number of bytes that count against the limit: the data and

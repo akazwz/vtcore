@@ -176,6 +176,17 @@ func (p *packer) pack(hdr RecordHeader, payload []byte, sizes map[packKey]packSi
 	if crc32c.Update(crc32cPrefix(hdr.Tag, hdr.PayloadLen), payload) != hdr.CRC32C {
 		return nil, ErrInvalidChecksum
 	}
+	return p.packPixels(payload[:head], data, size)
+}
+
+// packPixels is pack's of a record's prefix, before the pixels, and its
+// pixels, data, of an image of size; nil for them to be kept as they are.
+func (p *packer) packPixels(prefix, data []byte, size packSize) ([]byte, error) {
+	pixels := uint64(size.width) * uint64(size.height)
+	n := uint64(len(data))
+	if len(data) < packMinLen || pixels == 0 || n%pixels != 0 || n/pixels > 4 {
+		return nil, nil
+	}
 	bpp := int(n / pixels)
 	width := int(size.width)
 
@@ -186,15 +197,17 @@ func (p *packer) pack(hdr RecordHeader, payload []byte, sizes map[packKey]packSi
 
 	p.record.Reset()
 	p.record.Write(make([]byte, RecordHeaderLen))
-	p.record.Write(payload[:head])
+	p.record.Write(prefix)
 	var layout [6]byte
 	binary.LittleEndian.PutUint32(layout[0:], uint32(width))
 	layout[4], layout[5] = byte(bpp), flags
 	p.record.Write(layout[:])
 	if p.fw == nil {
-		if p.fw, err = flate.NewWriter(&p.record, flate.BestSpeed); err != nil {
+		fw, err := flate.NewWriter(&p.record, flate.BestSpeed)
+		if err != nil {
 			return nil, err
 		}
+		p.fw = fw
 	} else {
 		p.fw.Reset(&p.record)
 	}
@@ -215,7 +228,7 @@ func (p *packer) pack(hdr RecordHeader, payload []byte, sizes map[packKey]packSi
 		return nil, err
 	}
 	record := p.record.Bytes()
-	if len(record) >= RecordHeaderLen+len(payload) {
+	if len(record) >= RecordHeaderLen+len(prefix)+len(data) {
 		return nil, nil
 	}
 	body := record[RecordHeaderLen:]

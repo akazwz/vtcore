@@ -796,28 +796,23 @@ func encodeKittyLoading(w *bytes.Buffer, loading *graphics.LoadingImage) error {
 
 func encodeKittyPayload(dst *recordWriter, key screen.Key, pl plannedPayload) error {
 	data := pl.bytes()
-	w := dst.begin(TagKittyImagePayload)
-	if err := encodeKittyKey(w, key); err != nil {
-		dst.cancel()
-		return err
+	if dst.payloads != nil {
+		pl.image.ShareFrame(pl.frame)
+		*dst.payloads = append(*dst.payloads, Payload{Key: key, Image: pl.image.ID, Frame: pl.frame, Pixels: data,
+			size: packSize{pl.image.Width, pl.image.Height}})
+		return nil
 	}
-	if err := writeU32(w, pl.image.ID); err != nil {
-		dst.cancel()
-		return err
-	}
-	if err := writeU32(w, pl.frame); err != nil {
-		dst.cancel()
-		return err
-	}
-	if err := writeU64(w, uint64(len(data))); err != nil {
-		dst.cancel()
-		return err
-	}
-	if err := writeBytes(w, data); err != nil {
-		dst.cancel()
-		return err
-	}
-	return dst.finish()
+	return dst.whole(TagKittyImagePayload, payloadPrefix(key, pl.image.ID, pl.frame, len(data)), data)
+}
+
+// payloadPrefix is what a TagKittyImagePayload record has before the pixels.
+func payloadPrefix(key screen.Key, image, frame uint32, n int) []byte {
+	var b bytes.Buffer
+	_ = encodeKittyKey(&b, key)
+	_ = writeU32(&b, image)
+	_ = writeU32(&b, frame)
+	_ = writeU64(&b, uint64(n))
+	return b.Bytes()
 }
 
 // KittyCounts reports the images and pending pixel bytes restored at READY for one screen.
@@ -1554,24 +1549,9 @@ func decodeKittyPayload(r io.Reader, hdr RecordHeader, targets map[screen.Key]ki
 	var ticket graphics.PendingImage
 	var matched bool
 	if hasTarget {
-		if img := target.screen.KittyImages.ImageByID(imgID); img != nil && img.Transmission <= target.readyGen {
-			switch {
-			case frame == 0:
-			case frame == 1:
-				if img.Data.Pending() && uint64(img.Data.Len()) == decodedLen {
-					ticket = graphics.PendingImage{ID: imgID, Transmission: img.Transmission}
-					matched = true
-				}
-			default:
-				if img.Animation != nil && int(frame-2) < len(img.Animation.Frames) {
-					f := img.Animation.Frames[frame-2]
-					if f.Pending() && uint64(f.PendingLen) == decodedLen {
-						ticket = graphics.PendingImage{ID: imgID, Transmission: img.Transmission}
-						matched = true
-					}
-				}
-			}
-		}
+		var n int
+		ticket, n, matched = target.pendingFrame(imgID, frame)
+		matched = matched && uint64(n) == decodedLen
 	}
 
 	if !matched {
@@ -1597,17 +1577,43 @@ func decodeKittyPayload(r io.Reader, hdr RecordHeader, targets map[screen.Key]ki
 		return kittyPayloadResult{}, err
 	}
 
-	st := target.screen.KittyImages
-	var attached bool
-	if frame == 1 {
-		attached = ticket.Complete(st, data)
-	} else {
-		attached = ticket.CompleteFrame(st, frame, data)
-	}
-	if attached {
+	if target.complete(ticket, frame, data) {
 		res.bytes = len(data)
 	}
 	return res, nil
+}
+
+// pendingFrame finds a frame of an image the snapshot had, 1 for the image
+// itself, whose pixels are pending: ok is false when the frame came, or the
+// image is gone or another; n is the length of its pixels.
+func (t kittyPayloadTarget) pendingFrame(image, frame uint32) (_ graphics.PendingImage, n int, ok bool) {
+	img := t.screen.KittyImages.ImageByID(image)
+	if img == nil || img.Transmission > t.readyGen {
+		return graphics.PendingImage{}, 0, false
+	}
+	ticket := graphics.PendingImage{ID: image, Transmission: img.Transmission}
+	switch {
+	case frame == 0:
+	case frame == 1:
+		if img.Data.Pending() {
+			return ticket, img.Data.Len(), true
+		}
+	default:
+		if img.Animation != nil && int(frame-2) < len(img.Animation.Frames) {
+			if f := img.Animation.Frames[frame-2]; f.Pending() {
+				return ticket, f.PendingLen, true
+			}
+		}
+	}
+	return graphics.PendingImage{}, 0, false
+}
+
+// complete gives a pending frame its pixels.
+func (t kittyPayloadTarget) complete(ticket graphics.PendingImage, frame uint32, data []byte) bool {
+	if frame == 1 {
+		return ticket.Complete(t.screen.KittyImages, data)
+	}
+	return ticket.CompleteFrame(t.screen.KittyImages, frame, data)
 }
 
 type kittyPageTarget struct {

@@ -203,3 +203,61 @@ func (t *Terminal) ImagePlacements(a Area) iter.Seq[ImagePlacement] {
 		}
 	}
 }
+
+// ImageFrame is a frame of a stored Kitty graphics image whose pixels are
+// there.
+type ImageFrame struct {
+	// AltScreen is true for an image of the alternate screen.
+	AltScreen bool
+	ImageID   uint32
+	// Transmission tells the image apart from others that have its ID before
+	// or after it: one transmitted again has another.
+	Transmission uint64
+	// Frame is 1 for the image itself, 2 and on for its animation's frames.
+	Frame uint32
+	// Pixels are the terminal's own, as long as it does not change: read
+	// them only.
+	Pixels []byte
+}
+
+// ImageFrames yields the frames of the Kitty graphics images of both screens
+// whose pixels are there, the primary screen's first, by image ID and frame.
+// Nothing is copied.
+func (t *Terminal) ImageFrames() iter.Seq[ImageFrame] {
+	return func(yield func(ImageFrame) bool) {
+		for _, key := range [...]screen.Key{screen.Primary, screen.Alternate} {
+			s := t.terminal.Screens.Get(key)
+			if s == nil {
+				continue
+			}
+			imgs := s.KittyImages.Images()
+			ids := make([]uint32, 0, len(imgs))
+			for id := range imgs {
+				ids = append(ids, id)
+			}
+			slices.Sort(ids)
+			for _, id := range ids {
+				img := imgs[id]
+				n := uint32(1)
+				if img.Animation != nil {
+					n = uint32(img.Animation.FrameCount())
+				}
+				for frame := uint32(1); frame <= n; frame++ {
+					px, ok := img.FrameData(frame)
+					if !ok {
+						continue
+					}
+					if !yield(ImageFrame{
+						AltScreen:    key == screen.Alternate,
+						ImageID:      id,
+						Transmission: img.Transmission,
+						Frame:        frame,
+						Pixels:       px,
+					}) {
+						return
+					}
+				}
+			}
+		}
+	}
+}

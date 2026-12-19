@@ -71,6 +71,8 @@ func (t *term) CursorPin() pagelist.Pin { return must(t.l.Pin(point.Active.At(t.
 
 func (t *term) SetCursorX(x int) { t.x = x }
 
+func (t *term) ImageEdit(uint32) {}
+
 func (t *term) op(op Op, n int) { t.x, t.y = t.real.Run(t.View(), op, n) }
 
 func (t *term) Index()         { t.op(OpIndex, 0) }

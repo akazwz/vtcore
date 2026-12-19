@@ -85,6 +85,26 @@ type SnapshotProgress struct {
 // active screens, scrollback history, Kitty images, and any pending parser
 // continuation) to w.
 func (t *Terminal) EncodeSnapshot(w io.Writer) error {
+	return t.encodeSnapshot(w, nil)
+}
+
+// EncodeSnapshotSplit writes the snapshot as [SplitSnapshot] leaves it, without
+// the pixels of its Kitty graphics images, and returns those as SplitSnapshot
+// does: the text of a terminal goes ahead of its pictures, and they are not
+// copied while whatever writes to the terminal waits. Their [SnapshotImage]
+// Pixels are the terminal's own, which it never writes again: a program that
+// works on a frame later works on a copy, made then. So they can be read,
+// packed and sent apart from the terminal, while it goes on. Like a write, it
+// is not called while the terminal is read.
+func (t *Terminal) EncodeSnapshotSplit(w io.Writer) ([]SnapshotImage, error) {
+	payloads := []snapshot.Payload{}
+	if err := t.encodeSnapshot(w, &payloads); err != nil {
+		return nil, err
+	}
+	return snapshotImages(payloads), nil
+}
+
+func (t *Terminal) encodeSnapshot(w io.Writer, payloads *[]snapshot.Payload) error {
 	var cont []byte
 	b, err := t.stream.AppendContinuation(nil)
 	if err != nil {
@@ -96,6 +116,7 @@ func (t *Terminal) EncodeSnapshot(w io.Writer) error {
 	}
 	return snapshot.Encode(w, t.terminal, snapshot.EncodeOptions{
 		Continuation: snapshot.Continuation{Bytes: cont},
+		Payloads:     payloads,
 	})
 }
 
@@ -223,4 +244,106 @@ func (d *SnapshotDecoder) Next(t *Terminal) (*SnapshotProgress, error) {
 			Rows:      p.Page.Rows,
 		}, nil
 	}
+}
+
+// SnapshotImage is the pixels of a frame of a Kitty graphics image that
+// [SplitSnapshot] left out of a snapshot, for [SnapshotDecoder.Apply].
+type SnapshotImage struct {
+	// AltScreen is true for an image of the alternate screen.
+	AltScreen bool
+	ImageID   uint32
+	// Frame is 1 for the image itself, 2 and on for its animation's frames.
+	Frame uint32
+	// Pixels are the frame's pixels as the terminal keeps them; nil when the
+	// snapshot had them packed ([PackSnapshot]). Of [Terminal.EncodeSnapshotSplit]
+	// they are the terminal's own memory, which it does not write again.
+	Pixels []byte
+
+	payload snapshot.Payload
+}
+
+// Record is the snapshot's record of the pixels: [SnapshotImage.RecordHead] and
+// Pixels. Of [Terminal.EncodeSnapshotSplit] it is made, a copy of the pixels.
+func (i *SnapshotImage) Record() []byte { return i.payload.Whole() }
+
+// RecordHead is the record up to the pixels: the record is RecordHead and
+// Pixels after it, to send without a copy of the pixels in one record. Of a
+// packed record it is the record.
+func (i *SnapshotImage) RecordHead() []byte { return i.payload.Head() }
+
+// Pack returns the record with the pixels packed for a network, as
+// [PackSnapshot] packs them, or [SnapshotImage.Record] when that is no
+// smaller. Like PackSnapshot it holds up nothing that writes to the terminal.
+func (i *SnapshotImage) Pack() ([]byte, error) { return i.payload.Pack() }
+
+// SplitSnapshot returns the snapshot in snap with the pixels of its Kitty
+// graphics images left out, and the pixels, a frame at a time, in the order
+// the snapshot had them: those on screen first. Decoded, the rest is the
+// terminal at once, with its images pending; [SnapshotDecoder.Apply] gives an
+// image the pixels of a frame when they come, so the text of a terminal need
+// not wait for its pictures. head is snap itself when it has no pixels; the
+// pixels are of snap.
+func SplitSnapshot(snap []byte) (head []byte, images []SnapshotImage, err error) {
+	head, payloads, err := snapshot.Split(snap)
+	if err != nil {
+		return nil, nil, err
+	}
+	return head, snapshotImages(payloads), nil
+}
+
+func snapshotImages(payloads []snapshot.Payload) []SnapshotImage {
+	images := make([]SnapshotImage, len(payloads))
+	for i, p := range payloads {
+		images[i] = SnapshotImage{
+			AltScreen: p.Key == screen.Alternate,
+			ImageID:   p.Image,
+			Frame:     p.Frame,
+			Pixels:    p.Pixels,
+			payload:   p,
+		}
+	}
+	return images
+}
+
+// Apply gives an image of the snapshot the pixels of a frame that
+// [SplitSnapshot] left out of it, a [SnapshotImage.Record] or its packed
+// [SnapshotImage.Pack], as [SnapshotDecoder.Next] does those in it: if the
+// image is still the one the snapshot had, and the frame still pending. Else
+// it changes nothing, and the progress reports no bytes. It can be called once
+// Ready returned, after the history too. A record that does not read is an
+// error and changes nothing.
+func (d *SnapshotDecoder) Apply(t *Terminal, record []byte) (*SnapshotProgress, error) {
+	p, err := d.inner.Apply(t.terminal, record)
+	if err != nil {
+		return nil, err
+	}
+	return &SnapshotProgress{
+		Kind:      SnapshotProgressKittyPayload,
+		AltScreen: p.Image.Key == screen.Alternate,
+		ImageID:   p.Image.ImageID,
+		Frame:     p.Image.Frame,
+		Bytes:     p.Image.Bytes,
+	}, nil
+}
+
+// Pending reports how many bytes of pixels a frame of an image of the
+// snapshot still waits for, frame 1 being the image itself: ok is false when
+// they came, or the image is gone or another.
+func (d *SnapshotDecoder) Pending(t *Terminal, altScreen bool, imageID, frame uint32) (n int, ok bool) {
+	return d.inner.Pending(t.terminal, screenKey(altScreen), imageID, frame)
+}
+
+// Fill gives a pending frame of an image of the snapshot pixels the caller
+// already has, as [SnapshotDecoder.Apply] gives it those of a record: false,
+// and nothing changed, unless [SnapshotDecoder.Pending] reports len(pixels).
+// The terminal keeps pixels, and may draw into them later.
+func (d *SnapshotDecoder) Fill(t *Terminal, altScreen bool, imageID, frame uint32, pixels []byte) bool {
+	return d.inner.Fill(t.terminal, screenKey(altScreen), imageID, frame, pixels)
+}
+
+func screenKey(alt bool) screen.Key {
+	if alt {
+		return screen.Alternate
+	}
+	return screen.Primary
 }

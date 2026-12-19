@@ -535,8 +535,8 @@ func BenchmarkSearchOutput(b *testing.B) {
 // BenchmarkSnapshotImages is a terminal with one full-screen image of a Retina
 // screen (3456x2234, 30.9 MB of RGBA): Photo's pixels smooth with noise, as a
 // photo's are; Plain's white with lines, as a chart's. Encode and Decode are
-// the snapshot as the encoder writes it; Pack packs it (PackSnapshot),
-// DecodePacked reads that.
+// the snapshot as the encoder writes it; EncodeSplit is it without the pixels
+// (EncodeSnapshotSplit); Pack packs it (PackSnapshot), DecodePacked reads that.
 func BenchmarkSnapshotImages(b *testing.B) {
 	disableSlowChecks(b)
 	const w, h = 3456, 2234
@@ -607,6 +607,18 @@ func benchmarkSnapshotImage(b *testing.B, w, h int, pix []byte) {
 		for b.Loop() {
 			snap.Reset()
 			if err := tm.EncodeSnapshot(&snap); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+	// What a viewer's text waits for: the snapshot without the pixels.
+	b.Run("EncodeSplit", func(b *testing.B) {
+		b.SetBytes(int64(len(pix)))
+		b.ReportAllocs()
+		var snap bytes.Buffer
+		for b.Loop() {
+			snap.Reset()
+			if _, err := tm.EncodeSnapshotSplit(&snap); err != nil {
 				b.Fatal(err)
 			}
 		}
