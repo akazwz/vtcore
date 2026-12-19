@@ -1517,7 +1517,8 @@ type kittyPayloadResult struct {
 }
 
 func decodeKittyPayload(r io.Reader, hdr RecordHeader, targets map[screen.Key]kittyPayloadTarget) (kittyPayloadResult, error) {
-	if hdr.Tag != TagKittyImagePayload {
+	packed := hdr.Tag == TagKittyImagePackedPayload
+	if hdr.Tag != TagKittyImagePayload && !packed {
 		return kittyPayloadResult{}, ErrUnexpectedRecordTag
 	}
 	rr := newRecordReader(r, hdr)
@@ -1538,6 +1539,13 @@ func decodeKittyPayload(r io.Reader, hdr RecordHeader, targets map[screen.Key]ki
 	decodedLen, err := readU64(pr)
 	if err != nil {
 		return kittyPayloadResult{}, err
+	}
+	var width, bpp int
+	var flags byte
+	if packed {
+		if width, bpp, flags, err = packedLayout(pr, decodedLen); err != nil {
+			return kittyPayloadResult{}, err
+		}
 	}
 
 	res := kittyPayloadResult{key: key, imageID: imgID, frame: frame}
@@ -1577,7 +1585,12 @@ func decodeKittyPayload(r io.Reader, hdr RecordHeader, targets map[screen.Key]ki
 	}
 
 	data := make([]byte, decodedLen)
-	if err := readFull(pr, data); err != nil {
+	if packed {
+		err = unpack(pr, data, width, bpp, flags)
+	} else {
+		err = readFull(pr, data)
+	}
+	if err != nil {
 		return kittyPayloadResult{}, err
 	}
 	if err := rr.finish(); err != nil {

@@ -3,6 +3,7 @@ package vtcore_test
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/binary"
 	"image"
 	"image/draw"
 	"image/png"
@@ -206,5 +207,127 @@ func TestASnapshotKeepsAPNGBeingLoaded(t *testing.T) {
 	_, _ = restored.Write([]byte("\x1b_Gm=0;" + b64[cut:] + "\x1b\\"))
 	if img, ok := restored.Image(2); !ok || img.Width != 3 || img.Height != 2 || img.Format != vtcore.ImageRGBA {
 		t.Fatalf("the image after the rest of it: %+v (%v), answered %q", img, ok, reply.String())
+	}
+}
+
+// A packed snapshot restores the same terminal as the snapshot it was packed
+// from, smaller: opaque, translucent and RGB images, one too small to pack,
+// an animation's frames, and an image of the alternate screen.
+func TestAPackedSnapshotRestoresTheSame(t *testing.T) {
+	px := func(w, h, bpp int, alpha func(x, y int) byte) []byte {
+		b := make([]byte, 0, w*h*bpp)
+		for y := range h {
+			for x := range w {
+				b = append(b, byte(x*4), byte(y*4), byte(x+y))
+				if bpp == 4 {
+					b = append(b, alpha(x, y))
+				}
+			}
+		}
+		return b
+	}
+	opaque := func(int, int) byte { return 255 }
+	cmd := func(keys string, data []byte) string {
+		return "\x1b_G" + keys + ",q=2;" + base64.StdEncoding.EncodeToString(data) + "\x1b\\"
+	}
+	o := vtcore.DefaultOptions(40, 10)
+	o.Size.CellWidth, o.Size.CellHeight = 9, 18
+	o.KittyImageLimit = vtcore.DefaultKittyImageLimit
+	tm, err := vtcore.New(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []string{
+		cmd("a=T,f=32,s=64,v=64,i=1,c=4,r=2", px(64, 64, 4, opaque)),
+		cmd("a=t,f=32,s=64,v=64,i=2", px(64, 64, 4, func(x, y int) byte { return byte(x * y) })),
+		cmd("a=T,f=24,s=64,v=48,i=3,c=4,r=2", px(64, 48, 3, nil)),
+		cmd("a=T,f=32,s=4,v=4,i=4", px(4, 4, 4, opaque)),
+		cmd("a=T,f=32,s=64,v=64,i=5,c=4,r=2", px(64, 64, 4, opaque)),
+		cmd("a=f,i=5,f=32,s=64,v=64,z=40", px(64, 64, 4, func(x, y int) byte { return byte(x) })),
+		cmd("a=f,i=5,f=32,s=64,v=64,z=40", px(64, 64, 4, opaque)),
+		"\x1b_Ga=a,i=5,s=3,v=1,q=2\x1b\\",
+		"\x1b[?1049h",
+		cmd("a=T,f=32,s=64,v=64,i=6,c=4,r=2", px(64, 64, 4, opaque)),
+		"\x1b[?1049l",
+	} {
+		_, _ = tm.Write([]byte(c))
+	}
+	var raw bytes.Buffer
+	if err := tm.EncodeSnapshot(&raw); err != nil {
+		t.Fatal(err)
+	}
+	packed, err := vtcore.PackSnapshot(raw.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(packed) >= raw.Len()/2 {
+		t.Fatalf("packed %d bytes of %d", len(packed), raw.Len())
+	}
+	restore := func(snap []byte) []byte {
+		t.Helper()
+		do := vtcore.DefaultSnapshotDecodeOptions()
+		do.KittyImageLimit = vtcore.DefaultKittyImageLimit
+		dec := vtcore.NewSnapshotDecoder(bytes.NewReader(snap))
+		r, err := dec.Ready(do)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for {
+			p, err := dec.Next(r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if p == nil {
+				break
+			}
+		}
+		for _, id := range []uint32{1, 2, 3, 4, 5} {
+			if img, ok := r.Image(id); !ok || img.Pending {
+				t.Fatalf("image %d: %v pending %v", id, ok, img.Pending)
+			}
+		}
+		var again bytes.Buffer
+		if err := r.EncodeSnapshot(&again); err != nil {
+			t.Fatal(err)
+		}
+		return again.Bytes()
+	}
+	if !bytes.Equal(restore(raw.Bytes()), restore(packed)) {
+		t.Fatal("the packed snapshot restores another terminal")
+	}
+	// Packed again, or with no images, a snapshot is given back as it is.
+	twice, err := vtcore.PackSnapshot(packed)
+	if err != nil || &twice[0] != &packed[0] || len(twice) != len(packed) {
+		t.Fatalf("packing a packed snapshot: %v, %d bytes of %d", err, len(twice), len(packed))
+	}
+	plain, _ := vtcore.New(vtcore.DefaultOptions(40, 10))
+	_, _ = plain.Write([]byte("text, and no image\r\n"))
+	raw.Reset()
+	if err := plain.EncodeSnapshot(&raw); err != nil {
+		t.Fatal(err)
+	}
+	if same, err := vtcore.PackSnapshot(raw.Bytes()); err != nil || &same[0] != &raw.Bytes()[0] {
+		t.Fatalf("packing a snapshot with no image: %v", err)
+	}
+	// Cut short, it is refused; and a payload that went wrong is not made
+	// to look right.
+	if _, err := vtcore.PackSnapshot(packed[:len(packed)-3]); err == nil {
+		t.Fatal("a snapshot cut short packed")
+	}
+	raw.Reset()
+	if err := tm.EncodeSnapshot(&raw); err != nil {
+		t.Fatal(err)
+	}
+	bad := raw.Bytes()
+	for at := len("GHOSTSNP") + 2; ; { // the envelope: magic and version
+		tag, n := binary.LittleEndian.Uint16(bad[at:]), int(binary.LittleEndian.Uint32(bad[at+2:]))
+		if tag == 9 && n > 4096 { // an image's pixels
+			bad[at+10+n/2] ^= 0x40
+			break
+		}
+		at += 10 + n
+	}
+	if _, err := vtcore.PackSnapshot(bad); err == nil {
+		t.Fatal("a payload that went wrong packed")
 	}
 }

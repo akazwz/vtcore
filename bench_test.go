@@ -2,6 +2,7 @@ package vtcore
 
 import (
 	"bytes"
+	"encoding/base64"
 	"fmt"
 	"strconv"
 	"strings"
@@ -528,4 +529,80 @@ func BenchmarkSearchOutput(b *testing.B) {
 		s.Feed(tm, true)
 		s.Run(tm)
 	}
+}
+
+// BenchmarkSnapshotImages is a terminal with one full-screen image of a Retina
+// screen (3456x2234, 30.9 MB of RGBA), its pixels like a photo's: smooth, with
+// noise. Encode and Decode are the snapshot as the encoder writes it; Pack
+// packs it (PackSnapshot), DecodePacked reads that.
+func BenchmarkSnapshotImages(b *testing.B) {
+	disableSlowChecks(b)
+	const w, h = 3456, 2234
+	pix := make([]byte, 0, w*h*4)
+	seed := uint32(1)
+	for y := range h {
+		for x := range w {
+			seed = seed*1664525 + 1013904223
+			n := byte(seed>>28) - 8
+			pix = append(pix, byte(x*255/w)+n, byte(y*255/h)+n, byte((x+y)*255/(w+h))+n, 255)
+		}
+	}
+	o := DefaultOptions(200, 60)
+	o.Size.CellWidth, o.Size.CellHeight = 17, 37
+	o.KittyImageLimit = 320 * 1000 * 1000
+	tm, err := New(o)
+	if err != nil {
+		b.Fatal(err)
+	}
+	cmd := "\x1b_Ga=T,f=32,s=3456,v=2234,i=1,c=200,r=60,q=2;" + base64.StdEncoding.EncodeToString(pix) + "\x1b\\"
+	if _, err := tm.Write([]byte(cmd)); err != nil {
+		b.Fatal(err)
+	}
+	var raw bytes.Buffer
+	if err := tm.EncodeSnapshot(&raw); err != nil {
+		b.Fatal(err)
+	}
+	packed, err := PackSnapshot(raw.Bytes())
+	if err != nil {
+		b.Fatal(err)
+	}
+	decode := func(b *testing.B, snap []byte) {
+		opts := DefaultSnapshotDecodeOptions()
+		opts.KittyImageLimit = 320 * 1000 * 1000
+		b.SetBytes(int64(len(pix)))
+		b.ReportAllocs()
+		for b.Loop() {
+			r, err := DecodeSnapshot(bytes.NewReader(snap), opts)
+			if err != nil {
+				b.Fatal(err)
+			}
+			if img, ok := r.Image(1); !ok || img.Pending {
+				b.Fatal("no image")
+			}
+		}
+	}
+	b.Run("Encode", func(b *testing.B) {
+		b.SetBytes(int64(len(pix)))
+		b.ReportAllocs()
+		var snap bytes.Buffer
+		for b.Loop() {
+			snap.Reset()
+			if err := tm.EncodeSnapshot(&snap); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+	b.Run("Pack", func(b *testing.B) {
+		b.SetBytes(int64(len(pix)))
+		b.ReportAllocs()
+		var out []byte
+		for b.Loop() {
+			if out, err = PackSnapshot(raw.Bytes()); err != nil {
+				b.Fatal(err)
+			}
+		}
+		b.ReportMetric(float64(len(out)), "packed-bytes")
+	})
+	b.Run("Decode", func(b *testing.B) { decode(b, raw.Bytes()) })
+	b.Run("DecodePacked", func(b *testing.B) { decode(b, packed) })
 }

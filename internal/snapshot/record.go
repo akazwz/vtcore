@@ -50,9 +50,10 @@ const (
 	TagKittyImagePagePlacements RecordTag = 10
 )
 
-// Known reports whether this decoder understands records with tag t.
+// Known reports whether this decoder understands records with tag t: Ghostty's,
+// and vtcore's packed payloads (pack.go).
 func (t RecordTag) Known() bool {
-	return t >= TagTerminal && t <= TagKittyImagePagePlacements
+	return t >= TagTerminal && t <= TagKittyImagePagePlacements || t == TagKittyImagePackedPayload
 }
 
 func (t RecordTag) tagName() (string, bool) {
@@ -73,6 +74,8 @@ func (t RecordTag) tagName() (string, bool) {
 		return "continuation", true
 	case TagKittyImageStorage:
 		return "kitty_image_storage", true
+	case TagKittyImagePackedPayload:
+		return "kitty_image_packed_payload", true
 	case TagKittyImagePayload:
 		return "kitty_image_payload", true
 	case TagKittyImagePagePlacements:

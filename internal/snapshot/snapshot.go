@@ -390,7 +390,7 @@ func (d *Decoder) Next(tm *terminal.Terminal) (*Progress, error) {
 			return nil, err
 		}
 
-		if hdr.Tag == TagKittyImagePayload {
+		if hdr.Tag == TagKittyImagePayload || hdr.Tag == TagKittyImagePackedPayload {
 			prog, err := d.nextPayload(tm, hdr)
 			if err != nil {
 				return nil, err

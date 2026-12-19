@@ -518,6 +518,7 @@ Go/Rust 耗时比，小于 1 是 Go 快。vtcore `e3b701e`（默认构建 / `GOE
 | 重排或移行时，一行需要的样式、链接或字素比一整页能放的还多，就丢掉放不下的，文字保留 | 来源在重排时崩溃（`moveLastRowToNewPage` 的 `@panic`），移行时也是丢掉。用例 `TestReflowRowAboveMaximumCapacity` |
 | 字素表、链接表和链接集合用别的散列函数 | 来源在 WebAssembly 上也不用 Wyhash；顺序不可见。样式的散列照来源，已核对 |
 | 压缩的是按切片序列化的字节，不是整块内存 | 见“页压缩”。编码长度与来源不同，只影响内存统计 |
+| 快照多一种记录：打包的图片像素（标签 `0x7601`，`internal/snapshot/pack.go`），`PackSnapshot` 把原样的像素记录换成它，解码器两种都认 | 来源的快照里图片是解码后的原样像素：Retina 屏上一张全屏照片 30.9 MB，经网络的连接用 DEFLATE 最快档也还有 13.7 MB、服务端每张约 195 ms（2026-12-19，m1pro）。每行按 PNG 的 Sub 滤波、不透明图去掉 alpha 再 DEFLATE 后是 7.75 MB，和它的 PNG 一样大，打包 96 ms，是编 PNG 的五分之一。编码器照来源，从不写这种记录，默认输出和来源逐字节相同；`PackSnapshot` 是对字节的变换，使用方可以在终端的锁外做。来源的规矩是新记录要能跳过，跳过它图就一直等像素，所以只给知道它的解码器（latch 的观看者）用；来源的解码器读它，文字照常，图是空的。terminal-rs 要做同样的记录和变换。用例 `TestAPackedSnapshotRestoresTheSame`、`TestSubFilterRoundTrips`、`TestAPackedPayloadThatDoesNotFitIsRefused` |
 | `pagelist` 只能在 64 位平台编译 | 一页最大 4 GiB，按 `int` 计算。来源在 wasm32 上也能用 |
 | 没有 `PageList.diagram` | 来源里只有注释掉的调试代码用它 |
 | 系统页大小固定为 4096 | 见“内存布局” |

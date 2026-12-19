@@ -99,6 +99,18 @@ func (t *Terminal) EncodeSnapshot(w io.Writer) error {
 	})
 }
 
+// PackSnapshot returns the snapshot in snap with the pixels of its Kitty
+// graphics images packed for a network: each image's rows filtered as PNG's
+// Sub filter does, an opaque image's alpha left out, and DEFLATE, in records
+// of vtcore's own (a photo of 3456x2234 takes 7.75 MB in place of 30.9 MB).
+// [DecodeSnapshot] and [SnapshotDecoder] read them; Ghostty's decoders skip
+// them, and the images stay pending. The rest is as it was; with nothing to
+// pack, the result is snap itself. It is a function of the bytes alone, so it
+// runs apart from the terminal, holding up nothing that writes to it.
+func PackSnapshot(snap []byte) ([]byte, error) {
+	return snapshot.Pack(snap)
+}
+
 func finishDecodedSnapshot(d *snapshot.Decoded, opts SnapshotDecodeOptions) *Terminal {
 	cellW, cellH := snapshotCellSize(d.Terminal, opts)
 	t := wrapTerminal(d.Terminal, Options{
