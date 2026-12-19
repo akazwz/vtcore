@@ -89,3 +89,71 @@ func TestScrollbarAndScrollRow(t *testing.T) {
 		t.Fatalf("Viewport text = %q, want %q", got, "r0\nr1\nr2")
 	}
 }
+
+// renderPlacements is what a renderer would draw of tm's images.
+func renderPlacements(t *testing.T, tm *vtcore.Terminal) []vtcore.RenderImagePlacement {
+	t.Helper()
+	rs := vtcore.NewRenderState()
+	rs.Update(tm)
+	var out []vtcore.RenderImagePlacement
+	for p := range rs.ImagePlacements() {
+		out = append(out, p)
+	}
+	return out
+}
+
+// A restored terminal's cell size is the one its snapshot was taken at, which
+// its images were placed in, whatever the options say; the options give it to
+// a snapshot that has none. Size and the images' placement agree either way.
+func TestASnapshotKeepsItsCellSize(t *testing.T) {
+	// A 4x2 image placed with no cells given: its cells follow from the cell size.
+	place := []byte("\x1b_Ga=T,f=32,s=4,v=2,i=1;" + base64.StdEncoding.EncodeToString(make([]byte, 4*2*4)) + "\x1b\\")
+	encode := func(cellW, cellH int) []byte {
+		o := vtcore.DefaultOptions(20, 4)
+		o.Size.CellWidth, o.Size.CellHeight = cellW, cellH
+		o.KittyImageLimit = vtcore.DefaultKittyImageLimit
+		tm, err := vtcore.New(o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = tm.Write(place)
+		var snap bytes.Buffer
+		if err := tm.EncodeSnapshot(&snap); err != nil {
+			t.Fatal(err)
+		}
+		return snap.Bytes()
+	}
+	decode := func(snap []byte, cellW, cellH int) *vtcore.Terminal {
+		o := vtcore.DefaultSnapshotDecodeOptions()
+		o.KittyImageLimit = vtcore.DefaultKittyImageLimit
+		o.CellWidth, o.CellHeight = cellW, cellH
+		tm, err := vtcore.DecodeSnapshot(bytes.NewReader(snap), o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tm
+	}
+
+	sized := encode(2, 1)
+	for _, given := range [][2]int{{0, 0}, {9, 18}} {
+		tm := decode(sized, given[0], given[1])
+		if sz := tm.Size(); sz.CellWidth != 2 || sz.CellHeight != 1 {
+			t.Fatalf("given %v: cell %dx%d, want the snapshot's 2x1", given, sz.CellWidth, sz.CellHeight)
+		}
+		if pls := renderPlacements(t, tm); len(pls) != 1 || pls[0].Cols != 2 || pls[0].Rows != 2 {
+			t.Fatalf("given %v: placements %+v, want 2x2 cells", given, pls)
+		}
+	}
+
+	unsized := encode(0, 0)
+	tm := decode(unsized, 4, 2)
+	if sz := tm.Size(); sz.CellWidth != 4 || sz.CellHeight != 2 {
+		t.Fatalf("cell %dx%d, want the options' 4x2", sz.CellWidth, sz.CellHeight)
+	}
+	if pls := renderPlacements(t, tm); len(pls) != 1 || pls[0].Cols != 1 || pls[0].Rows != 1 {
+		t.Fatalf("placements %+v, want one cell", pls)
+	}
+	if sz := decode(unsized, 0, 0).Size(); sz.CellWidth != 0 || sz.CellHeight != 0 {
+		t.Fatalf("cell %dx%d, want none", sz.CellWidth, sz.CellHeight)
+	}
+}

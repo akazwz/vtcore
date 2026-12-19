@@ -3,10 +3,12 @@ package vtcore
 import (
 	"errors"
 	"io"
+	"math"
 
 	"github.com/akazwz/vtcore/internal/screen"
 	"github.com/akazwz/vtcore/internal/snapshot"
 	"github.com/akazwz/vtcore/internal/stream"
+	"github.com/akazwz/vtcore/internal/terminal"
 )
 
 // Snapshot errors.
@@ -28,8 +30,10 @@ type SnapshotDecodeOptions struct {
 	// terminal (for subsequent [Terminal.EncodeSnapshot] calls).
 	ContinuationMaxBytes int
 
-	// CellWidth and CellHeight optionally seed the restored terminal's known
-	// pixel cell size (0 if unknown).
+	// CellWidth and CellHeight are the pixel size of a cell for a snapshot
+	// that has none (one of a terminal whose cell size was not known), 0 if
+	// unknown. A snapshot that has one keeps it: its images were placed in
+	// it, and [Terminal.Size] reports it.
 	CellWidth, CellHeight int
 
 	// KittyImageLimit, ImageLimits, and DecodePNG configure Kitty graphics on
@@ -96,12 +100,13 @@ func (t *Terminal) EncodeSnapshot(w io.Writer) error {
 }
 
 func finishDecodedSnapshot(d *snapshot.Decoded, opts SnapshotDecodeOptions) *Terminal {
+	cellW, cellH := snapshotCellSize(d.Terminal, opts)
 	t := wrapTerminal(d.Terminal, Options{
 		Size: Size{
 			Cols:       d.Terminal.Cols,
 			Rows:       d.Terminal.Rows,
-			CellWidth:  opts.CellWidth,
-			CellHeight: opts.CellHeight,
+			CellWidth:  cellW,
+			CellHeight: cellH,
 		},
 		ContinuationMaxBytes: opts.ContinuationMaxBytes,
 		KittyImageLimit:      opts.KittyImageLimit,
@@ -119,6 +124,26 @@ func finishDecodedSnapshot(d *snapshot.Decoded, opts SnapshotDecodeOptions) *Ter
 		t.stream.NextSlice(d.Continuation.Bytes)
 	}
 	return t
+}
+
+// snapshotCellSize is the pixel size of a cell of a restored terminal: the one
+// the snapshot was taken at (its size in pixels over its cells), which its
+// Kitty images are placed in, else the options'. The size in pixels is made to
+// agree with it, as [Terminal.Resize] does: what Size reports and what images
+// are placed in are one.
+func snapshotCellSize(tm *terminal.Terminal, opts SnapshotDecodeOptions) (w, h int) {
+	if tm.Cols > 0 && tm.Rows > 0 {
+		w, h = int(tm.WidthPx)/tm.Cols, int(tm.HeightPx)/tm.Rows
+		if w > 0 && h > 0 {
+			return w, h
+		}
+	}
+	w, h = opts.CellWidth, opts.CellHeight
+	if w > 0 && h > 0 {
+		tm.WidthPx = uint32(min(uint64(tm.Cols)*uint64(w), math.MaxUint32))
+		tm.HeightPx = uint32(min(uint64(tm.Rows)*uint64(h), math.MaxUint32))
+	}
+	return w, h
 }
 
 func snapshotInternalDecodeOpts(opts SnapshotDecodeOptions) snapshot.DecodeOptions {
