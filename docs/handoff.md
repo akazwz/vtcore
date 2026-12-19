@@ -301,3 +301,15 @@ m1pro 上用 `sample(1)` 剖析了上一轮六项比宁波差得多的基准，�
 - **上限**：`SnapshotEncodeDecode` 在 M1 上是 GC 周期，已证实；`Cell` 是内联预算，已证实；默认构建的 CRC 是标准库单链，已证实。
 - **没查完、不算上限**：`TUIFrame` 的剩余部分、网格打包、lz4 解压主循环。
 - **没提交的尝试**：lz4 `ip` 传值和恢复时不清零（M1 上测不出差别）、拆分 `Cell`（更慢）。
+
+## 快照的像素另发（2026-12-19）
+
+`SplitSnapshot`、`Terminal.EncodeSnapshotSplit`（像素不拷贝，交出去的终端不再写：写前拷贝）、`SnapshotImage.RecordHead`、`SnapshotDecoder.Apply`/`Fill`/`Pending`、`ImageFrames`、`Events.ImageEdit`，渲染状态给出像素未到的摆放（`Pending`），`CompleteFrame` 时正在传的帧跟着换 generation（见 port.md“与来源的已知差异”）。编码器把图的记录直接写进快照，不再先写进一块和它一样大的暂存缓冲。
+
+m1pro，改前 `5fba8bd`，根包基准交替 4 轮取中位数：
+
+- 带一张全屏照片（30.9 MB）编快照：默认构建 4.34 → 3.21 ms（-26%），simd 构建 2.78 → 1.66 ms（-40%），省掉的是暂存缓冲的增长和多拷的一遍。不带像素编（`EncodeSplit`，观看者的文字等的就是它）5 µs。
+- 超出 ±0.5% 的：默认构建 `WriteScrollbackFull` +1.9%、`WriteSGRHeavy` +1.5%、`SnapshotImages/Plain/Decode` +1.2%（两边范围重叠）、`SearchOutput` +0.5%、`SnapshotImages/Photo/DecodePacked` +0.5%；simd 构建 `WriteSmallChunks/4096` +2.4%（改后 5 轮里散到 5.97–6.28 ms）、`WriteSmallChunks/15` +0.8%、`SnapshotImages/Photo/Decode` +0.7%、`Photo/DecodePacked` +0.9%、`WriteASCII` +0.5%，`RenderRowCells/Cell` -0.8%。
+- 写入路径的机器码没变（已证实）：`parser`、`terminal`、`screen`、`sgr`、`stream`、`page`、`pagelist` 七个包两种构建各 702 个函数，去掉地址和相对偏移后比，只有 `Handler.APCEnd`（多传 `ImageEdit`）和 `kittyTerminal` 的 29 个转接方法不同，后者只在执行图片命令时走到。`Handler` 272 → 280 字节，仍在 288 字节的分配档。
+- 第一版（还没有写时复制和直接写记录）测过同样的现象：`-ldflags=-randlayout=1..8` 各排一遍、每种交替 2 轮，`WriteSGRHeavy` 平均 -0.5% / +0.1%（默认 / simd），`RenderStateUpdatePartial` -0.0% / +0.1%，`WriteScrollbackFull` +0.1% / +0.2%，同一份代码换布局自己就差到 2–5.6%；另编一个去掉写入路径上 `ImageEdit` 接线的对照，在默认构建上和改前持平，在 simd 构建上反而更慢（`WriteASCII` +2.4%、`WriteSmallChunks/4096` +2.7%）：同样的改动两种构建往相反的方向变，和 2026-12-16、12-10 记下的相同。推断是 `-randlayout` 不重排的那部分布局（只读数据和初始化时的堆）随代码量变，不是代码变慢；这一轮出界的项换了一批（第一版是 `WriteSGRHeavy`、`RenderStateUpdatePartial`、`WriteSmallChunks/15`），也合这个推断。
+- 解码多的是每张图几次函数调用（纳秒级），差的是几十微秒（照片解码 4.4 ms 的 1%），两种构建方向也不一致，推断同上。
