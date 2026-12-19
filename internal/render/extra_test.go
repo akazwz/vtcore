@@ -301,7 +301,10 @@ func TestKittyHorizontalClipping(t *testing.T) {
 	}
 }
 
-func TestKittyPendingImageAndZeroCellSizeSkipped(t *testing.T) {
+// A pending image (a snapshot's, whose pixels follow it) is placed as any
+// other, its fixed and virtual placements marked pending: where it goes is
+// known, what it shows is not yet.
+func TestKittyPendingImageIsPlacedPendingAndZeroCellSizeSkipped(t *testing.T) {
 	tm := newTerm(t, 10, 5)
 	tm.WidthPx = 100
 	tm.HeightPx = 50
@@ -309,14 +312,14 @@ func TestKittyPendingImageAndZeroCellSizeSkipped(t *testing.T) {
 
 	sc := tm.Screens.Active()
 	storage := sc.KittyImages
-	// Pending image must produce neither fixed nor visible virtual placements.
-	if err := storage.AddImage(sc.Pages, graphics.Image{
+	ticket, err := storage.AddPendingImage(sc.Pages, graphics.Image{
 		ID:     1,
 		Width:  2,
 		Height: 2,
 		Format: graphics.RGB,
 		Data:   graphics.PendingData(12),
-	}); err != nil {
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
 	addFixedPlacement(t, tm, 1, 0, 0, 1, 1)
@@ -339,8 +342,35 @@ func TestKittyPendingImageAndZeroCellSizeSkipped(t *testing.T) {
 
 	state := New()
 	state.Update(tm)
-	if n := placementCount(state); n != 0 {
-		t.Fatalf("pending image produced %d placements, want 0", n)
+	var kinds []KittyPlacementKind
+	it := state.ImagePlacementIterator()
+	for p, ok := it.Next(); ok; p, ok = it.Next() {
+		if !p.Pending || p.ImageID != 1 || p.Width == 0 || p.Height == 0 {
+			t.Fatalf("placement of a pending image: %+v", p)
+		}
+		kinds = append(kinds, p.Kitty.Kind)
+	}
+	if len(kinds) != 2 || kinds[0] != KittyVirtual || kinds[1] != KittyFixed {
+		t.Fatalf("a pending image placed %v, want virtual and fixed", kinds)
+	}
+
+	// Its pixels come: the placements are as they were, no longer pending,
+	// of the same generation (Ghostty: completing an image keeps it).
+	gen := storage.ImageByID(1).Generation
+	if !ticket.Complete(storage, make([]byte, 12)) {
+		t.Fatal("the pending image not completed")
+	}
+	state.Update(tm)
+	it = state.ImagePlacementIterator()
+	n := 0
+	for p, ok := it.Next(); ok; p, ok = it.Next() {
+		if p.Pending || p.ImageGeneration != gen {
+			t.Fatalf("placement after the pixels came: %+v", p)
+		}
+		n++
+	}
+	if n != 2 {
+		t.Fatalf("%d placements after the pixels came, want 2", n)
 	}
 
 	// Complete image with zero pixel dimensions must keep placeholders hidden.

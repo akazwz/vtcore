@@ -326,7 +326,8 @@ func (s *RenderState) ImagePlacementsGeneration() uint64 {
 
 // ImagePlacements yields all visible Kitty image placements captured in the
 // latest update, sorted for rendering. Fixed and relative placements require
-// non-zero [Size.CellWidth] and [Size.CellHeight] on the terminal.
+// non-zero [Size.CellWidth] and [Size.CellHeight] on the terminal. A placement
+// of an image whose pixels have not arrived is Pending: draw nothing for it.
 func (s *RenderState) ImagePlacements() iter.Seq[RenderImagePlacement] {
 	return func(yield func(RenderImagePlacement) bool) {
 		it := s.inner.ImagePlacementIterator()

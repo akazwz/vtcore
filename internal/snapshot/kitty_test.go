@@ -886,8 +886,8 @@ func TestKittyCompletingPlaceholderImageUpdatesRenderState(t *testing.T) {
 	var state render.State
 	state.Update(rs)
 	it := state.ImagePlacementIterator()
-	if _, ok := it.Next(); ok {
-		t.Fatalf("pending image should not produce render placements")
+	if pl, ok := it.Next(); !ok || pl.ImageID != 3 || !pl.Pending {
+		t.Fatalf("pending image placement = (%+v, %v), want image 3 pending", pl, ok)
 	}
 
 	gen := rs.Screens.Active().KittyImages.Generation()
@@ -901,7 +901,7 @@ func TestKittyCompletingPlaceholderImageUpdatesRenderState(t *testing.T) {
 	state.Update(rs)
 	it = state.ImagePlacementIterator()
 	pl, ok := it.Next()
-	if !ok || pl.ImageID != 3 || pl.Cols != 2 {
+	if !ok || pl.ImageID != 3 || pl.Cols != 2 || pl.Pending {
 		t.Fatalf("render placement = (%+v, %v)", pl, ok)
 	}
 	if _, more := it.Next(); more {

@@ -75,6 +75,9 @@ type ImagePlacement struct {
 	SourceY         uint32
 	SourceWidth     uint32
 	SourceHeight    uint32
+	// Pending: the image's pixels are not here yet (a snapshot's, which
+	// follow it); where it goes is known, what it shows is not.
+	Pending bool
 }
 
 // PlaceholderState tracks resolution of a Kitty placeholder cell run.
@@ -96,6 +99,7 @@ type PlaceholderGeometry struct {
 	SourceY         uint32
 	SourceWidth     uint32
 	SourceHeight    uint32
+	Pending         bool
 }
 
 // Placeholder is a run of neighboring Kitty graphics placeholder cells in one row.
@@ -154,6 +158,7 @@ func (it *ImagePlacementIterator) Next() (ImagePlacement, bool) {
 				SourceY:         g.SourceY,
 				SourceWidth:     g.SourceWidth,
 				SourceHeight:    g.SourceHeight,
+				Pending:         g.Pending,
 			}, true
 		}
 		it.y++
@@ -515,7 +520,7 @@ func placementTemplate(
 	kind KittyPlacementKind,
 ) (ImagePlacement, bool) {
 	img := storage.ImageByID(key.Image)
-	if img == nil || img.RenderData().Pending() {
+	if img == nil {
 		return ImagePlacement{}, false
 	}
 
@@ -560,6 +565,7 @@ func placementTemplate(
 		SourceY:         src.Y,
 		SourceWidth:     src.Width,
 		SourceHeight:    src.Height,
+		Pending:         img.RenderData().Pending(),
 	}, true
 }
 
@@ -581,7 +587,7 @@ func resolvePlaceholder(
 	run.Target = targetKey
 
 	img := storage.ImageByID(run.ImageID)
-	if img == nil || img.RenderData().Pending() {
+	if img == nil {
 		return
 	}
 	if cellWidth == 0 || cellHeight == 0 {
@@ -617,6 +623,7 @@ func resolvePlaceholder(
 		SourceY:         rp.Source.Y,
 		SourceWidth:     rp.Source.Width,
 		SourceHeight:    rp.Source.Height,
+		Pending:         img.RenderData().Pending(),
 	}
 	run.State = PlaceholderVisible
 }
