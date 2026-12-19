@@ -36,6 +36,9 @@ const TagKittyImagePackedPayload RecordTag = 0x7601
 // packMinLen is the smallest payload packed: below it, the record is copied.
 const packMinLen = 4096
 
+// packChunk is about how much is filtered at once.
+const packChunk = 64 << 10
+
 // packFlagOpaque says that the last byte of every pixel, 0xFF, is not stored.
 const packFlagOpaque = 1
 
@@ -180,8 +183,6 @@ func (p *packer) pack(hdr RecordHeader, payload []byte, sizes map[packKey]packSi
 	if (bpp == 2 || bpp == 4) && opaque(data, bpp) {
 		stored, flags = bpp-1, packFlagOpaque
 	}
-	p.filtered = growTo(p.filtered, len(data)/bpp*stored)
-	subFilter(p.filtered, data, width, bpp, stored)
 
 	p.record.Reset()
 	p.record.Write(make([]byte, RecordHeaderLen))
@@ -197,8 +198,18 @@ func (p *packer) pack(hdr RecordHeader, payload []byte, sizes map[packKey]packSi
 	} else {
 		p.fw.Reset(&p.record)
 	}
-	if _, err := p.fw.Write(p.filtered); err != nil {
-		return nil, err
+	// Filtered a few rows at a time, which DEFLATE reads while they are in
+	// the cache, into a buffer that stays small.
+	rowIn, rowOut := width*bpp, width*stored
+	rows := max(1, packChunk/rowOut)
+	p.filtered = growTo(p.filtered, rows*rowOut)
+	for y := 0; y < len(data); y += rows * rowIn {
+		in := data[y:min(y+rows*rowIn, len(data))]
+		out := p.filtered[:len(in)/bpp*stored]
+		subFilter(out, in, width, bpp, stored)
+		if _, err := p.fw.Write(out); err != nil {
+			return nil, err
+		}
 	}
 	if err := p.fw.Close(); err != nil {
 		return nil, err
