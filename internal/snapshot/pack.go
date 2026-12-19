@@ -214,9 +214,19 @@ func (p *packer) pack(hdr RecordHeader, payload []byte, sizes map[packKey]packSi
 	return record, nil
 }
 
-// opaque reports whether the last byte of every pixel of data is 0xFF.
+// opaque reports whether the last byte of every pixel of data is 0xFF: of
+// pixels of 4 bytes, two at a time.
 func opaque(data []byte, bpp int) bool {
-	for i := bpp - 1; i < len(data); i += bpp {
+	i := 0
+	if bpp == 4 {
+		const alphas = 0xFF000000FF000000
+		for ; i+8 <= len(data); i += 8 {
+			if binary.LittleEndian.Uint64(data[i:])&alphas != alphas {
+				return false
+			}
+		}
+	}
+	for i += bpp - 1; i < len(data); i += bpp {
 		if data[i] != 0xFF {
 			return false
 		}
@@ -228,27 +238,49 @@ func opaque(data []byte, bpp int) bool {
 // of width pixels of bpp bytes, each less the byte a pixel before it in its
 // row.
 func subFilter(dst, src []byte, width, bpp, stored int) {
-	row := width * bpp
-	o := 0
-	for y := 0; y+row <= len(src); y += row {
-		var prev [4]byte
-		px := src[y : y+row]
-		if bpp == 4 && stored == 3 {
-			for i := 0; i < len(px); i += 4 {
-				r, g, b := px[i], px[i+1], px[i+2]
-				dst[o], dst[o+1], dst[o+2] = r-prev[0], g-prev[1], b-prev[2]
-				prev[0], prev[1], prev[2] = r, g, b
-				o += 3
-			}
-			continue
+	row, out := width*bpp, width*stored
+	for y, o := 0, 0; y+row <= len(src); y, o = y+row, o+out {
+		subRow(dst[o:o+out], src[y:y+row], bpp, stored)
+	}
+}
+
+// subRow is subFilter's for one row. Pixels of 3 and 4 bytes, nearly all
+// there are, go four at a time (subfilter.go).
+func subRow(dst, src []byte, bpp, stored int) {
+	i, o := 0, 0
+	var prev uint64
+	if bpp >= 3 {
+		i, o, prev = subQuads(dst, src, bpp, stored)
+	}
+	for ; i < len(src); i += bpp {
+		for c := range stored {
+			dst[o] = src[i+c] - byte(prev>>(8*c))
+			o++
 		}
-		for i := 0; i < len(px); i += bpp {
-			for c := range stored {
-				v := px[i+c]
-				dst[o] = v - prev[c]
-				prev[c] = v
-				o++
-			}
+		prev = 0
+		for c := range stored {
+			prev |= uint64(src[i+c]) << (8 * c)
+		}
+	}
+}
+
+// unsubRow undoes subRow: src the stored bytes of a row's pixels, dst the
+// pixels, each byte not stored 0xFF.
+func unsubRow(dst, src []byte, bpp, stored int) {
+	i, o := 0, 0
+	var prev uint64
+	if bpp >= 3 {
+		i, o, prev = unsubQuads(dst, src, bpp, stored)
+	}
+	for ; i < len(src); o += bpp {
+		for c := range stored {
+			v := src[i] + byte(prev>>(8*c))
+			dst[o+c] = v
+			prev = prev&^(0xFF<<(8*c)) | uint64(v)<<(8*c)
+			i++
+		}
+		if stored < bpp {
+			dst[o+bpp-1] = 0xFF
 		}
 	}
 }
@@ -268,27 +300,7 @@ func unpack(r io.Reader, data []byte, width, bpp int, flags byte) error {
 		if _, err := io.ReadFull(fr, in); err != nil {
 			return ErrInvalidPackedPayload
 		}
-		out := data[y : y+row]
-		var prev [4]byte
-		if bpp == 4 && stored == 3 {
-			for i, o := 0, 0; i < len(in); i, o = i+3, o+4 {
-				prev[0] += in[i]
-				prev[1] += in[i+1]
-				prev[2] += in[i+2]
-				out[o], out[o+1], out[o+2], out[o+3] = prev[0], prev[1], prev[2], 0xFF
-			}
-			continue
-		}
-		for i, o := 0, 0; i < len(in); o += bpp {
-			for c := range stored {
-				prev[c] += in[i]
-				out[o+c] = prev[c]
-				i++
-			}
-			if stored < bpp {
-				out[o+bpp-1] = 0xFF
-			}
-		}
+		unsubRow(data[y:y+row], in, bpp, stored)
 	}
 	var one [1]byte
 	if n, err := fr.Read(one[:]); n != 0 || err != io.EOF {

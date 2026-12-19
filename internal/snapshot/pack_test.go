@@ -4,14 +4,23 @@ import (
 	"bytes"
 	"compress/flate"
 	"errors"
+	"math/rand/v2"
 	"testing"
 )
 
 // The filter and its inverse give back every byte, of 1 to 4 bytes a pixel,
-// with an opaque image's alpha left out and put back.
+// with an opaque image's alpha left out and put back; rows of one pixel and
+// more, whose last pixels are read and written a byte at a time.
 func TestSubFilterRoundTrips(t *testing.T) {
-	const w, h = 7, 3
-	for bpp := 1; bpp <= 4; bpp++ {
+	for _, w := range []int{1, 2, 3, 7, 33} {
+		for bpp := 1; bpp <= 4; bpp++ {
+			subFilterRoundTrips(t, w, 3, bpp)
+		}
+	}
+}
+
+func subFilterRoundTrips(t *testing.T, w, h, bpp int) {
+	{
 		data := make([]byte, w*h*bpp)
 		for i := range data {
 			data[i] = byte(i*37 + 11)
@@ -36,7 +45,7 @@ func TestSubFilterRoundTrips(t *testing.T) {
 			fw.Close()
 			got := make([]byte, len(data))
 			if err := unpack(bytes.NewReader(z.Bytes()), got, w, bpp, flags); err != nil || !bytes.Equal(got, data) {
-				t.Fatalf("%d bytes a pixel, flags %d: %v", bpp, flags, err)
+				t.Fatalf("%d pixels a row of %d bytes, flags %d: %v", w, bpp, flags, err)
 			}
 		}
 	}
@@ -80,6 +89,25 @@ func TestAPackedPayloadThatDoesNotFitIsRefused(t *testing.T) {
 	} {
 		if _, _, _, err := packedLayout(bytes.NewReader(c.b), 4*2*4); !errors.Is(err, ErrInvalidPackedPayload) {
 			t.Errorf("%s: %v", c.name, err)
+		}
+	}
+}
+
+// The arithmetic on all the bytes of a word at once is that of each byte
+// alone, modulo 256, whatever the carries and borrows.
+func TestBytewiseArithmetic(t *testing.T) {
+	r := rand.New(rand.NewPCG(1, 2))
+	for range 100000 {
+		a, b := r.Uint64(), r.Uint64()
+		if r.IntN(4) == 0 {
+			a |= 0xFF00FF0080008000
+		}
+		sum, diff := addBytes(a, b), subBytes(a, b)
+		for k := range 8 {
+			x, y := byte(a>>(8*k)), byte(b>>(8*k))
+			if byte(sum>>(8*k)) != x+y || byte(diff>>(8*k)) != x-y {
+				t.Fatalf("%#x and %#x: byte %d", a, b, k)
+			}
 		}
 	}
 }

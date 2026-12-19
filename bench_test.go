@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"testing"
@@ -532,21 +533,39 @@ func BenchmarkSearchOutput(b *testing.B) {
 }
 
 // BenchmarkSnapshotImages is a terminal with one full-screen image of a Retina
-// screen (3456x2234, 30.9 MB of RGBA), its pixels like a photo's: smooth, with
-// noise. Encode and Decode are the snapshot as the encoder writes it; Pack
-// packs it (PackSnapshot), DecodePacked reads that.
+// screen (3456x2234, 30.9 MB of RGBA): Photo's pixels smooth with noise, as a
+// photo's are; Plain's white with lines, as a chart's. Encode and Decode are
+// the snapshot as the encoder writes it; Pack packs it (PackSnapshot),
+// DecodePacked reads that.
 func BenchmarkSnapshotImages(b *testing.B) {
 	disableSlowChecks(b)
 	const w, h = 3456, 2234
-	pix := make([]byte, 0, w*h*4)
+	photo := make([]byte, 0, w*h*4)
 	seed := uint32(1)
 	for y := range h {
 		for x := range w {
 			seed = seed*1664525 + 1013904223
 			n := byte(seed>>28) - 8
-			pix = append(pix, byte(x*255/w)+n, byte(y*255/h)+n, byte((x+y)*255/(w+h))+n, 255)
+			photo = append(photo, byte(x*255/w)+n, byte(y*255/h)+n, byte((x+y)*255/(w+h))+n, 255)
 		}
 	}
+	plain := bytes.Repeat([]byte{255}, w*h*4)
+	for y := range h {
+		for x := range w {
+			if x%100 == 0 || y%100 == 0 || y == h/2+int(float64(h/3)*math.Sin(float64(x)/300)) {
+				copy(plain[(y*w+x)*4:], []byte{31, 119, 180})
+			}
+		}
+	}
+	for _, c := range []struct {
+		name string
+		pix  []byte
+	}{{"Photo", photo}, {"Plain", plain}} {
+		b.Run(c.name, func(b *testing.B) { benchmarkSnapshotImage(b, w, h, c.pix) })
+	}
+}
+
+func benchmarkSnapshotImage(b *testing.B, w, h int, pix []byte) {
 	o := DefaultOptions(200, 60)
 	o.Size.CellWidth, o.Size.CellHeight = 17, 37
 	o.KittyImageLimit = 320 * 1000 * 1000
@@ -554,7 +573,7 @@ func BenchmarkSnapshotImages(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	cmd := "\x1b_Ga=T,f=32,s=3456,v=2234,i=1,c=200,r=60,q=2;" + base64.StdEncoding.EncodeToString(pix) + "\x1b\\"
+	cmd := fmt.Sprintf("\x1b_Ga=T,f=32,s=%d,v=%d,i=1,c=200,r=60,q=2;", w, h) + base64.StdEncoding.EncodeToString(pix) + "\x1b\\"
 	if _, err := tm.Write([]byte(cmd)); err != nil {
 		b.Fatal(err)
 	}
