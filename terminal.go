@@ -166,8 +166,9 @@ type Events struct {
 	// into it or edited (a=f), a composition (a=c), frames deleted (a=d with
 	// d=f or F). What such a command does depends on the pixels: while they
 	// are pending (a snapshot's that have not come, [SnapshotDecoder.Apply])
-	// it fails and changes nothing.
-	ImageEdit func(altScreen bool, imageID uint32)
+	// it fails and changes nothing. transmission tells the image apart from
+	// others with its ID before or after it ([ImageFrame.Transmission]).
+	ImageEdit func(altScreen bool, imageID uint32, transmission uint64)
 }
 
 // Terminal is a terminal: programs write to it, and it keeps the screen.
@@ -258,7 +259,7 @@ func wrapTerminal(inner *terminal.Terminal, o Options) *Terminal {
 		}
 	}
 	if f := o.Events.ImageEdit; f != nil {
-		e.KittyImageEdit = func(k screen.Key, id uint32) { f(k == screen.Alternate, id) }
+		e.KittyImageEdit = func(k screen.Key, id uint32, transmission uint64) { f(k == screen.Alternate, id, transmission) }
 	}
 	if f := o.Events.ResizeRequest; f != nil {
 		e.ResizeWindow = func(rows, cols uint16) { f(int(cols), int(rows)) }

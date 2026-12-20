@@ -19,6 +19,10 @@ type Payload struct {
 	Image uint32
 	// Frame is 1 for the image itself, 2 and on for its animation's frames.
 	Frame uint32
+	// Transmission is the image's in the terminal (graphics.Image), of one
+	// Encode did not write; 0 of one split from a snapshot, which does not
+	// say.
+	Transmission uint64
 	// Record is the whole record, its header included; nil for one Encode
 	// did not write, which is Head and Pixels.
 	Record []byte

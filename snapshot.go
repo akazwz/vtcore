@@ -254,6 +254,11 @@ type SnapshotImage struct {
 	ImageID   uint32
 	// Frame is 1 for the image itself, 2 and on for its animation's frames.
 	Frame uint32
+	// Transmission is the image's ([ImageFrame.Transmission], the one
+	// [Events.ImageEdit] tells) of [Terminal.EncodeSnapshotSplit]: output
+	// that works on another image with its ID does not need these pixels.
+	// 0 of [SplitSnapshot], as a snapshot does not say.
+	Transmission uint64
 	// Pixels are the frame's pixels as the terminal keeps them; nil when the
 	// snapshot had them packed ([PackSnapshot]). Of [Terminal.EncodeSnapshotSplit]
 	// they are the terminal's own memory, which it does not write again.
@@ -295,11 +300,12 @@ func snapshotImages(payloads []snapshot.Payload) []SnapshotImage {
 	images := make([]SnapshotImage, len(payloads))
 	for i, p := range payloads {
 		images[i] = SnapshotImage{
-			AltScreen: p.Key == screen.Alternate,
-			ImageID:   p.Image,
-			Frame:     p.Frame,
-			Pixels:    p.Pixels,
-			payload:   p,
+			AltScreen:    p.Key == screen.Alternate,
+			ImageID:      p.Image,
+			Frame:        p.Frame,
+			Transmission: p.Transmission,
+			Pixels:       p.Pixels,
+			payload:      p,
 		}
 	}
 	return images

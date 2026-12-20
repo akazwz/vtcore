@@ -31,8 +31,9 @@ type Terminal interface {
 	// ImageEdit is called before a command works on the pixels or the frames
 	// of a stored image, whatever comes of it: a frame loaded into it or
 	// edited, a composition, frames deleted. What such a command does
-	// depends on the pixels; with them pending, it changes nothing.
-	ImageEdit(id uint32)
+	// depends on the pixels; with them pending, it changes nothing. The
+	// image is told by its ID and its transmission (Image.Transmission).
+	ImageEdit(id uint32, transmission uint64)
 }
 
 // Execute runs a command. ok is false if there is no response. The response can
@@ -75,7 +76,7 @@ func (e executor) run(c Command, quiet *Quiet) Response {
 		e.abandon()
 		if control.What == DeleteFrames {
 			if img := e.s.Image(control.ImageID, control.ImageNumber); img != nil {
-				e.t.ImageEdit(img.ID)
+				e.t.ImageEdit(img.ID, img.Transmission)
 			}
 		}
 		e.s.Delete(e.t.View(), control)
@@ -286,7 +287,7 @@ func (e executor) transmitFrame(c Command, f FrameLoading) Response {
 		return r.fail("ENOENT: image not found")
 	}
 	r.ID = img.ID
-	e.t.ImageEdit(img.ID)
+	e.t.ImageEdit(img.ID, img.Transmission)
 
 	l, err := NewLoadingImage(c, e.s.Limits, e.s.DecodePNG)
 	if err != nil {
@@ -316,7 +317,7 @@ func (e executor) completeFrame(l *LoadingImage, told bool) Response {
 		return r.fail("ENOENT: image not found")
 	}
 	if !told {
-		e.t.ImageEdit(img.ID)
+		e.t.ImageEdit(img.ID, img.Transmission)
 	}
 	if img.Data.Pending() {
 		return r.fail("EINVAL: image data incomplete")
@@ -455,7 +456,7 @@ func (e executor) compose(c FrameComposition) Response {
 		return r.fail("ENOENT: image not found")
 	}
 	r.ID = img.ID
-	e.t.ImageEdit(img.ID)
+	e.t.ImageEdit(img.ID, img.Transmission)
 	if img.Data.Pending() {
 		return r.fail("EINVAL: image data incomplete")
 	}

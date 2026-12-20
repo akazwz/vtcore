@@ -254,47 +254,78 @@ func TestImageFramesAreThoseThere(t *testing.T) {
 }
 
 // ImageEdit is told of every command that works on the pixels or the frames of
-// a stored image, before it does; not of those that place, animate, send or
-// delete images.
+// a stored image, before it does, and which image by its transmission; not of
+// those that place, animate, send or delete images.
 func TestImageEditIsToldOfWorkOnPixels(t *testing.T) {
 	type edit struct {
-		alt bool
-		id  uint32
+		alt          bool
+		id           uint32
+		transmission uint64
 	}
 	var edits []edit
 	o := vtcore.DefaultOptions(40, 10)
 	o.Size.CellWidth, o.Size.CellHeight = 9, 18
 	o.KittyImageLimit = vtcore.DefaultKittyImageLimit
-	o.Events.ImageEdit = func(alt bool, id uint32) { edits = append(edits, edit{alt, id}) }
+	o.Events.ImageEdit = func(alt bool, id uint32, transmission uint64) {
+		edits = append(edits, edit{alt, id, transmission})
+	}
 	tm, err := vtcore.New(o)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, c := range []struct {
+	transmission := func(alt bool, id uint32) uint64 {
+		for f := range tm.ImageFrames() {
+			if f.AltScreen == alt && f.ImageID == id {
+				return f.Transmission
+			}
+		}
+		t.Fatalf("no image %d", id)
+		return 0
+	}
+	type ref struct {
+		alt bool
+		id  uint32
+	}
+	edited := func(alt bool, id uint32) []ref { return []ref{{alt, id}} }
+	var first uint64
+	for i, c := range []struct {
 		cmd  string
-		want []edit
+		want []ref
 	}{
 		{graphics("a=T,f=32,s=8,v=8,i=1", gradient(8, 8, 4, 1)), nil},
 		{"\x1b_Ga=p,i=1,p=2,q=2\x1b\\", nil},
-		{graphics("a=f,i=1,f=32,s=8,v=8", gradient(8, 8, 4, 2)), []edit{{false, 1}}},
+		{graphics("a=f,i=1,f=32,s=8,v=8", gradient(8, 8, 4, 2)), edited(false, 1)},
 		// In chunks: before the first, and before the frame is made.
-		{"\x1b_Ga=f,i=1,f=32,s=8,v=8,m=1,q=2;" + base64.StdEncoding.EncodeToString(gradient(8, 8, 4, 3)[:96]) + "\x1b\\", []edit{{false, 1}}},
-		{"\x1b_Gm=0;" + base64.StdEncoding.EncodeToString(gradient(8, 8, 4, 3)[96:]) + "\x1b\\", []edit{{false, 1}}},
-		{"\x1b_Ga=c,i=1,r=1,c=2,q=2\x1b\\", []edit{{false, 1}}},
+		{"\x1b_Ga=f,i=1,f=32,s=8,v=8,m=1,q=2;" + base64.StdEncoding.EncodeToString(gradient(8, 8, 4, 3)[:96]) + "\x1b\\", edited(false, 1)},
+		{"\x1b_Gm=0;" + base64.StdEncoding.EncodeToString(gradient(8, 8, 4, 3)[96:]) + "\x1b\\", edited(false, 1)},
+		{"\x1b_Ga=c,i=1,r=1,c=2,q=2\x1b\\", edited(false, 1)},
 		{"\x1b_Ga=a,i=1,c=2,q=2\x1b\\", nil},
-		{"\x1b_Ga=d,d=f,i=1,q=2\x1b\\", []edit{{false, 1}}},
+		{"\x1b_Ga=d,d=f,i=1,q=2\x1b\\", edited(false, 1)},
 		// One that fails: told all the same.
-		{"\x1b_Ga=c,i=1,r=1,c=9,q=2\x1b\\", []edit{{false, 1}}},
+		{"\x1b_Ga=c,i=1,r=1,c=9,q=2\x1b\\", edited(false, 1)},
 		{"\x1b_Ga=c,i=7,r=1,c=2,q=2\x1b\\", nil},
+		// Sent again with its ID and worked on: the image worked on is the
+		// new one.
+		{graphics("a=T,f=32,s=8,v=8,i=1", gradient(8, 8, 4, 6)) + graphics("a=f,i=1,f=32,s=8,v=8", gradient(8, 8, 4, 7)), edited(false, 1)},
 		{"\x1b[?1049h" + graphics("a=T,f=32,s=8,v=8,i=1", gradient(8, 8, 4, 4)), nil},
-		{graphics("a=f,i=1,f=32,s=8,v=8", gradient(8, 8, 4, 5)), []edit{{true, 1}}},
+		{graphics("a=f,i=1,f=32,s=8,v=8", gradient(8, 8, 4, 5)), edited(true, 1)},
 		{"\x1b_Ga=d,d=I,i=1,q=2\x1b\\", nil},
 	} {
 		edits = nil
 		_, _ = tm.Write([]byte(c.cmd))
-		if !slices.Equal(edits, c.want) {
-			t.Fatalf("%q: told %v, want %v", c.cmd, edits, c.want)
+		if i == 0 {
+			first = transmission(false, 1)
 		}
+		var want []edit
+		for _, r := range c.want {
+			want = append(want, edit{r.alt, r.id, transmission(r.alt, r.id)})
+		}
+		if !slices.Equal(edits, want) {
+			t.Fatalf("%q: told %v, want %v", c.cmd, edits, want)
+		}
+	}
+	if transmission(false, 1) == first {
+		t.Fatal("an image sent again has the transmission of the one before")
 	}
 }
 
@@ -360,6 +391,24 @@ func TestASnapshotEncodedSplitIsTheSnapshotSplit(t *testing.T) {
 	for _, im := range images {
 		if !bytes.Equal(append(bytes.Clone(im.RecordHead()), im.Pixels...), im.Record()) {
 			t.Fatalf("image %d frame %d: the record is not its head and pixels", im.ImageID, im.Frame)
+		}
+	}
+	// Each tells the image it is of by its transmission, as the terminal
+	// does; a snapshot split does not say.
+	for _, im := range images {
+		var transmission uint64
+		for f := range tm.ImageFrames() {
+			if f.AltScreen == im.AltScreen && f.ImageID == im.ImageID && f.Frame == im.Frame {
+				transmission = f.Transmission
+			}
+		}
+		if transmission == 0 || im.Transmission != transmission {
+			t.Fatalf("image %d frame %d: transmission %d, the terminal's %d", im.ImageID, im.Frame, im.Transmission, transmission)
+		}
+	}
+	for _, im := range want {
+		if im.Transmission != 0 {
+			t.Fatalf("image %d frame %d of the split snapshot: transmission %d", im.ImageID, im.Frame, im.Transmission)
 		}
 	}
 	for _, im := range want {

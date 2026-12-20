@@ -80,7 +80,7 @@ type Effects struct {
 	// KittyImageEdit is called before a command of the graphics protocol
 	// works on the pixels or the frames of a stored image of a screen
 	// (graphics.Terminal.ImageEdit).
-	KittyImageEdit func(key screen.Key, id uint32)
+	KittyImageEdit func(key screen.Key, id uint32, transmission uint64)
 
 	// DesktopNotification is called for OSC 9 and OSC 777.
 	DesktopNotification func(title, body string)

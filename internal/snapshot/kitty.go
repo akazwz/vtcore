@@ -798,7 +798,7 @@ func encodeKittyPayload(dst *recordWriter, key screen.Key, pl plannedPayload) er
 	data := pl.bytes()
 	if dst.payloads != nil {
 		pl.image.ShareFrame(pl.frame)
-		*dst.payloads = append(*dst.payloads, Payload{Key: key, Image: pl.image.ID, Frame: pl.frame, Pixels: data,
+		*dst.payloads = append(*dst.payloads, Payload{Key: key, Image: pl.image.ID, Frame: pl.frame, Transmission: pl.image.Transmission, Pixels: data,
 			size: packSize{pl.image.Width, pl.image.Height}})
 		return nil
 	}

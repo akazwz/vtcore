@@ -463,7 +463,7 @@ func (t *Terminal) kittyView() graphics.View {
 // kittyTerminal is the terminal of the graphics protocol.
 type kittyTerminal struct {
 	*Terminal
-	edit func(key screen.Key, id uint32)
+	edit func(key screen.Key, id uint32, transmission uint64)
 }
 
 func (t kittyTerminal) View() graphics.View       { return t.kittyView() }
@@ -475,16 +475,16 @@ func (t kittyTerminal) SetCursorX(x int) {
 	t.Screen().CursorHorizontalAbsolute(x)
 }
 
-func (t kittyTerminal) ImageEdit(id uint32) {
+func (t kittyTerminal) ImageEdit(id uint32, transmission uint64) {
 	if t.edit != nil {
-		t.edit(t.Screens.ActiveKey(), id)
+		t.edit(t.Screens.ActiveKey(), id, transmission)
 	}
 }
 
 // KittyGraphics runs a command of the graphics protocol. ok is false if there is
 // no response. edit, if not nil, is called before the command works on the
 // pixels or the frames of a stored image (graphics.Terminal.ImageEdit).
-func (t *Terminal) KittyGraphics(c graphics.Command, edit func(key screen.Key, id uint32)) (_ graphics.Response, ok bool) {
+func (t *Terminal) KittyGraphics(c graphics.Command, edit func(key screen.Key, id uint32, transmission uint64)) (_ graphics.Response, ok bool) {
 	return graphics.Execute(kittyTerminal{t, edit}, c)
 }
 
