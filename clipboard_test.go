@@ -371,3 +371,17 @@ func TestAPasteIsAnEvent(t *testing.T) {
 		t.Fatalf("the password used twice: %+v", reads)
 	}
 }
+
+// A program asks for text by any of its names, and gets the text under the
+// name it asked for, as Ghostty's application serves it; a type the
+// clipboard has not is left out.
+func TestClipboardTextByAnyName(t *testing.T) {
+	c := newClipHost(t)
+	c.result = vtcore.ClipboardReadResult{Status: vtcore.ClipboardSuccess,
+		Contents: []vtcore.ClipboardContent{{MIME: "text/plain", Data: []byte("hi")}}}
+	b64 := func(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) }
+	c.asks("\x1b]5522;type=read:id=u;"+b64("UTF8_STRING image/png")+"\x1b\\",
+		"\x1b]5522;type=read:status=OK:id=u\x1b\\"+
+			"\x1b]5522;type=read:status=DATA:id=u:mime="+b64("UTF8_STRING")+";"+b64("hi")+"\x1b\\"+
+			"\x1b]5522;type=read:status=DONE:id=u\x1b\\")
+}

@@ -233,10 +233,17 @@ func (h *Handler) answerKitty(p pendingRead, r clipboard.ReadResult) {
 		h.Grants.Grant(p.password, kittyclipboard.DirectionRead, false)
 	}
 
+	// The types asked for, in their order and by their names: any name of
+	// text is served the text, which a host has by one name alone, as in
+	// Ghostty's application (Surface.completeKittyClipboardRead). A type it
+	// has not is left out, which is how the protocol says so.
 	var contents []clipboard.Content
 	for _, s := range p.mimes {
-		if i := slices.IndexFunc(r.Contents, func(c clipboard.Content) bool { return c.MIME == s }); i >= 0 {
-			contents = append(contents, r.Contents[i])
+		i := slices.IndexFunc(r.Contents, func(c clipboard.Content) bool {
+			return c.MIME == s || clipboard.IsTextMIME(s) && clipboard.IsTextMIME(c.MIME)
+		})
+		if i >= 0 {
+			contents = append(contents, clipboard.Content{MIME: s, Data: r.Contents[i].Data})
 		}
 	}
 	h.writePTY(kittyclipboard.ReadSuccess{
