@@ -87,12 +87,12 @@ func TestNew(t *testing.T) {
 func TestReplyNamesTheApplication(t *testing.T) {
 	out := ""
 	o := DefaultOptions(80, 24)
-	o.Name = "latch 0.1.0"
+	o.Name = "myterm 0.1.0"
 	o.Events = Events{Reply: func(b []byte) { out += string(b) }}
 	tm, err := New(o)
 	eq(t, err, nil)
 	write(t, tm, "\x1b[>q")
-	eq(t, out, "\x1bP>|latch 0.1.0\x1b\\")
+	eq(t, out, "\x1bP>|myterm 0.1.0\x1b\\")
 }
 
 func TestReply(t *testing.T) {

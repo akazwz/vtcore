@@ -379,7 +379,7 @@ func (f PageFormatter) Append(b []byte) ([]byte, TrailingState) {
 //
 // It is not inlined. Append has some twenty values in registers where it calls
 // this, and the register allocator does not move them out of the way of a
-// loop: inlined (profile-guided optimization does, with latch's profile), the
+// loop: inlined (profile-guided optimization does, with a host program's profile), the
 // values that the loop's registers held are loaded again at the head of the
 // loop on every turn, three loads a cell on arm64, five with the growslice of
 // an append in the loop. BenchmarkSearchOutput was 5% slower on arm64; a call

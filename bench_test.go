@@ -160,11 +160,13 @@ func BenchmarkSnapshotEncodeDecode(b *testing.B) {
 	}
 }
 
-// The benchmarks below are latch's uses: a terminal with its options (16 MiB
-// of scrollback, continuation tracking), fed output as a PTY hands it over.
+// The benchmarks below are a host program's uses: a terminal that keeps a
+// shadow of a program's screen, with its options (16 MiB of scrollback,
+// continuation tracking), fed output as a PTY hands it over.
 
-// latchOptions are the options latch makes its terminals with.
-func latchOptions(cols, rows int) Options {
+// hostOptions are the options a host program that keeps shadow terminals makes
+// them with.
+func hostOptions(cols, rows int) Options {
 	opts := DefaultOptions(cols, rows)
 	opts.ScrollbackBytes = 16 * 1024 * 1024
 	opts.ScrollbackLines = -1
@@ -174,9 +176,9 @@ func latchOptions(cols, rows int) Options {
 	return opts
 }
 
-func latchTerminal(b *testing.B, cols, rows int) *Terminal {
+func hostTerminal(b *testing.B, cols, rows int) *Terminal {
 	b.Helper()
-	tm, err := New(latchOptions(cols, rows))
+	tm, err := New(hostOptions(cols, rows))
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -242,7 +244,7 @@ func BenchmarkWriteSmallChunks(b *testing.B) {
 	disableSlowChecks(b)
 	for _, n := range []int{15, 4096} {
 		b.Run(strconv.Itoa(n), func(b *testing.B) {
-			tm := latchTerminal(b, 80, 24)
+			tm := hostTerminal(b, 80, 24)
 			fillScrollback(b, tm)
 			out := seqOutput(1_000_000, 1<<20)
 			b.SetBytes(int64(len(out)))
@@ -260,7 +262,7 @@ func BenchmarkWriteSmallChunks(b *testing.B) {
 // the scrollback full, so pages are recycled.
 func BenchmarkWriteScrollbackFull(b *testing.B) {
 	disableSlowChecks(b)
-	tm := latchTerminal(b, 120, 40)
+	tm := hostTerminal(b, 120, 40)
 	fillScrollback(b, tm)
 	out := logOutput(1 << 20)
 	b.SetBytes(int64(len(out)))
@@ -334,7 +336,7 @@ func BenchmarkWriteTUIRedraw(b *testing.B) {
 			name = "15"
 		}
 		b.Run(name, func(b *testing.B) {
-			tm := latchTerminal(b, 120, 40)
+			tm := hostTerminal(b, 120, 40)
 			_, _ = tm.Write([]byte("\x1b[?1049h"))
 			b.SetBytes(int64(size))
 			b.ReportAllocs()
@@ -353,7 +355,7 @@ func BenchmarkWriteTUIRedraw(b *testing.B) {
 func BenchmarkTUIFrame(b *testing.B) {
 	disableSlowChecks(b)
 	frames := tuiFrames(120, 40, 8)
-	tm := latchTerminal(b, 120, 40)
+	tm := hostTerminal(b, 120, 40)
 	_, _ = tm.Write([]byte("\x1b[?1049h"))
 	rs := NewRenderState()
 	buf := make([]byte, 0, 1<<16)
@@ -380,7 +382,7 @@ func BenchmarkTUIFrame(b *testing.B) {
 // fullSnapshot is a snapshot of a 120x40 terminal with its scrollback full.
 func fullSnapshot(b *testing.B) (*Terminal, []byte) {
 	b.Helper()
-	tm := latchTerminal(b, 120, 40)
+	tm := hostTerminal(b, 120, 40)
 	fillScrollback(b, tm)
 	var snap bytes.Buffer
 	if err := tm.EncodeSnapshot(&snap); err != nil {
@@ -429,7 +431,7 @@ func BenchmarkSnapshotDecodeFull(b *testing.B) {
 }
 
 // BenchmarkReadCompressedScrollback reads a full scrollback that is
-// compressed, as latch does for a client that connects (a snapshot) or copies
+// compressed, as a host does for a client that connects (a snapshot) or copies
 // all of it. An op is one read; before each the scrollback is compressed again,
 // untimed, if the read decompressed it. resident-MiB is the memory of the pages
 // that are not compressed after the reads.
@@ -499,7 +501,7 @@ func BenchmarkCompressScrollback(b *testing.B) {
 // as someone types it into find.
 func BenchmarkSearchTyping(b *testing.B) {
 	disableSlowChecks(b)
-	tm := latchTerminal(b, 120, 40)
+	tm := hostTerminal(b, 120, 40)
 	fillScrollback(b, tm)
 	word := "trace_id"
 	b.ReportAllocs()
@@ -517,7 +519,7 @@ func BenchmarkSearchTyping(b *testing.B) {
 // scrollback, and brings the search up to date, as a client does per frame.
 func BenchmarkSearchOutput(b *testing.B) {
 	disableSlowChecks(b)
-	tm := latchTerminal(b, 120, 40)
+	tm := hostTerminal(b, 120, 40)
 	fillScrollback(b, tm)
 	s := NewSearch("latency")
 	s.Run(tm)
