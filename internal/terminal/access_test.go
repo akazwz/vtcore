@@ -815,3 +815,35 @@ func TestResetGrants(t *testing.T) {
 func TestKittyWriteDefaultLimit(t *testing.T) {
 	expectEq(t, NewHandler(newTerm(t, 1, 1)).KittyClipboardMaxBytes, 64*1024*1024)
 }
+
+// A read that is busy because 16 wait uses no grant: a one-time grant is still
+// there for the read after. The types of a read that waits are its own.
+func TestKittyReadPending(t *testing.T) {
+	c := newClip(t)
+	c.readResult.Status = clipboard.Pending
+	c.h.Grants.Grant("otp", kittyclipboard.DirectionRead, true)
+	for range maxPendingReads {
+		c.asks("\x1b]5522;type=read" + plainRead)
+	}
+	c.asks("\x1b]5522;type=read:pw=b3Rw:name=YXBw"+plainRead, "\x1b]5522;type=read:status=EBUSY\x1b\\")
+	expectEq(t, len(c.reads), maxPendingReads)
+	c.lastRead().MIMEs[0] = "image/png"
+	expect(t, c.h.AnswerClipboardRead(maxPendingReads, clipboard.ReadResult{
+		Status: clipboard.Success, Contents: contents("text/plain", "a", "image/png", "b"),
+	}))
+	c.sent("\x1b]5522;type=read:status=OK\x1b\\",
+		"\x1b]5522;type=read:status=DATA:mime=dGV4dC9wbGFpbg==;YQ==\x1b\\",
+		"\x1b]5522;type=read:status=DONE\x1b\\")
+	expect(t, !c.h.AnswerClipboardRead(maxPendingReads, clipboard.ReadResult{}))
+	c.asks("\x1b]5522;type=read:pw=b3Rw:name=YXBw" + plainRead)
+	expect(t, c.lastRead().Granted)
+	expectEq(t, c.lastRead().ID, uint64(maxPendingReads+1))
+}
+
+// Only a read can wait. A write that would is denied.
+func TestKittyWritePending(t *testing.T) {
+	c := newClip(t)
+	c.writeResult.Status = clipboard.Pending
+	c.asks(kittyWrite+kittyDone, status("EPERM"))
+	c.wrote(1)
+}

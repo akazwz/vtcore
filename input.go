@@ -216,3 +216,25 @@ func (t *Terminal) Focus(focused bool) {
 	}
 	t.handler.Effects.WritePTY(r.Append(nil))
 }
+
+// SetVisible tells the terminal whether it may be seen: false while its window
+// is hidden, minimized or covered, as Ghostty's application does when it is
+// occluded. If it changed and the program asked for it (mode 2033), it is told
+// with [Events.Reply]; it can also ask (CSI ? 998 n). A terminal starts
+// visible, also one decoded from a snapshot, which does not keep it.
+func (t *Terminal) SetVisible(visible bool) {
+	defer t.begin()()
+	v := &t.terminal.Flags.Visible
+	if *v == visible {
+		return
+	}
+	*v = visible
+	if t.handler.Effects.WritePTY == nil || !t.terminal.Modes.Get(mode.ReportVisibility) {
+		return
+	}
+	r := report.NotVisible
+	if visible {
+		r = report.PotentiallyVisible
+	}
+	t.handler.Effects.WritePTY(r.Append(nil))
+}

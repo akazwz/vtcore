@@ -491,3 +491,46 @@ func TestRandom(t *testing.T) {
 		tm.Text(All)
 	}
 }
+
+// With GraphemeClusters, mode 2027 is set from the start and after a full
+// reset, as in Ghostty's application, and a family of emoji joined with ZWJ
+// takes two cells. A snapshot keeps it, also for a reset.
+func TestGraphemeClusters(t *testing.T) {
+	out := ""
+	ask := func(tm *Terminal, want string) {
+		t.Helper()
+		out = ""
+		write(t, tm, "\x1b[?2027$p")
+		eq(t, out, want)
+	}
+	o := DefaultOptions(80, 24)
+	o.GraphemeClusters = true
+	o.Events.Reply = func(b []byte) { out += string(b) }
+	tm, err := New(o)
+	eq(t, err, nil)
+	ask(tm, "\x1b[?2027;1$y")
+	write(t, tm, "👨\u200d👩\u200d👧")
+	eq(t, tm.Cursor().X, 2)
+	write(t, tm, "\x1b[?2027l")
+	ask(tm, "\x1b[?2027;2$y")
+	write(t, tm, "\x1bc")
+	ask(tm, "\x1b[?2027;1$y")
+
+	var snap strings.Builder
+	eq(t, tm.EncodeSnapshot(&snap), nil)
+	do := DefaultSnapshotDecodeOptions()
+	do.Events.Reply = o.Events.Reply
+	restored, err := DecodeSnapshot(strings.NewReader(snap.String()), do)
+	eq(t, err, nil)
+	ask(restored, "\x1b[?2027;1$y")
+	write(t, restored, "\x1b[?2027l\x1bc")
+	ask(restored, "\x1b[?2027;1$y")
+
+	// Without it, as the library: each emoji takes two cells.
+	tm = openWith(t, 80, 24, Events{Reply: o.Events.Reply})
+	ask(tm, "\x1b[?2027;2$y")
+	write(t, tm, "👨\u200d👩\u200d👧")
+	eq(t, tm.Cursor().X, 6)
+	write(t, tm, "\x1bc")
+	ask(tm, "\x1b[?2027;2$y")
+}

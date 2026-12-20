@@ -70,6 +70,12 @@ const (
 	Busy
 	InvalidData // only for writes
 	IOError
+
+	// Pending is the answer to a read that is answered later, with its ID,
+	// as Ghostty's application does: after the clipboard was read, maybe
+	// after asking the user. Only a read can wait; as the answer to a write,
+	// or the later answer to a read, it denies.
+	Pending
 )
 
 // WriteResult is the answer to a [Write].
@@ -81,8 +87,13 @@ type WriteResult struct {
 	Remember bool
 }
 
-// Read is a request of a program to read a clipboard. It waits for the answer.
+// Read is a request of a program to read a clipboard. It waits for the answer,
+// unless that is [Pending].
 type Read struct {
+	// ID is the request among the terminal's reads, for an answer that comes
+	// later. It is never 0, and each read has a larger one.
+	ID uint64
+
 	Location Location
 
 	// MIMEs are the types that the program wants.

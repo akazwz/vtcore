@@ -475,11 +475,12 @@ Go/Rust 耗时比，小于 1 是 Go 快。vtcore `e3b701e`（默认构建 / `GOE
 | --- | --- |
 | 写入 | `Terminal.Write`，`io.Writer`，任意切分，总是处理完、没有错误 |
 | 改尺寸 | `Terminal.Resize(Size)`，尺寸不合法返回 `ErrInvalidSize` 且什么都不变 |
-| 读屏幕 | `Rows(Area)` 给出 `Row`，`Row.Cells()` 给出值类型 `Cell`；`Text`、`Cursor`、`Mode`、`Palette`、标题、工作目录；视口滚动、`Scrollbar`、`ScrollRow`、`ScrollPrompt` |
-| 回复和事件 | `Events` 结构的函数字段：`Reply`、响铃、标题、工作目录、通知、改尺寸请求、暂停绘制、重置、`ClipboardWrite`、`ClipboardRead`、`Drop`、`Drag`。空字段什么都不做（剪贴板读默认拒绝、写默认忽略） |
-| 输入 | `AppendKey`（按程序要的协议编码按键，`Keyboard` 说明键盘是否 Mac 的）、`AppendMouse`（按程序要的模式和格式编码鼠标，`Mouse` 记着窗口像素尺寸、内边距、上次报告的格子和按下的按钮）；`Paste`、`Focus`、`DropInput`、`DragInput` 改终端状态，经 `Reply` 发出。键、修饰键、按钮是 `internal/input` 的别名，键常量由 `keys.go` 列出，测试核对与内部一致 |
+| 读屏幕 | `Rows(Area)` 给出 `Row`，`Row.Cells()` 给出值类型 `Cell`；`Text`、`Cursor`、`Mode`、`Palette`、标题、工作目录、程序选的鼠标指针形状 `MouseShape`（编号同 Ghostty 的 C 接口，`String` 给 CSS 名）；视口滚动、`Scrollbar`、`ScrollRow`、`ScrollPrompt` |
+| 回复和事件 | `Events` 结构的函数字段：`Reply`、响铃、标题、工作目录、通知、改尺寸请求、暂停绘制、重置、`ClipboardWrite`、`ClipboardRead`、`Drop`、`Drag`。空字段什么都不做（剪贴板读默认拒绝、写默认忽略）。`ClipboardRead` 可以先回答 `ClipboardPending`，之后用 `Terminal.AnswerClipboardRead(id, 结果)` 回答（请求的 `ID` 每个终端递增，至多 16 个等待） |
+| 输入 | `AppendKey`（按程序要的协议编码按键，`Keyboard` 说明键盘是否 Mac 的）、`AppendMouse`（按程序要的模式和格式编码鼠标，`Mouse` 记着窗口像素尺寸、内边距、上次报告的格子和按下的按钮）；`Paste`、`Focus`、`SetVisible`、`DropInput`、`DragInput` 改终端状态，经 `Reply` 发出；`PromptClick` 给出在提示符里点击移动光标要发的字节（照 Ghostty 应用的 `Surface.maybePromptClick`，是否普通点击由调用方判断）。键、修饰键、按钮是 `internal/input` 的别名，键常量由 `keys.go` 列出，测试核对与内部一致 |
 | 选择与手势 | `Select`、`SelectWord`、`SelectLine`、`SelectOutput`、`SelectAll`、`ClearSelection`、`HasSelection`、`Selection`、`SelectedRange`、`SelectedText`；`SelectionGesture`（点击/双击/三击/拖拽/自动滚动/Force Click） |
 | 搜索 | `NewSearch`、`Search`（`Feed`、`Tick`、`Run`、`Status`、`Matches`、`ViewportMatches`、`Select`、`SelectedMatch`、`Close`） |
+| 应用的身份 | `Options.Name`（XTVERSION）、`TerminfoName`（XTGETTCAP 的 TN）、`Attributes`（DA1/DA2/DA3）、`GraphemeClusters`（mode 2027 默认开，重置后也开，同 Ghostty 应用的默认）；`Terminfo` 给出 XTGETTCAP 依据的 terminfo 源码 |
 | 颜色与外观 | `Options.Colors` 与 `SetColors(Colors)` 设默认前景、背景、光标色和调色板（nil 为未设：查询不回答；调色板 nil 为 xterm 默认）；程序用 OSC 4/10/11/12 改过的保留，重置回到新的默认；`DefaultColors` 读回默认值。`SetColorScheme(ColorScheme)` 回答 `CSI ? 996 n`，变化时若程序开了 mode 2031 经 `Reply` 推送 `CSI ? 997 ; Ps n`（对应来源里由界面层在外观变化时发送的报告）。`GeneratePalette` 按主题的 16 色和前景、背景在 CIELAB 里插值生成 256 色 |
 | 增量渲染 | `NewRenderState`、`RenderState`（`Update`、`Clean`、`Dirty`、`Row`、`AllRows`、`Colors`、`Cursor`、`SetOverscan`、`ImagePlacementsGeneration`） |
 | 快照 | `Terminal.EncodeSnapshot`、`DecodeSnapshot`、`NewSnapshotDecoder`（`Ready` + `Next` 增量恢复历史和图片负载，自动保留和回放未完成控制序列的 continuation）；`SplitSnapshot` 把图片像素从快照里拿出来另发（`SnapshotImage`：`Record`、`RecordHead`、`Pack`，`EncodeSnapshotSplit` 交出的还带图的传输号 `Transmission`），`Terminal.EncodeSnapshotSplit` 直接编出不含像素的快照、交出像素本身（不拷贝），解码器的 `Apply` 收一条像素记录、`Fill` 用调用方已有的像素补上、`Pending` 问某一帧是否还在等、等多少字节 |
@@ -513,6 +514,8 @@ Go/Rust 耗时比，小于 1 是 Go 快。vtcore `e3b701e`（默认构建 / `GOE
 | 差异 | 原因 |
 | --- | --- |
 | 没有 C 接口、tmux 控制模式 | 不在范围内 |
+| OSC 22 不带名字时，程序在报告鼠标就回到箭头（`default`），否则回到文字光标；完全重置回到文字光标 | 照 Ghostty 应用（`termio/stream_handler.zig` 的 `mouse_shape_reset` 和 `fullReset`），根包是给应用用的；libghostty-vt（`stream_terminal.zig`）总是文字光标，重置不动它。用例 `TestMouseShape` |
+| 剪贴板读可以晚些回答：回调返回 `clipboard.Pending`，之后 `Handler.AnswerClipboardRead(id, 结果)` 写出与当场回答逐字节相同的回复（要记住的授权也在这时记下）。记下回答要的：位置、结束符；OSC 5522 还有元数据的 id、请求的类型、是否要列表、密码。至多 16 个等待，再来的当场回答（5522 为 `EBUSY`，OSC 52 为空），不调回调、不用掉一次性授权；完全重置不丢掉等待的读 | libghostty-vt 只能在回调里同步回答，没回答就当空剪贴板或 `EPERM`；Ghostty 应用读剪贴板、问过人之后才回答（`Surface.zig` 的 `completeClipboardReadOSC52`、`completeKittyClipboardRead`），重置也不丢请求。用例 `TestClipboardReadAnsweredLater`（每种请求和结果，与当场回答对照）、`TestClipboardReadsThatWait`、`TestClipboardReadGrantedLater`、`TestKittyReadPending` |
 | OSC 命令返回拷贝 | Go 里避免引用会被改写的缓冲区 |
 | 颜色的幂、立方根用 `float64` 计算再转 `float32`，并阻止乘加合并 | 各平台结果一致；与来源可能差最后一位，待比对 |
 | OSC 52 等命令结束后释放超过 64 KiB 的缓冲区 | 来源由分配器释放 |

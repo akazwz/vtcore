@@ -127,3 +127,34 @@ func TestFocus(t *testing.T) {
 	tm.Focus(false)
 	eq(t, string(got), "\x1b[I\x1b[O")
 }
+
+// As Focus, with mode 2033: a change is reported if the program asked for it.
+// A query is answered in any case, and a reset keeps it.
+func TestSetVisible(t *testing.T) {
+	var got []byte
+	tm := openWith(t, 80, 24, Events{Reply: func(b []byte) { got = append(got, b...) }})
+	sent := func(want string) {
+		t.Helper()
+		eq(t, string(got), want)
+		got = nil
+	}
+	write(t, tm, "\x1b[?998n")
+	sent("\x1b[?999;1n")
+	tm.SetVisible(false)
+	sent("")
+	write(t, tm, "\x1b[?998n")
+	sent("\x1b[?999;2n")
+
+	// Setting the mode reports at once.
+	write(t, tm, "\x1b[?2033h")
+	sent("\x1b[?999;2n")
+	tm.SetVisible(false) // no change
+	tm.SetVisible(true)
+	tm.SetVisible(true)
+	tm.SetVisible(false)
+	sent("\x1b[?999;1n\x1b[?999;2n")
+	write(t, tm, "\x1bc\x1b[?998n")
+	sent("\x1b[?999;2n")
+	tm.SetVisible(true) // the reset ended the mode
+	sent("")
+}

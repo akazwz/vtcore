@@ -62,6 +62,11 @@ type Handler struct {
 	TerminfoName string
 
 	clipboardWrite *kittyclipboard.Transaction
+
+	// lastReadID is the ID of the last read of a clipboard, and pendingReads
+	// are the reads that wait for their answer, in their order.
+	lastReadID   uint64
+	pendingReads []pendingRead
 }
 
 // maxTerminfoName is the limit of [Handler.TerminfoName].
@@ -134,7 +139,8 @@ type Effects struct {
 
 	// ClipboardRead is called if a program reads a clipboard. The user should
 	// agree. Programs get an empty clipboard or an error if not. If it is set,
-	// pastes can be events, mode 5522.
+	// pastes can be events, mode 5522. It can answer later: with
+	// [clipboard.Pending] now, and [Handler.AnswerClipboardRead] then.
 	ClipboardRead func(clipboard.Read) clipboard.ReadResult
 
 	// XTVersion is the name and version, up to 256 bytes. Without it they are
@@ -325,6 +331,8 @@ func (h *Handler) TabReset()        { h.Terminal.TabReset() }
 func (h *Handler) FullReset() {
 	held := h.Terminal.Modes.Get(mode.SynchronizedOutput)
 	h.Terminal.FullReset()
+	// As in the application of the source; libghostty-vt keeps the shape.
+	h.Terminal.MouseShape = mouse.Text
 	if held {
 		h.renderHold(false)
 	}
@@ -692,7 +700,17 @@ func (h *Handler) StartHyperlink(uri, id string) {
 func (h *Handler) EndHyperlink() { h.Terminal.Screen().EndHyperlink() }
 
 func (h *Handler) MouseShape(s mouse.Shape) { h.Terminal.MouseShape = s }
-func (h *Handler) MouseShapeReset()         { h.Terminal.MouseShape = mouse.Text }
+
+// MouseShapeReset is OSC 22 without a name: the arrow while the program
+// reports the mouse, else the text cursor, as in the application of the
+// source (termio's StreamHandler). libghostty-vt always has the text cursor.
+func (h *Handler) MouseShapeReset() {
+	s := mouse.Text
+	if h.Terminal.Flags.MouseEvent != mouse.EventNone {
+		s = mouse.Default
+	}
+	h.Terminal.MouseShape = s
+}
 
 func (h *Handler) SemanticPrompt(p osc.SemanticPrompt) {
 	h.Terminal.SemanticPrompt(p)

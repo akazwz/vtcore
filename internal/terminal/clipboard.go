@@ -51,14 +51,28 @@ func (h *Handler) readText(loc clipboard.Location, t osc.Terminator) {
 	if h.Effects.ClipboardRead == nil {
 		return
 	}
-	r := h.Effects.ClipboardRead(clipboard.Read{Location: loc, MIMEs: []string{"text/plain"}})
+	p := pendingRead{location: loc, terminator: t}
+	if len(h.pendingReads) >= maxPendingReads {
+		h.answerRead(p, clipboard.ReadResult{Status: clipboard.Busy})
+		return
+	}
+	p.id = h.nextReadID()
+	h.answerOrWait(p, h.Effects.ClipboardRead(clipboard.Read{
+		ID:       p.id,
+		Location: loc,
+		MIMEs:    []string{"text/plain"},
+	}))
+}
+
+// answerText answers OSC 52.
+func (h *Handler) answerText(p pendingRead, r clipboard.ReadResult) {
 	var data []byte
 	if r.Status == clipboard.Success {
 		data = clipboard.Text(r.Contents)
 	}
 	// The program waits, so it gets an answer in any case.
 	kind := "c"
-	switch loc {
+	switch p.location {
 	case clipboard.Selection:
 		kind = "s"
 	case clipboard.Primary:
@@ -66,7 +80,68 @@ func (h *Handler) readText(loc clipboard.Location, t osc.Terminator) {
 	}
 	b := []byte("\x1b]52;" + kind + ";")
 	b = stdbase64.StdEncoding.AppendEncode(b, data)
-	h.writePTY(append(b, t.String()...))
+	h.writePTY(append(b, p.terminator.String()...))
+}
+
+// maxPendingReads is the limit of reads that wait for their answer. Beyond it
+// a read is busy at once.
+const maxPendingReads = 16
+
+// pendingRead is what the answer to a read needs, also if it comes later
+// ([clipboard.Pending]). The application of the source keeps the same
+// (apprt.ClipboardRequest).
+type pendingRead struct {
+	id         uint64
+	location   clipboard.Location
+	terminator osc.Terminator
+
+	// kitty is set for OSC 5522, which has the rest.
+	kitty bool
+	// kittyID is the ID of the request in its metadata.
+	kittyID string
+	// mimes are the types to serve, and list is set to list all.
+	mimes []string
+	list  bool
+	// password is the one to remember, or empty.
+	password string
+}
+
+func (h *Handler) nextReadID() uint64 {
+	h.lastReadID++
+	return h.lastReadID
+}
+
+// answerOrWait answers a read, or keeps it for [Handler.AnswerClipboardRead].
+func (h *Handler) answerOrWait(p pendingRead, r clipboard.ReadResult) {
+	if r.Status != clipboard.Pending {
+		h.answerRead(p, r)
+		return
+	}
+	// The effect may keep the request, and its types with it.
+	p.mimes = slices.Clone(p.mimes)
+	h.pendingReads = append(h.pendingReads, p)
+}
+
+func (h *Handler) answerRead(p pendingRead, r clipboard.ReadResult) {
+	if p.kitty {
+		h.answerKitty(p, r)
+	} else {
+		h.answerText(p, r)
+	}
+}
+
+// AnswerClipboardRead answers a read that [Effects.ClipboardRead] answered
+// with [clipboard.Pending], with what the effect would have returned. It
+// reports whether there was such a read; one that has its answer has none.
+func (h *Handler) AnswerClipboardRead(id uint64, r clipboard.ReadResult) bool {
+	i := slices.IndexFunc(h.pendingReads, func(p pendingRead) bool { return p.id == id })
+	if i < 0 {
+		return false
+	}
+	p := h.pendingReads[i]
+	h.pendingReads = slices.Delete(h.pendingReads, i, i+1)
+	h.answerRead(p, r)
+	return true
 }
 
 // KittyClipboard handles OSC 5522.
@@ -101,6 +176,7 @@ var readStatus = map[clipboard.Status]osc.ClipboardStatus{
 	clipboard.InvalidData: osc.StatusEINVAL,
 	clipboard.IOError:     osc.StatusEIO,
 	clipboard.Success:     osc.StatusDONE,
+	clipboard.Pending:     osc.StatusEPERM, // not an answer
 }
 
 func (h *Handler) kittyRead(m kittyclipboard.Metadata, c osc.KittyClipboard) {
@@ -109,58 +185,72 @@ func (h *Handler) kittyRead(m kittyclipboard.Metadata, c osc.KittyClipboard) {
 	if err != nil {
 		return
 	}
-	fail := func(s osc.ClipboardStatus) {
-		h.writePTY(kittyclipboard.Response{Op: osc.ClipboardRead, Status: s, ID: m.ID, Terminator: c.Terminator}.Append(nil))
-	}
+	p := pendingRead{kitty: true, kittyID: m.ID, location: m.Location, terminator: c.Terminator}
 	if h.Effects.ClipboardRead == nil {
-		fail(osc.StatusEPERM)
+		h.kittyReadStatus(p, osc.StatusEPERM)
 		return
 	}
 
 	all := len(list)
 	list = slices.DeleteFunc(list, func(s string) bool { return s == kittyclipboard.TargetsMIME })
-	targets := len(list) < all
-	list = list[:min(len(list), kittyclipboard.MaxReadMIMEs)]
+	p.list = len(list) < all
+	p.mimes = list[:min(len(list), kittyclipboard.MaxReadMIMEs)]
 
-	// A password needs a name. A grant that is used once must be kept for the
-	// data, if only the types are requested.
-	password := m.Password
+	// A password needs a name.
+	p.password = m.Password
 	if m.Name == "" {
-		password = ""
+		p.password = ""
 	}
-	granted := !kittyclipboard.ReadPromptExempt(len(list)) &&
-		h.Grants.Use(password, kittyclipboard.DirectionRead)
-
-	r := h.Effects.ClipboardRead(clipboard.Read{
-		Location:    m.Location,
-		MIMEs:       list,
-		List:        targets,
-		Name:        m.Name,
-		Granted:     granted,
-		CanRemember: password != "",
-	})
-	if r.Status != clipboard.Success {
-		fail(readStatus[r.Status])
+	// Before a grant is used.
+	if len(h.pendingReads) >= maxPendingReads {
+		h.kittyReadStatus(p, osc.StatusEBUSY)
 		return
 	}
-	if r.Remember && password != "" {
-		h.Grants.Grant(password, kittyclipboard.DirectionRead, false)
+	// A grant that is used once must be kept for the data, if only the types
+	// are requested.
+	granted := !kittyclipboard.ReadPromptExempt(len(p.mimes)) &&
+		h.Grants.Use(p.password, kittyclipboard.DirectionRead)
+
+	p.id = h.nextReadID()
+	h.answerOrWait(p, h.Effects.ClipboardRead(clipboard.Read{
+		ID:          p.id,
+		Location:    m.Location,
+		MIMEs:       p.mimes,
+		List:        p.list,
+		Name:        m.Name,
+		Granted:     granted,
+		CanRemember: p.password != "",
+	}))
+}
+
+// answerKitty answers OSC 5522.
+func (h *Handler) answerKitty(p pendingRead, r clipboard.ReadResult) {
+	if r.Status != clipboard.Success {
+		h.kittyReadStatus(p, readStatus[r.Status])
+		return
+	}
+	if r.Remember && p.password != "" {
+		h.Grants.Grant(p.password, kittyclipboard.DirectionRead, false)
 	}
 
 	var contents []clipboard.Content
-	for _, s := range list {
+	for _, s := range p.mimes {
 		if i := slices.IndexFunc(r.Contents, func(c clipboard.Content) bool { return c.MIME == s }); i >= 0 {
 			contents = append(contents, r.Contents[i])
 		}
 	}
 	h.writePTY(kittyclipboard.ReadSuccess{
-		Primary:    m.Location == clipboard.Primary,
-		ID:         m.ID,
-		List:       targets,
+		Primary:    p.location == clipboard.Primary,
+		ID:         p.kittyID,
+		List:       p.list,
 		Available:  r.Available,
 		Contents:   contents,
-		Terminator: c.Terminator,
+		Terminator: p.terminator,
 	}.Append(nil))
+}
+
+func (h *Handler) kittyReadStatus(p pendingRead, s osc.ClipboardStatus) {
+	h.writePTY(kittyclipboard.Response{Op: osc.ClipboardRead, Status: s, ID: p.kittyID, Terminator: p.terminator}.Append(nil))
 }
 
 func (h *Handler) beginWrite(m kittyclipboard.Metadata, t osc.Terminator) {

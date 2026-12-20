@@ -79,6 +79,13 @@ type Options struct {
 	// foreground, background, or cursor, and the xterm palette.
 	Colors Colors
 
+	// GraphemeClusters turns grapheme clustering (mode 2027) on, from the
+	// start and after a full reset, as Ghostty's application does by default
+	// (grapheme-width-method = unicode): code points that make one
+	// character, such as emoji with joiners, take the cells of one. Programs
+	// can still turn it off. A snapshot keeps it.
+	GraphemeClusters bool
+
 	// CursorBlink is whether the cursor blinks while the program has not
 	// chosen (DECSCUSR 0, and after a reset), as xterm's blinking block and
 	// Windows Terminal's cursor do. A program's choice, and DECSET 12, still
@@ -159,7 +166,9 @@ type Events struct {
 	ClipboardWrite func(ClipboardWrite) ClipboardWriteResult
 
 	// ClipboardRead is called when a program reads from a clipboard. If nil,
-	// reads are denied.
+	// reads are denied, and programs are told that pastes can not be events
+	// (mode 5522). It can answer later: with [ClipboardPending] now, and
+	// [Terminal.AnswerClipboardRead] then.
 	ClipboardRead func(ClipboardRead) ClipboardReadResult
 
 	// Drop is called for changes of drops into the terminal. Without it
@@ -205,6 +214,11 @@ func New(o Options) (*Terminal, error) {
 	to.DecodePNG = o.DecodePNG
 	to.DefaultCursorBlink = o.CursorBlink
 	to.DefaultCursorShape = o.CursorShape.screen()
+	if o.GraphemeClusters {
+		m := mode.NewState()
+		m.SetDefault(mode.GraphemeCluster, true)
+		to.Modes = &m.Default
+	}
 	terminalColors(o.Colors, &to)
 	inner, err := terminal.New(to)
 	if err != nil {
