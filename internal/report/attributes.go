@@ -24,7 +24,8 @@ const (
 type Attributes struct {
 	Primary   PrimaryDA
 	Secondary SecondaryDA
-	Tertiary  TertiaryDA
+	// Tertiary is nil to send no reply to DA3, as Ghostty's application does.
+	Tertiary *TertiaryDA
 }
 
 // DefaultAttributes are the attributes of a VT220 with colors.
@@ -32,6 +33,7 @@ func DefaultAttributes() Attributes {
 	return Attributes{
 		Primary:   PrimaryDA{VT220, []Feature{ANSIColor}},
 		Secondary: SecondaryDA{DeviceType: DeviceVT220},
+		Tertiary:  &TertiaryDA{},
 	}
 }
 
@@ -42,6 +44,9 @@ func (a Attributes) Append(b []byte, r DARequest) []byte {
 		return a.Primary.Append(b)
 	case DASecondary:
 		return a.Secondary.Append(b)
+	}
+	if a.Tertiary == nil {
+		return b
 	}
 	return a.Tertiary.Append(b)
 }

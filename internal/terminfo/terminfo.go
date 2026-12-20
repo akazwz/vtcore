@@ -2,7 +2,8 @@
 // Copyright (c) 2024 Mitchell Hashimoto, Ghostty contributors. MIT License, see
 // third_party/ghostty/LICENSE.
 
-// Package terminfo has the terminfo entry of the terminal, for XTGETTCAP.
+// Package terminfo has the terminfo entry of the terminal: in terminfo's
+// source format, and as XTGETTCAP answers from it.
 package terminfo
 
 import (
@@ -10,6 +11,45 @@ import (
 	"strings"
 	"sync"
 )
+
+// capability is a capability of the entry.
+type capability struct {
+	name  string
+	value string // a number in decimal, or a string as the source writes it
+	kind  kind
+}
+
+// kind is the kind of a capability.
+type kind uint8
+
+const (
+	boolean kind = iota
+	number
+	text
+)
+
+// Source returns the entry in terminfo's source format (terminfo(5)), named
+// names, the first the one TERM names: the names on the first line, then a
+// capability a line, in the order of the entry. tic compiles it.
+func Source(names ...string) string {
+	var b strings.Builder
+	b.WriteString(strings.Join(names, "|"))
+	b.WriteString(",\n")
+	for _, c := range capabilities {
+		b.WriteByte('\t')
+		b.WriteString(c.name)
+		switch c.kind {
+		case number:
+			b.WriteByte('#')
+			b.WriteString(c.value)
+		case text:
+			b.WriteByte('=')
+			b.WriteString(c.value)
+		}
+		b.WriteString(",\n")
+	}
+	return b.String()
+}
 
 // hexString encodes a string in upper case.
 func hexString(s string) string { return strings.ToUpper(hex.EncodeToString([]byte(s))) }
@@ -29,8 +69,8 @@ var replies = sync.OnceValue(func() map[string]string {
 	m[hexString("Co")] = Reply(hexString("Co"), "256")
 	m[hexString("RGB")] = Reply(hexString("RGB"), "8")
 	for _, c := range capabilities {
-		key := hexString(c[0])
-		m[key] = Reply(key, decode(c[1]))
+		key := hexString(c.name)
+		m[key] = Reply(key, decode(c.value))
 	}
 	return m
 })

@@ -62,9 +62,18 @@ type Options struct {
 	EnableGlyphs bool
 
 	// Name is the terminal's name and version, as it answers XTVERSION
-	// (CSI > q), such as "latch 0.1.0": the application's, which programs
+	// (CSI > q), such as "ghostty 1.4.0": the application's, which programs
 	// tell the terminal by. Empty is "vtcore".
 	Name string
+
+	// TerminfoName is the name of the terminal's terminfo entry ([Terminfo]),
+	// which XTGETTCAP answers for TN: the TERM its programs are started with.
+	// Empty, or longer than 128 bytes, answers nothing for TN.
+	TerminfoName string
+
+	// Attributes are the replies to the requests for the device attributes.
+	// nil is [DefaultAttributes].
+	Attributes *DeviceAttributes
 
 	// Colors are the default colors. The zero value has no default
 	// foreground, background, or cursor, and the xterm palette.
@@ -237,6 +246,11 @@ func wrapTerminal(inner *terminal.Terminal, o Options) *Terminal {
 	e.Drop = o.Events.Drop
 	e.Drag = o.Events.Drag
 	e.DeviceAttributes = report.DefaultAttributes
+	if a := o.Attributes; a != nil {
+		r := a.report()
+		e.DeviceAttributes = func() report.Attributes { return r }
+	}
+	t.handler.TerminfoName = o.TerminfoName
 	e.Size = t.reportedSize
 	e.ColorScheme = t.colorScheme
 	if f := o.Events.Title; f != nil {
