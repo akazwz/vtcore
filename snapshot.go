@@ -42,6 +42,14 @@ type SnapshotDecodeOptions struct {
 	ImageLimits     ImageLimits
 	DecodePNG       PNGDecoder
 
+	// EnableGlyphs, Name, TerminfoName, and Attributes are as in [Options]:
+	// what the application is, which a snapshot does not carry, as the
+	// application that restores it may be another.
+	EnableGlyphs bool
+	Name         string
+	TerminfoName string
+	Attributes   *DeviceAttributes
+
 	// Events are attached to the restored terminal.
 	Events Events
 }
@@ -145,6 +153,10 @@ func finishDecodedSnapshot(d *snapshot.Decoded, opts SnapshotDecodeOptions) *Ter
 		KittyImageLimit:      opts.KittyImageLimit,
 		ImageLimits:          opts.ImageLimits,
 		DecodePNG:            opts.DecodePNG,
+		EnableGlyphs:         opts.EnableGlyphs,
+		Name:                 opts.Name,
+		TerminfoName:         opts.TerminfoName,
+		Attributes:           opts.Attributes,
 		Events:               opts.Events,
 	})
 	for _, key := range [...]screen.Key{screen.Primary, screen.Alternate} {

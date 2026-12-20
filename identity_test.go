@@ -1,6 +1,7 @@
 package vtcore
 
 import (
+	"bytes"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -36,6 +37,42 @@ func TestTheApplicationsIdentity(t *testing.T) {
 		out = ""
 		write(t, tm, c[0])
 		eq(t, out, c[1])
+	}
+}
+
+// A snapshot does not carry what the application is: the one that restores
+// it says, and the restored terminal answers as that one, with the glyph
+// protocol as it chose.
+func TestARestoredTerminalIsWhatItsApplicationSays(t *testing.T) {
+	src := openWith(t, 80, 24, Events{})
+	var snap bytes.Buffer
+	eq(t, src.EncodeSnapshot(&snap), nil)
+	out := ""
+	o := DefaultSnapshotDecodeOptions()
+	o.Name = "ghostty 1.4.0"
+	o.TerminfoName = "xterm-ghostty"
+	o.Attributes = &DeviceAttributes{
+		Primary:   PrimaryDA{ConformanceLevel: 62, Features: []DAFeature{DAColors, DAClipboard}},
+		Secondary: SecondaryDA{DeviceType: 1, FirmwareVersion: 10},
+	}
+	o.EnableGlyphs = true
+	o.Events = Events{Reply: func(b []byte) { out += string(b) }}
+	tm, err := DecodeSnapshot(&snap, o)
+	eq(t, err, nil)
+	for _, c := range [][2]string{
+		{"\x1b[>q", "\x1bP>|ghostty 1.4.0\x1b\\"},
+		{"\x1b[c", "\x1b[?62;22;52c"},
+		{"\x1b[>c", "\x1b[>1;10;0c"},
+		{"\x1bP+q544E\x1b\\", "\x1bP1+r544E=787465726D2D67686F73747479\x1b\\"},
+	} {
+		out = ""
+		write(t, tm, c[0])
+		eq(t, out, c[1])
+	}
+	out = ""
+	write(t, tm, "\x1b_25a1;s\x1b\\")
+	if out == "" {
+		t.Error("the glyph protocol is not answered")
 	}
 }
 
