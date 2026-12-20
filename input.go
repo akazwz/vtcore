@@ -178,6 +178,22 @@ func (t *Terminal) AppendMouse(b []byte, e MouseEvent, m *Mouse) []byte {
 // pixels is a number of pixels, negative ones 0.
 func pixels(n int) uint32 { return uint32(min(max(n, 0), 1<<32-1)) }
 
+// PasteEvent is a paste by the user from the clipboard at location when the
+// program asked for paste events (mode 5522) and the clipboard can be read
+// ([Events.ClipboardRead]): the program is sent, with [Events.Reply], the
+// types the clipboard has (mimes, the best first) and a one-time password
+// that lets it read them without the user being asked, and it reports true,
+// as Ghostty's application does. Otherwise nothing is sent and it reports
+// false: the text is pasted, with [Terminal.Paste].
+func (t *Terminal) PasteEvent(location ClipboardLocation, mimes []string) bool {
+	defer t.begin()()
+	if t.handler.Effects.WritePTY == nil || t.handler.Effects.ClipboardRead == nil || !t.terminal.Modes.Get(mode.KittyPasteEvents) {
+		return false
+	}
+	written, _ := t.handler.Paste(terminal.Paste{Location: location, MIMEs: mimes})
+	return written
+}
+
 // ErrUnsafePaste means that pasted text could run commands: it has newlines
 // and the program did not ask for bracketed paste, or it has the end of a
 // bracketed paste. Ask the user, and paste again with allowUnsafe.

@@ -333,3 +333,41 @@ func TestKittyPasteEventsMode(t *testing.T) {
 	tm.Write([]byte("\x1b[?5522h"))
 	ask("\x1b[?5522;1$y")
 }
+
+// With paste events on, a paste from the clipboard sends the types it has and
+// a one-time password, which lets the program read them once without the
+// user being asked; without them, nothing, and the text is pasted.
+func TestAPasteIsAnEvent(t *testing.T) {
+	var replies bytes.Buffer
+	var reads []vtcore.ClipboardRead
+	o := vtcore.DefaultOptions(80, 24)
+	o.Events.Reply = func(b []byte) { replies.Write(b) }
+	o.Events.ClipboardRead = func(r vtcore.ClipboardRead) vtcore.ClipboardReadResult {
+		reads = append(reads, r)
+		return vtcore.ClipboardReadResult{Status: vtcore.ClipboardPending}
+	}
+	tm, _ := vtcore.New(o)
+	if tm.PasteEvent(vtcore.ClipboardStandard, []string{"image/png", "text/plain"}) || replies.Len() != 0 {
+		t.Fatalf("without the mode: sent %q", replies.String())
+	}
+	tm.Write([]byte("\x1b[?5522h"))
+	if !tm.PasteEvent(vtcore.ClipboardStandard, []string{"image/png", "text/plain"}) {
+		t.Fatal("no event")
+	}
+	ev := replies.String()
+	_, after, ok := strings.Cut(ev, "pw=")
+	if !ok || !strings.Contains(ev, "type=read") || !strings.Contains(ev, "status=OK") {
+		t.Fatalf("sent %q", ev)
+	}
+	pw, _, _ := strings.Cut(after, "\x1b")
+	// A password counts with a name.
+	read := "\x1b]5522;type=read:name=" + base64.StdEncoding.EncodeToString([]byte("app")) + ":pw=" + pw + ";" + base64.StdEncoding.EncodeToString([]byte("image/png")) + "\x1b\\"
+	tm.Write([]byte(read))
+	if len(reads) != 1 || !reads[0].Granted {
+		t.Fatalf("the read with the password: %+v", reads)
+	}
+	tm.Write([]byte(read))
+	if len(reads) != 2 || reads[1].Granted {
+		t.Fatalf("the password used twice: %+v", reads)
+	}
+}
