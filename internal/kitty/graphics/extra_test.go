@@ -11,7 +11,8 @@ import (
 )
 
 func TestLimits(t *testing.T) {
-	expectEq(t, AllLimits("/tmp"), Limits{true, true, "/tmp", true})
+	l := AllLimits("/tmp")
+	expect(t, l.File && l.TemporaryFile && l.TempDir == "/tmp" && l.SharedMemory && l.Read == nil)
 
 	s := newStorageTest(t, 3)
 	expect(t, s.Enabled())
@@ -26,7 +27,8 @@ func TestLimits(t *testing.T) {
 	expectEq(t, len(s.Images()), 0)
 	expectEq(t, len(s.Placements()), 0)
 	expectEq(t, s.pins(), n-1)
-	expectEq(t, s.Limits, AllLimits("/x"))
+	expectEq(t, s.Limits.TempDir, "/x")
+	expect(t, s.Limits.File && s.Limits.TemporaryFile && s.Limits.SharedMemory)
 	expectEq(t, s.AddImage(s.l, Image{ID: 1, Data: stars()}), ErrNoSpace)
 }
 
@@ -42,7 +44,8 @@ func TestReset(t *testing.T) {
 	expectEq(t, s.Dirty(), dirty+1)
 	expectEq(t, s.Generation(), 0)
 	expectEq(t, s.Limit(), 1000)
-	expectEq(t, s.Limits, AllLimits("/x"))
+	expectEq(t, s.Limits.TempDir, "/x")
+	expect(t, s.Limits.File && s.Limits.TemporaryFile && s.Limits.SharedMemory)
 	expectEq(t, s.TotalBytes(), 0)
 	expectEq(t, len(s.Images())+len(s.Placements()), 0)
 	expectEq(t, s.pins(), n-1)

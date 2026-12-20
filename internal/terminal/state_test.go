@@ -719,15 +719,18 @@ func TestCursorDefaultsUpdateCurrentDefaultCursor(t *testing.T) {
 func TestFullResetPreservesKittyGraphicsLimits(t *testing.T) {
 	const dir = "/tmp/ghostty-kitty-images"
 	tm := newTerm(t, 10, 10)
-	tm.SetKittyImageLimits(graphics.AllLimits(dir))
+	limits := graphics.AllLimits(dir)
+	// vtcore: and how the data is had (Limits.Read).
+	limits.Read = func(read func() ([]byte, error)) ([]byte, error) { return read() }
+	tm.SetKittyImageLimits(limits)
 	for _, limit := range []int{1234, 0} {
 		tm.SetKittyImageLimit(limit)
 		tm.FullReset()
 		images := tm.Screen().KittyImages
 		expectEq(t, images.Limit(), limit)
-		expectEq(t, images.Limits, graphics.AllLimits(dir))
 		expect(t, images.Limits.File && images.Limits.SharedMemory && images.Limits.TemporaryFile)
 		expectEq(t, images.Limits.TempDir, dir)
+		expect(t, images.Limits.Read != nil)
 	}
 }
 

@@ -618,6 +618,16 @@ func (r Response) failWith(err error) Response {
 	panic(err)
 }
 
+// knownError says whether err is one of those answered (errorMessages).
+func knownError(err error) bool {
+	for _, e := range errorMessages {
+		if errors.Is(err, e.err) {
+			return true
+		}
+	}
+	return false
+}
+
 var errorMessages = []struct {
 	err     error
 	message string

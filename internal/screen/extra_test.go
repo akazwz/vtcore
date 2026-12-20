@@ -403,7 +403,8 @@ func TestNew(t *testing.T) {
 	expectEq(t, s.Pages.Rows(), 24)
 	expect(t, s.NoScrollback())
 	expectEq(t, s.KittyImages.Limit(), DefaultKittyImageLimit)
-	expectEq(t, s.KittyImages.Limits, graphics.Limits{})
+	l := s.KittyImages.Limits
+	expect(t, !l.File && !l.TemporaryFile && l.TempDir == "" && !l.SharedMemory && l.Read == nil)
 	expectEq(t, s.Cursor.Shape, CursorBlock)
 	expectEq(t, s.Charset, DefaultCharsetState)
 	expect(t, s.ViewportIsBottom())
@@ -411,7 +412,8 @@ func TestNew(t *testing.T) {
 	s = newScreenOpts(t, Options{Cols: 5, Rows: 5, KittyImageLimit: new(int),
 		KittyImageLimits: graphics.AllLimits("/x"), MaxScrollbackBytes: ptr(1)})
 	expect(t, !s.KittyImages.Enabled())
-	expectEq(t, s.KittyImages.Limits, graphics.AllLimits("/x"))
+	expectEq(t, s.KittyImages.Limits.TempDir, "/x")
+	expect(t, s.KittyImages.Limits.File && s.KittyImages.Limits.TemporaryFile && s.KittyImages.Limits.SharedMemory)
 	expect(t, !s.NoScrollback())
 	expect(t, !newScreen(t, 5, 5, -1).NoScrollback())
 

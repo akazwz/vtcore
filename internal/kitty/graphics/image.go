@@ -51,6 +51,19 @@ type Limits struct {
 	TempDir       string
 
 	SharedMemory bool
+
+	// Read, if set, is how the data of a transmission by a file, a temporary
+	// file or shared memory is had, once the medium is allowed: it is given
+	// read, which reads it as the terminal would, and returns what read
+	// returns, or the same bytes had in another way. A copy of a terminal on
+	// a machine that cannot reach the files is handed what the original's
+	// read returned, transmission by transmission in order, and the two stay
+	// the same: what happens before read depends on the command and these
+	// limits alone, never on the machine. The bytes are not written by the
+	// terminal (an image that keeps them is worked on in a copy), so whoever
+	// handed them in may go on reading them. An error not of this package is
+	// answered as invalid data.
+	Read func(read func() ([]byte, error)) ([]byte, error)
 }
 
 // AllLimits allows everything.

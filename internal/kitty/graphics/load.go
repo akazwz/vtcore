@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"runtime"
+	"slices"
 	"strings"
 )
 
@@ -60,6 +61,9 @@ type LoadingImage struct {
 	response Response
 
 	decodePNG PNGDecoder
+
+	// shared: data was handed in by Limits.Read, and is not written.
+	shared bool
 }
 
 // frameContext is for a frame of an animation.
@@ -155,16 +159,27 @@ func NewLoadingImage(c Command, limits Limits, decodePNG PNGDecoder) (*LoadingIm
 		return nil, ErrUnsupportedMedium
 	}
 
-	// The data is a path.
+	// The data is a path. Everything that depends on the machine is in read
+	// (Limits.Read).
 	path := string(c.Data)
-	if runtime.GOOS != "windows" && strings.IndexByte(path, 0) >= 0 {
-		return nil, ErrInvalidData
+	read := func() ([]byte, error) {
+		if runtime.GOOS != "windows" && strings.IndexByte(path, 0) >= 0 {
+			return nil, ErrInvalidData
+		}
+		if t.Medium == SharedMemory {
+			return l.readSharedMemory(t, path)
+		}
+		return readFile(t, path, limits.TempDir)
 	}
 	var err error
-	if t.Medium == SharedMemory {
-		l.data, err = l.readSharedMemory(t, path)
+	if limits.Read != nil {
+		l.data, err = limits.Read(read)
+		l.shared = true
+		if err != nil && !knownError(err) {
+			err = ErrInvalidData
+		}
 	} else {
-		l.data, err = readFile(t, path, limits.TempDir)
+		l.data, err = read()
 	}
 	if err != nil {
 		return nil, err
@@ -189,9 +204,14 @@ func (l *LoadingImage) addData(b []byte) error {
 	if len(l.data)+len(b) > maxSize {
 		return ErrInvalidData
 	}
-	if l.data == nil {
+	switch {
+	case l.data == nil:
 		l.data = b
-	} else {
+	case l.shared:
+		// Not into what may be left of what was handed in.
+		l.data = append(slices.Clip(l.data), b...)
+		l.shared = false
+	default:
 		l.data = append(l.data, b...)
 	}
 	return nil
@@ -230,8 +250,8 @@ func (l *LoadingImage) complete() (Image, error) {
 	}
 
 	result := *img
-	result.Data = Complete(l.data)
-	l.image, l.data = Image{}, nil
+	result.Data = Data{bytes: l.data, shared: l.shared}
+	l.image, l.data, l.shared = Image{}, nil, false
 	return result, nil
 }
 
@@ -240,7 +260,7 @@ func (l *LoadingImage) decompress() error {
 	if err != nil {
 		return ErrDecompressionFailed
 	}
-	l.data = b
+	l.data, l.shared = b, false
 	l.image.Compression = NoCompression
 	return nil
 }
@@ -270,7 +290,7 @@ func (l *LoadingImage) decode() error {
 	if err != nil || len(p.RGBA) > maxSize {
 		return ErrInvalidData
 	}
-	l.data = p.RGBA
+	l.data, l.shared = p.RGBA, false
 	l.image.Width, l.image.Height = p.Width, p.Height
 	l.image.Format = RGBA
 	return nil
