@@ -62,10 +62,6 @@ func writeU32(w *bytes.Buffer, v uint32) error {
 	return writeBytes(w, buf[:])
 }
 
-func writeI32(w *bytes.Buffer, v int32) error {
-	return writeU32(w, uint32(v))
-}
-
 func writeU64(w *bytes.Buffer, v uint64) error {
 	var buf [8]byte
 	binary.LittleEndian.PutUint64(buf[:], v)
@@ -181,11 +177,6 @@ func readU32(r io.Reader) (uint32, error) {
 		return 0, err
 	}
 	return binary.LittleEndian.Uint32(buf[:]), nil
-}
-
-func readI32(r io.Reader) (int32, error) {
-	v, err := readU32(r)
-	return int32(v), err
 }
 
 func readU64(r io.Reader) (uint64, error) {

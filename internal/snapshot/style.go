@@ -114,14 +114,6 @@ func decodeStyleOrNull(r io.Reader) (page.Style, bool, error) {
 	}
 }
 
-func parseStyleOrNull(src *[styleEncodedLen]byte) (page.Style, bool) {
-	s, err := parseStyle(src)
-	if err != nil {
-		return page.Style{}, false
-	}
-	return s, true
-}
-
 func parseStyle(src *[styleEncodedLen]byte) (page.Style, error) {
 	fg, err := parseStyleColor(src[0:4])
 	if err != nil {

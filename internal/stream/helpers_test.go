@@ -34,15 +34,6 @@ func (r *rec) add(name string, args ...any) {
 	r.log = append(r.log, s)
 }
 
-func (r *rec) text(f func(string) bool) (s string) {
-	for _, l := range r.log {
-		if f(l) {
-			s += l + "\n"
-		}
-	}
-	return s
-}
-
 // has returns the actions with a name and without it.
 func (r *rec) has(name string) (args []string) {
 	for _, l := range r.log {

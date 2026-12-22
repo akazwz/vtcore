@@ -3,14 +3,35 @@
 A pure Go terminal core. It interprets terminal output and keeps the screen
 state, scrollback, and modes, and can snapshot and restore them.
 
-**Status:** Core `libghostty-vt` functionality is ported to pure Go with public
-APIs for writing, resizing, reading the screen/scrollbar, incremental render
-state, replies and events (including clipboard and drag-and-drop), key/mouse/
-paste/focus input, selection and gestures, incremental search, binary snapshots
-(one-shot and incremental), Kitty graphics, and custom glyphs.
+- No cgo and no dependencies outside the standard library.
+- Reading the screen and scrollback, reflow, incremental render state,
+  selection, search, binary snapshots, Kitty graphics, and the encoding of
+  keys, mouse events and pastes.
+- Checked cell by cell against the official `libghostty-vt`, in the separate
+  module `oracle/`.
 
-Differential tests against the pinned official `libghostty-vt` live in the
-separate `oracle/` module so the main module remains pure Go without cgo.
+## Usage
+
+```sh
+go get github.com/akazwz/vtcore
+```
+
+```go
+o := vtcore.DefaultOptions(80, 24)
+o.Events.Reply = func(b []byte) { pty.Write(b) } // answers to the program
+t, err := vtcore.New(o)
+if err != nil {
+	return err
+}
+t.Write(output) // what the program wrote
+fmt.Println(t.Text(vtcore.Active))
+```
+
+It needs Go 1.27.5 or later. A terminal is not safe for concurrent use. The
+package documentation and [example_test.go](example_test.go) have more.
+
+With `GOEXPERIMENT=simd`, some loops use SIMD on amd64 and arm64. The API of
+that experiment changes between Go releases; that build is tested with Go 1.27.
 
 ## Origin
 

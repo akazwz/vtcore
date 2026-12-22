@@ -20,14 +20,12 @@ const MinLen = 32
 // before it returns (VZEROUPPER, archsimd.ClearAVXUpperBits). The compiler
 // does not: with the upper bits dirty, each SSE instruction that writes a
 // register depends on them, and Go uses SSE everywhere (X15 is zero, structs
-// are copied with MOVUPS). Without it, one call made the whole process slower,
-// up to a quarter on a Xeon (Cascade Lake), in code that never calls these
-// functions.
+// are copied with MOVUPS). Without it, one call makes the whole process slower,
+// also in code that never calls these functions.
 //
 // Registers of 512 bits are not used: on Intel chips before Ice Lake their
 // instructions lower the clock of the core for milliseconds afterwards, which
-// made the writing benchmarks 9 to 17 percent slower on that Xeon than with
-// registers of 256 bits.
+// makes writing slower than with registers of 256 bits.
 //
 // The xxxSIMD functions that use the registers are not inlined, so that each
 // clear is in a function of its own that TestUpperBitsAreCleared finds in the

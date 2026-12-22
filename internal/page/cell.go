@@ -261,7 +261,7 @@ func Used(cells []Cell) (n int, or Cell) {
 
 // or8 is the OR of the first eight cells of g. It is written as a tree, which
 // the compiler keeps: as a chain, each OR waits for the one before it, and the
-// loops above took twice the time on an Apple M1.
+// loops above can take twice the time.
 func or8(g []Cell) Cell {
 	g = g[:8:8]
 	return ((g[0] | g[1]) | (g[2] | g[3])) | ((g[4] | g[5]) | (g[6] | g[7]))

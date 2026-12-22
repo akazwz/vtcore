@@ -464,16 +464,3 @@ func matchesAt(a, needle []byte) bool {
 	}
 	return true
 }
-
-// equalIgnoreCaseASCII reports whether a and b are equal under ASCII-only case folding.
-func equalIgnoreCaseASCII(a, b string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := 0; i < len(a); i++ {
-		if asciiLower(a[i]) != asciiLower(b[i]) {
-			return false
-		}
-	}
-	return true
-}

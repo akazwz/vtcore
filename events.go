@@ -135,7 +135,7 @@ type ProgramStatus struct {
 	State ProgramState
 	// ID is the record, "" for the program's own. "a/b" is a child of "a".
 	ID string
-	// App names the program for machines, like "claude-code"; a record
+	// App names the program for machines, like "my-app"; a record
 	// without one takes its nearest ancestor's.
 	App  string
 	Kind BlockedKind

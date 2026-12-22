@@ -160,12 +160,10 @@ func BenchmarkSnapshotEncodeDecode(b *testing.B) {
 	}
 }
 
-// The benchmarks below are a host program's uses: a terminal that keeps a
-// shadow of a program's screen, with its options (16 MiB of scrollback,
-// continuation tracking), fed output as a PTY hands it over.
+// The benchmarks below use a terminal with a large scrollback (16 MiB) and
+// continuation tracking, fed output as a PTY hands it over.
 
-// hostOptions are the options a host program that keeps shadow terminals makes
-// them with.
+// hostOptions are the options of that terminal.
 func hostOptions(cols, rows int) Options {
 	opts := DefaultOptions(cols, rows)
 	opts.ScrollbackBytes = 16 * 1024 * 1024
@@ -274,7 +272,7 @@ func BenchmarkWriteScrollbackFull(b *testing.B) {
 }
 
 // tuiFrames are full-screen redraws of a cols x rows alternate screen, as htop,
-// vim, or an agent's TUI draw: each row positioned, colored runs, CJK text.
+// or vim draw: each row positioned, colored runs, CJK text.
 func tuiFrames(cols, rows, frames int) [][]byte {
 	text := []string{"PID", "USER", "终端", "37.5%", "src/main.go", "│", "✓ done", "読み込み中", "func (t *Terminal) Write", "██▌", "error:", "⏺ Reading"}
 	out := make([][]byte, frames)

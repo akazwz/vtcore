@@ -228,8 +228,6 @@ func (s *Screen) wrap() {
 
 func (s *Screen) dump(tag point.Tag) string { return s.dumpOpts(tag, false) }
 
-func (s *Screen) dumpUnwrapped(tag point.Tag) string { return s.dumpOpts(tag, true) }
-
 func (s *Screen) dumpOpts(tag point.Tag, unwrap bool) string {
 	return s.DumpString(s.Pages.TopLeft(tag), must(s.Pages.BottomRight(tag)), unwrap)
 }

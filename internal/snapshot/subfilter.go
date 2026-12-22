@@ -6,8 +6,8 @@ import "encoding/binary"
 // has: 4 bytes, opaque (3 stored) or not, and 3. Four pixels a turn, read and
 // written a word at a time, each byte less the byte a pixel before it, or
 // plus it, by arithmetic on all the bytes of a word at once with no carry
-// from one into the next. Byte by byte, a 3456x2234 image took 9 ms to filter
-// and 13 to undo on an M1 Max, more than DEFLATE of a plain one; a turn
+// from one into the next. Byte by byte, the filter of a
+// plain image can take longer than its DEFLATE. A turn
 // writes up to 2 bytes past its pixels, which the next turn, or the bytes
 // after it, overwrite.
 

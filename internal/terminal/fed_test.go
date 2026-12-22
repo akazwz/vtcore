@@ -24,8 +24,6 @@ func newFed(t *testing.T, cols, rows, bytes int) *fed {
 
 func (f *fed) feed(text string) { f.s.NextSlice([]byte(text)) }
 
-func (f *fed) write(text string) { panicErr(f.tm.PrintString(text)) }
-
 func runPage(f formatter.PageFormatter) (string, formatter.TrailingState) {
 	b, state := f.Append(nil)
 	return string(b), state

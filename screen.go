@@ -264,9 +264,8 @@ func styleOf(s page.Style) (out Style) {
 //
 // It writes the fields where they are: a Style is returned in memory, not
 // registers, and stored a byte at a time, and a copy of it right after loads it
-// in wider parts, which wait for those stores to reach the cache (on a Xeon
-// three such loads were three quarters of the time of reading a cell with a
-// style, which a renderer does for each).
+// in wider parts, which wait for those stores to reach the cache; a
+// renderer reads each cell, so that adds up.
 func (st *Style) set(s *page.Style) {
 	f := s.Flags
 	fg, bg, uc := colorWord(s.Fg), colorWord(s.Bg), colorWord(s.Underline)

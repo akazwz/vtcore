@@ -164,17 +164,6 @@ func dump(tm *Terminal, tag point.Tag, unwrap bool) string {
 	return s.DumpString(s.Pages.TopLeft(tag), must(s.Pages.BottomRight(tag)), unwrap)
 }
 
-// rac is a row and a cell of it.
-type rac struct {
-	Row  *page.Row
-	Cell *page.Cell
-}
-
-func rowAndCell(p pagelist.Pin) rac {
-	row, cell := p.RowAndCell()
-	return rac{row, cell}
-}
-
 // graphemeOf returns the codepoints after the first one of a cell.
 func graphemeOf(c pagelist.Cell) []uint32 { return c.Node.Page().LookupGrapheme(c.Row, c.X) }
 
