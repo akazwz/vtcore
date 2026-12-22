@@ -8,26 +8,8 @@ type (
 	GlyphOutline    = glyph.Outline
 	GlyphPoint      = glyph.Point
 	GlyphConstraint = glyph.Constraint
-	GlyphFormat     = glyph.Format
-	GlyphSize       = glyph.Size
 	GlyphAlign      = glyph.Align
 	GlyphPad        = glyph.Pad
-)
-
-// Glyph formats.
-const (
-	GlyphFormatGlyf   = glyph.FormatGlyf
-	GlyphFormatColrV0 = glyph.FormatColrV0
-	GlyphFormatColrV1 = glyph.FormatColrV1
-)
-
-// Glyph sizing modes.
-const (
-	GlyphSizeHeight  = glyph.SizeHeight
-	GlyphSizeAdvance = glyph.SizeAdvance
-	GlyphSizeContain = glyph.SizeContain
-	GlyphSizeCover   = glyph.SizeCover
-	GlyphSizeStretch = glyph.SizeStretch
 )
 
 // Glyph returns the custom glyph registered for private-use rune r.
