@@ -17,10 +17,6 @@ import (
 
 var crc32cTable = crc32c.Table()
 
-func crc32cSum(data []byte) uint32 {
-	return crc32c.Update(0, data)
-}
-
 func crc32cPrefix(tag RecordTag, payloadLen uint32) uint32 {
 	var prefix [6]byte
 	binary.LittleEndian.PutUint16(prefix[0:2], uint16(tag))

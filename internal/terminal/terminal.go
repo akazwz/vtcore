@@ -130,12 +130,6 @@ type Flags struct {
 	// PasswordInput says that a password is entered.
 	PasswordInput bool
 
-	// SelectionScroll says that a selection scrolls.
-	SelectionScroll bool
-
-	// SearchViewportDirty is for a search, which clears it.
-	SearchViewportDirty bool
-
 	Dirty Dirty
 }
 
@@ -151,11 +145,9 @@ const (
 
 // Dirty are flags for a renderer, which clears them. Screens have their own.
 type Dirty struct {
-	Palette       bool // the palette changed
-	ReverseColors bool // the mode changed
-	Clear         bool // the screen was cleared, switched, or resized
-	Preedit       bool // the text of an input method changed
-	Glyphs        bool // glyphs changed, which can change any cell
+	Palette bool // the palette changed
+	Clear   bool // the screen was cleared, switched, or resized
+	Glyphs  bool // glyphs changed, which can change any cell
 }
 
 // Colors are the colors. Programs can change them.
@@ -444,9 +436,6 @@ func (t *Terminal) CompressionActivity() uint64 { return t.primary().Pages.Compr
 // CompressStep compresses some of the scrollback that is not in use. It reports
 // whether there is more.
 func (t *Terminal) CompressStep() (more bool) { return t.primary().Pages.CompressStep() }
-
-// CompressAll compresses all of the scrollback that is not in use, which is slow.
-func (t *Terminal) CompressAll() { t.primary().Pages.CompressAll() }
 
 // kittyView is what images need of the terminal.
 func (t *Terminal) kittyView() graphics.View {

@@ -24,8 +24,7 @@ import (
 //	less the one a pixel before it in its row (0 before the first pixel)
 //
 // The filter is PNG's Sub; with an opaque image's alpha left out, a photo
-// packs to the size of its PNG (7.75 MB of 30.9 MB for one of 3456x2234) at a
-// fifth of the cost of encoding the PNG.
+// packs to about the size of its PNG, at less cost than encoding the PNG.
 //
 // A decoder that does not know the record skips it, as it does every record of
 // an unknown tag, and the image stays pending: a packed snapshot is for

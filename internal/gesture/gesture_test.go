@@ -1058,7 +1058,7 @@ func TestRemovedScreenResetsWithoutUntrackingStalePin(t *testing.T) {
 	}
 }
 
-// Go 没有 deinit，丢弃手势前改用 Reset 释放跟踪的 pin。
+// Go has no deinit: Reset releases the tracked pin before a gesture is dropped.
 // zig: terminal/SelectionGesture.zig: SelectionGesture deinit untracks pin
 func TestDeinitUntracksPin(t *testing.T) {
 	tm := newTerm(t, 5, 5)

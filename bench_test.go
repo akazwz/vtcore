@@ -348,7 +348,7 @@ func BenchmarkWriteTUIRedraw(b *testing.B) {
 	}
 }
 
-// BenchmarkTUIFrame is a client's frame of a full-screen redraw: the output
+// BenchmarkTUIFrame is a renderer's frame of a full-screen redraw: the output
 // written, the render state updated, and every cell of the dirty rows read.
 func BenchmarkTUIFrame(b *testing.B) {
 	disableSlowChecks(b)
@@ -429,8 +429,7 @@ func BenchmarkSnapshotDecodeFull(b *testing.B) {
 }
 
 // BenchmarkReadCompressedScrollback reads a full scrollback that is
-// compressed, as a host does for a client that connects (a snapshot) or copies
-// all of it. An op is one read; before each the scrollback is compressed again,
+// compressed, as a snapshot or a copy of all of it does. An op is one read; before each the scrollback is compressed again,
 // untimed, if the read decompressed it. resident-MiB is the memory of the pages
 // that are not compressed after the reads.
 func BenchmarkReadCompressedScrollback(b *testing.B) {
@@ -514,7 +513,7 @@ func BenchmarkSearchTyping(b *testing.B) {
 }
 
 // BenchmarkSearchOutput writes a line while a search is open on a full
-// scrollback, and brings the search up to date, as a client does per frame.
+// scrollback, and brings the search up to date, as a renderer does per frame.
 func BenchmarkSearchOutput(b *testing.B) {
 	disableSlowChecks(b)
 	tm := hostTerminal(b, 120, 40)
@@ -611,7 +610,7 @@ func benchmarkSnapshotImage(b *testing.B, w, h int, pix []byte) {
 			}
 		}
 	})
-	// What a viewer's text waits for: the snapshot without the pixels.
+	// The snapshot without the pixels.
 	b.Run("EncodeSplit", func(b *testing.B) {
 		b.SetBytes(int64(len(pix)))
 		b.ReportAllocs()

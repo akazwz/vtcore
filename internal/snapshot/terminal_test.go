@@ -523,3 +523,5 @@ func TestTerminalRecordDecodingRejectsMalformedInputTransactionally(t *testing.T
 		}
 	}
 }
+
+func u64Ptr(v uint64) *uint64 { return &v }

@@ -83,7 +83,7 @@ type SnapshotProgress struct {
 	// Rows is the number of rows prepended for SnapshotProgressPage (0 if dropped).
 	Rows int
 
-	// ImageID, Frame, and Bytes describe the payload for SnapshotProgressImage.
+	// ImageID, Frame, and Bytes describe the payload for SnapshotProgressKittyPayload.
 	ImageID uint32
 	Frame   uint32
 	Bytes   int
@@ -131,7 +131,7 @@ func (t *Terminal) encodeSnapshot(w io.Writer, payloads *[]snapshot.Payload) err
 // PackSnapshot returns the snapshot in snap with the pixels of its Kitty
 // graphics images packed for a network: each image's rows filtered as PNG's
 // Sub filter does, an opaque image's alpha left out, and DEFLATE, in records
-// of vtcore's own (a photo of 3456x2234 takes 7.75 MB in place of 30.9 MB).
+// of vtcore's own.
 // [DecodeSnapshot] and [SnapshotDecoder] read them; Ghostty's decoders skip
 // them, and the images stay pending. The rest is as it was; with nothing to
 // pack, the result is snap itself. It is a function of the bytes alone, so it

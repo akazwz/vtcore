@@ -31,6 +31,14 @@ jobs:
       - name: Test
         run: go test -count=1 ./...
 
+      - name: Test the SIMD build
+        if: runner.os != 'Windows'
+        env:
+          GOEXPERIMENT: simd
+        run: |
+          go vet ./...
+          go test -count=1 ./...
+
       - name: Race detector
         if: runner.os == 'Linux'
         run: go test -race . ./internal/render/ ./internal/snapshot/ ./internal/search/ ./internal/gesture/
@@ -43,12 +51,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-          cache: false
-
-      - name: Install Zig via mise
+      - name: Install Go and Zig via mise
         uses: jdx/mise-action@v2
 
       - name: Checkout pinned Ghostty commit

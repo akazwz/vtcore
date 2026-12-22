@@ -26,8 +26,8 @@ const (
 )
 
 // ImageLimits controls which Kitty graphics transmission mediums beyond direct
-// inline data are permitted, and with Read, how their data is had: a copy of a
-// terminal on another machine is handed what the original read.
+// inline data are permitted, and with Read, how their data is had, for example from
+// a cache or another machine.
 type ImageLimits = graphics.Limits
 
 // PNGImage is the decoded RGBA output returned by a [PNGDecoder].

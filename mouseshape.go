@@ -4,8 +4,7 @@ import "github.com/akazwz/vtcore/internal/mouse"
 
 // MouseShape is a shape of the mouse pointer over the terminal, which programs
 // choose with OSC 22. The numbers are stable: they are Ghostty's, also in its
-// C APIs (ghostty_action_mouse_shape_e, GhosttyMouseShape), and a client may
-// render a shape by its number.
+// C APIs (ghostty_action_mouse_shape_e, GhosttyMouseShape).
 type MouseShape uint8
 
 // Shapes, the ones of CSS.

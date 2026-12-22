@@ -1075,16 +1075,6 @@ func (p *Page) LookupGrapheme(row *Row, x int) []uint32 {
 	return p.graphemes.slice(*s)
 }
 
-// MoveGrapheme moves the codepoints after the first from one cell to another.
-// It does not change the content tags.
-func (p *Page) MoveGrapheme(srcRow *Row, srcX int, dstRow *Row, dstX int) {
-	if SlowChecks {
-		assert(p.Cell(srcRow, srcX).HasGrapheme())
-		assert(!p.Cell(dstRow, dstX).HasGrapheme())
-	}
-	p.moveGrapheme(srcRow.cells()+uint32(srcX), dstRow.cells()+uint32(dstX))
-}
-
 func (p *Page) moveGrapheme(src, dst uint32) {
 	s, ok := p.graphemeMap.take(src)
 	assert(ok)

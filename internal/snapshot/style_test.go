@@ -129,7 +129,7 @@ func TestStyleDecodeOrDiscardPreservesNextEntryBoundary(t *testing.T) {
 	raw[styleEncodedLen] = 0xFF
 
 	r := bytes.NewReader(raw[:])
-	if _, err := decodeStyleOrDiscard(r); !errors.Is(err, ErrInvalidColorKind) {
+	if _, err := decodeStyle(r); !errors.Is(err, ErrInvalidColorKind) {
 		t.Fatalf("err = %v, want ErrInvalidColorKind", err)
 	}
 	next, err := readByte(r)

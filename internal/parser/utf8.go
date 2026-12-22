@@ -8,7 +8,8 @@ package parser
 // The zero value is ready to use.
 //
 // It is based on Bjoern Hoehrmann's decoder (MIT licensed), see
-// http://bjoern.hoehrmann.de/utf-8/decoder/dfa, modified to replace errors.
+// http://bjoern.hoehrmann.de/utf-8/decoder/dfa, modified to replace errors. Its
+// license is in third_party/uucode/licenses/LICENSE_Bjoern_Hoehrmann.
 type UTF8Decoder struct {
 	accumulator uint32
 	state       uint8

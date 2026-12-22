@@ -885,3 +885,9 @@ func TestSlidingWindowAppendWhitespaceOnlyNode(t *testing.T) {
 		t.Fatal("expected no matches")
 	}
 }
+
+// testChangeNeedle replaces the needle with another of the exact same length.
+func (w *slidingWindow) testChangeNeedle(needle string) {
+	assert(len(needle) == len(w.needle))
+	copy(w.needle, needle)
+}

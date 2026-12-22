@@ -25,9 +25,6 @@ const (
 // bindingMask are shift, ctrl, alt and super, without locks and sides.
 const bindingMask = Shift | Ctrl | Alt | Super
 
-// SideMask has all the side bits.
-const SideMask = ShiftRight | CtrlRight | AltRight | SuperRight
-
 // Has reports whether all of o are set.
 func (m Mods) Has(o Mods) bool { return m&o == o }
 

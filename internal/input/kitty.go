@@ -14,7 +14,8 @@ type kittyKey struct {
 
 // kittyKeys are the functional keys of the Kitty protocol, in the order of
 // https://sw.kovidgoyal.net/kitty/keyboard-protocol/#functional-key-definitions
-// The table is from foot's kitty-keymap.h. There are about a hundred; they
+// The table is from foot's kitty-keymap.h (MIT License, see
+// third_party/foot/LICENSE). There are about a hundred; they
 // are searched linearly.
 var kittyKeys = [...]kittyKey{
 	{KeyEscape, 27, 'u', false},

@@ -91,8 +91,7 @@ type TerminalHeader struct {
 	MaxScrollbackRows  *uint64
 }
 
-func boolPtr(v bool) *bool    { return &v }
-func u64Ptr(v uint64) *uint64 { return &v }
+func boolPtr(v bool) *bool { return &v }
 
 func terminalHeaderFromTerminal(tm *terminal.Terminal) (TerminalHeader, error) {
 	primary := tm.Screens.Get(screen.Primary)

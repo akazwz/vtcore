@@ -15,6 +15,7 @@ import (
 
 	"github.com/akazwz/vtcore/internal/ansi"
 	"github.com/akazwz/vtcore/internal/color"
+	"github.com/akazwz/vtcore/internal/crc32c"
 	"github.com/akazwz/vtcore/internal/kitty/graphics"
 	"github.com/akazwz/vtcore/internal/mode"
 	"github.com/akazwz/vtcore/internal/osc"
@@ -1112,3 +1113,5 @@ func TestSnapshotRestoreKeepsWritingIntoActivePage(t *testing.T) {
 		}
 	}
 }
+
+func crc32cSum(data []byte) uint32 { return crc32c.Update(0, data) }

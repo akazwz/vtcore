@@ -19,10 +19,10 @@ git checkout FETCH_HEAD
 
 - 每个移植的测试上方写 `// zig: <src 下的文件>: <测试名>`。没有名字的测试按文件里的顺序叫 `(anonymous N)`。
 - 不移植的测试写进 `port/skipped.tsv`，每条写原因。
-- 文件整个移植完，才在 `port/status.tsv` 标 `ported`；不移植的标 `excluded`。没列出的就是未开始。
+- 文件整个移植完，才在 `port/status.tsv` 标 `ported`；不移植的标 `excluded`。没列出的文件算未移植。
 - `go run ./internal/portcheck .local/ghostty` 核对。已移植的文件里有一个测试既没移植也没登记，或者名字对不上、重复、同时登记，都会失败。加 `-write` 更新 `files.md`。
 - 文件没移完、但里面的某个测试已经能移植时，注释写 `// zig-pending:`，其余相同。它不参加对账，文件仍是未完成；文件移完那天改成 `// zig:`。
-- 来源没覆盖、我们自己补的测试放 `extra_test.go`，不写 `zig:` 注释。
+- 来源没覆盖、自己补的测试不写 `zig:` 注释，多数放在各包的 `extra_test.go`。
 - 不为通过而改期望值。来源测试依赖 Zig 的部分（分配失败、C 接口布局）可以去掉，去掉了什么写在测试上方或 `skipped.tsv`。
 
 对账只能保证“没有漏掉测试”，不能保证“翻译得对”。后者靠下面的比对工具，以及在临时副本里改坏实现、确认测试会失败。
@@ -31,9 +31,9 @@ git checkout FETCH_HEAD
 
 `dcs.zig` 依赖 tmux 控制模式的入口，只去掉这一支。`apc/glyph` 依赖 `font/opentype/glyf.zig` 的解码，已列进对账范围并移植；`font/Glyph.zig` 是绘制，只取用到的字段，登记为不移植。
 
-`stream_terminal.zig` 直接持有剪贴板、拖放、粘贴的状态，它的测试也覆盖它们，所以三者和它一起移植。它还用 `terminfo` 回答 XTGETTCAP：`src/terminfo` 不在取回的范围里，用 `git show` 读出，能力表和回答搬到 `internal/terminfo`，编码成 terminfo 源文件的部分不移植，也不在对账范围。
+`stream_terminal.zig` 直接持有剪贴板、拖放、粘贴的状态，它的测试也覆盖它们，所以三者和它一起移植。它还用 `terminfo` 回答 XTGETTCAP：能力表和回答在 `internal/terminfo`，不在对账范围。
 
-input 只移植 libghostty-vt 导出的部分（`lib_vt.zig` 的 `input`）：按键、修饰键、按键编码、鼠标的动作和按钮、鼠标编码，都在 `internal/input`。`key_mods.zig` 的 `RemapSet` 是应用的 `key-remap` 配置，`mouse.zig` 的滚动修饰、惯性、压感是应用处理滚动和触控板用的，都不导出，不移植，测试登记在 `skipped.tsv`。鼠标编码要把像素换成格子，用到 `src/renderer/size.zig` 的尺寸和坐标换算：它不在取回的范围里，用 `git show` 读出，只搬用到的部分到 `internal/input/size.go`，不在对账范围，它的坐标换算用例放进 `extra_test.go`。
+input 只移植 libghostty-vt 导出的部分（`lib_vt.zig` 的 `input`）：按键、修饰键、按键编码、鼠标的动作和按钮、鼠标编码，都在 `internal/input`。`key_mods.zig` 的 `RemapSet` 是应用的 `key-remap` 配置，`mouse.zig` 的滚动修饰、惯性、压感是应用处理滚动和触控板用的，都不导出，不移植，测试登记在 `skipped.tsv`。鼠标编码要把像素换成格子，用到 `src/renderer/size.zig` 的尺寸和坐标换算：只搬用到的部分到 `internal/input/size.go`，不在对账范围，它的坐标换算用例放进 `extra_test.go`。
 
 来源在编译时按目标平台决定 macOS 的行为（option 键是否算 alt、command 键不输入文字）。Go 里由 `KeyOptions.MacOS` 决定：按键来自哪种键盘，由嵌入方说了算，终端内核可能与键盘不在同一台机器上。来源只在 macOS 上跑的测试设 `MacOS`；其余测试来源在所有平台都跑，Go 里两种取值各跑一遍。
 
@@ -209,14 +209,14 @@ Kitty 图片协议有四种传输方式。命令来自不可信的终端输出�
 ### amd64 上要注意的三件事
 
 1. **用过 256 位寄存器后要清上半部分。** Go 1.27.5 的编译器不会在 archsimd 的 256 位代码之后插 VZEROUPPER。上半部分“脏”着时，Intel 上每条写寄存器的 SSE 指令都要等它（假依赖），而 Go 到处用 SSE（X15 是零寄存器，结构体用 MOVUPS 拷贝），于是一次调用让整个进程变慢。`vec` 在 amd64 上每个函数分两层，外层在返回前调 `archsimd.ClearAVXUpperBits()`（文档说以后编译器可能自己插）；`TestUpperBitsAreCleared` 另编一份带符号的测试二进制再反汇编，检查用了这些寄存器的 `xxxSIMD` 函数都有 VZEROUPPER（`go test` 运行的二进制去掉了符号表）。amd64 的 `xxxSIMD` 标了 `//go:noinline`：内联进调用处后，清除就散在调用者里，测试找不到它；它们只处理至少 32 字节的输入，多一次调用无所谓。
-2. **不用 512 位寄存器。** Ice Lake 之前的 Intel 执行 512 位指令后会降频几毫秒。amd64（Xeon Platinum 8259CL，Cascade Lake）上 `Widen`、`ASCII32` 用 AVX-512 时，写入类基准比只用 256 位时慢 9–17%。
+2. **不用 512 位寄存器。** Ice Lake 之前的 Intel 执行 512 位指令后会降频几毫秒。实测写入类基准比只用 256 位时慢。
 3. **运行时的异步抢占弄脏上半部分（Go 的问题，库里改不了）。** 见下一节。
 
 ### 运行时问题：开 simd 后异步抢占不清上半部分
 
 位置：Go 1.27.5 `src/runtime/preempt_amd64.s`。`#ifdef GOEXPERIMENT_simd` 时，异步抢占保存、恢复向量寄存器按 CPU 选 AVX-512（`saveAVX512`/`restoreAVX512`，用 `VMOVDQU64` 存取 Z0–Z31 和 K0–K7）或 AVX2（`restoreAVX2`，`VMOVDQU` 存取 Y0–Y15），恢复之后都没有 VZEROUPPER。被抢占的协程恢复后 CPU 处在上半部分脏的状态，直到下一次有人执行 VZEROUPPER（运行时的大块 memmove/memclr 会）。不开 simd 时只存取 X0–X15（`MOVUPS`），没有这个问题。另外，开 simd 后运行时的 map 哈希改用 archsimd 写的 AES（`internal/runtime/maps/memhash_aes_simd.go`），只用 128 位。
 
-影响：在 Cascade Lake 上，完全不调用 `vec` 的 `RenderRowCells/Cell` 开 simd 后慢 27%、`AppendCell` 慢 16%，两者的汇编逐字相同；两边都加 `GODEBUG=asyncpreemptoff=1` 后差距消失。arm64、wasm 不涉及。升级 Go 后用这两项基准在默认构建和 simd 构建之间交替对比，差距消失就是修好了。
+影响：在受影响的 Intel 处理器上，完全不调用 `vec` 的 `RenderRowCells/Cell`、`AppendCell` 开 simd 后也明显变慢，两者的汇编逐字相同；两边都加 `GODEBUG=asyncpreemptoff=1` 后差距消失。arm64、wasm 不涉及。升级 Go 后用这两项基准在默认构建和 simd 构建之间交替对比，差距消失就是修好了。
 
 ### 实验特性的风险
 
@@ -264,9 +264,8 @@ Kitty 图片协议有四种传输方式。命令来自不可信的终端输出�
 
 1. 从锁定的提交用 Zig 构建 `libghostty-vt`，步骤见 `.github/workflows/ci.yml`；直接用 C 头文件。
 2. 输入分三类：来源测试里的字节串、仿真的会话（Vim、htop、流式命令行、中文、Emoji、反复改尺寸）、按控制码语法生成的随机输入。
-3. 每个输入按随机切分喂给两边，每一步比较：全部格子的内容和样式、光标、模式、滚动区域、历史、标题、写回 PTY 的字节，以及快照互相解码的结果。
-4. 不一致时自动缩小输入，留作固定用例。
-5. 有意不同的写进 `oracle/exceptions.tsv`，写明理由和对应测试；例外只能匹配到具体的输入和字段。
+3. 输入按随机切分喂给两边，写完一段后比较视口里格子的内容和样式、光标、模式、标题、写回 PTY 的字节；历史文本、快照互相解码、按键和鼠标编码、图片、选择和搜索另有用例。
+4. 有意不同的登记在 `oracle/exceptions.tsv`，写明理由；测试里对应的地方单独处理。
 
 ## 与来源的已知差异
 
@@ -276,16 +275,16 @@ Kitty 图片协议有四种传输方式。命令来自不可信的终端输出�
 | OSC 22 不带名字时，程序在报告鼠标就回到箭头（`default`），否则回到文字光标；完全重置回到文字光标 | 照 Ghostty 应用（`termio/stream_handler.zig` 的 `mouse_shape_reset` 和 `fullReset`），根包是给应用用的；libghostty-vt（`stream_terminal.zig`）总是文字光标，重置不动它。用例 `TestMouseShape` |
 | 剪贴板读可以晚些回答：回调返回 `clipboard.Pending`，之后 `Handler.AnswerClipboardRead(id, 结果)` 写出与当场回答逐字节相同的回复（要记住的授权也在这时记下）。记下回答要的：位置、结束符；OSC 5522 还有元数据的 id、请求的类型、是否要列表、密码。至多 16 个等待，再来的当场回答（5522 为 `EBUSY`，OSC 52 为空），不调回调、不用掉一次性授权；完全重置不丢掉等待的读 | libghostty-vt 只能在回调里同步回答，没回答就当空剪贴板或 `EPERM`；Ghostty 应用读剪贴板、问过人之后才回答（`Surface.zig` 的 `completeClipboardReadOSC52`、`completeKittyClipboardRead`），重置也不丢请求。用例 `TestClipboardReadAnsweredLater`（每种请求和结果，与当场回答对照）、`TestClipboardReadsThatWait`、`TestClipboardReadGrantedLater`、`TestKittyReadPending` |
 | OSC 命令返回拷贝 | Go 里避免引用会被改写的缓冲区 |
-| 颜色的幂、立方根用 `float64` 计算再转 `float32`，并阻止乘加合并 | 各平台结果一致；与来源可能差最后一位，待比对 |
+| 颜色的幂、立方根用 `float64` 计算再转 `float32`，并阻止乘加合并 | 各平台结果一致；与来源可能差最后一位 |
 | OSC 52 等命令结束后释放超过 64 KiB 的缓冲区 | 来源由分配器释放 |
 | 重排或移行时，一行需要的样式、链接或字素比一整页能放的还多，就丢掉放不下的，文字保留 | 来源在重排时崩溃（`moveLastRowToNewPage` 的 `@panic`），移行时也是丢掉。用例 `TestReflowRowAboveMaximumCapacity` |
 | 字素表、链接表和链接集合用别的散列函数 | 来源在 WebAssembly 上也不用 Wyhash；顺序不可见。样式的散列照来源，已核对 |
 | 压缩的是按切片序列化的字节，不是整块内存 | 见“页压缩”。编码长度与来源不同，只影响内存统计 |
-| 快照多一种记录：打包的图片像素（标签 `0x7601`，`internal/snapshot/pack.go`），`PackSnapshot` 把原样的像素记录换成它，解码器两种都认 | 来源的快照里图片是解码后的原样像素：Retina 屏上一张全屏照片 30.9 MB，经网络的连接用 DEFLATE 最快档也还有 13.7 MB、服务端每张约 195 ms。每行按 PNG 的 Sub 滤波、不透明图去掉 alpha 再 DEFLATE 后是 7.75 MB，和它的 PNG 一样大；打包 105 ms，编 PNG 最快档要 486 ms，解开 111 ms。滤波一次四个像素、按字整体算（`subfilter.go`），逐字节时滤波 9 ms、还原 13 ms（M1 Max），比 DEFLATE 一张白底图还慢。编码器照来源，从不写这种记录，默认输出和来源逐字节相同；`PackSnapshot` 是对字节的变换，使用方可以在终端的锁外做。来源的规矩是新记录要能跳过，跳过它图就一直等像素，所以只给知道它的解码器（使用方的观看者）用；来源的解码器读它，文字照常，图是空的。用例 `TestAPackedSnapshotRestoresTheSame`、`TestSubFilterRoundTrips`、`TestAPackedPayloadThatDoesNotFitIsRefused` |
-| 快照的图片像素可以拆出来另发（`SplitSnapshot`，`internal/snapshot/split.go`）：拆出的头只到 `READY` 之后的历史，不含像素记录（标签 9 和 `0x7601`）；解码器 `Apply` 收一条像素记录，`Fill` 收调用方从别处拿到的像素，`Pending` 问一帧还等多少字节 | 来源的快照一次带全所有像素，观看者要等几 MB 的图片都到了才看得见文字；拆开后文字先到，像素随后按流量控制分块到，观看者已有的（按内容的散列）不再发。头本身就是一份合法的快照（来源的解码器读它，图片一直等像素），像素记录与原快照里的逐字节相同，`Apply` 的规则与 `Next` 里收像素的一样：图片还在、传输号不晚于 `READY`、帧还在等、长度相等才收，否则拒绝且什么都不变；没有像素记录的快照原样返回不拷贝。`EncodeSnapshotSplit` 编出的头与拆出的逐字节相同，交出的记录也相同（`RecordHead` 加像素就是整条记录）。用例 `TestASplitSnapshotRestoresTheSame`、`TestASnapshotEncodedSplitIsTheSnapshotSplit` |
-| `EncodeSnapshotSplit` 交出去的像素，终端此后不再写：之后合成、编辑帧时先拷一份，写进副本（`Image.ShareFrame` 记下交出，`writableFrame` 写前拷贝；记号跟着缓冲走，删掉帧 1、帧 2 补上来时一起带过去） | 来源原地改像素。交出去不拷贝，使用方（它的发送方）就能在终端锁外读、算散列、打包、分块发，终端照常往下走；只有交出后真被改的那一帧拷一次，没被改的从不拷。要是在锁里把像素拷进快照，一张全屏照片 31 MB 热内存 3 ms、冷内存 19 ms，都挡在观看者的文字前面。用例 `TestASnapshotEncodedSplitIsTheSnapshotSplit`（四种改法：改图片本身、改动画帧、合成进一帧、删掉帧 1 后再改补上来的那帧；去掉拷贝或删帧时不带记号都会失败） |
-| `Terminal.ImageFrames` 列出像素已在的帧（帧 1 是图片本身，2 起是动画的帧），`Events.ImageEdit(altScreen, id, transmission)` 在 `a=f`、`a=c`、`a=d` 的 `d=f/F` 动到一张已存图片时调用，不管命令成不成；`EncodeSnapshotSplit` 交出的每帧像素带它那张图的传输号（`SnapshotImage.Transmission`） | 使用方（它的服务端）要知道观看者那边哪些像素可以不再发：同一张图的像素没被改过就是同一份，按（屏、id、传输号、帧、改动次数）记散列，只在被改时重算。合成和编辑帧在来源里原地改像素，`generation` 不一定变，靠它判断会发出旧图；这几条命令在像素未到的图上会失败（`EINVAL: image data incomplete`，与来源相同），所以拆开发像素时，动到某张图的输出要等它的像素先到。只按 id 认不够：程序用同一个 id 重传之后再改，改的是新图，等的却会是旧图欠着的像素（可能几 MB，到了又作废），所以事件和交出的像素都带传输号（存储里的全局计数，同一份图不变，重传必换，从不复用）。一次传完的 `a=f` 只告知一次。用例 `TestImageFramesAreThoseThere`、`TestImageEditIsToldOfWorkOnPixels` |
-| 渲染状态给出像素未到的图片的摆放，标为 `Pending`（固定、相对和占位符的都给，位置照常算） | 来源的渲染状态只给画得出来的摆放，像素未到的整个略过。拆开发像素后观看者要知道哪里有一张还没到的图，并且明确什么都不画、不保留同一 id 的旧纹理（来源渲染器的规矩，`renderer/image.zig`），像素到了下一帧照常带来；完成后 `generation` 不变（照来源，`PendingImage.complete` 保持它）。用例 `TestKittyPendingImageIsPlacedPendingAndZeroCellSizeSkipped` |
+| 快照多一种记录：打包的图片像素（标签 `0x7601`，`internal/snapshot/pack.go`），`PackSnapshot` 把原样的像素记录换成它，解码器两种都认 | 来源的快照里图片是解码后的原样像素：一张全屏照片有几十 MB。每行按 PNG 的 Sub 滤波、不透明图去掉 alpha 再 DEFLATE 后和它的 PNG 差不多大，而比编 PNG 快。滤波一次四个像素、按字整体算（`subfilter.go`）。编码器照来源，从不写这种记录，默认输出和来源逐字节相同；`PackSnapshot` 是对字节的变换，使用方可以在终端的锁外做。来源的规矩是新记录要能跳过，跳过它图就一直等像素，所以只给知道它的解码器用；来源的解码器读它，文字照常，图是空的。用例 `TestAPackedSnapshotRestoresTheSame`、`TestSubFilterRoundTrips`、`TestAPackedPayloadThatDoesNotFitIsRefused` |
+| 快照的图片像素可以拆出来另发（`SplitSnapshot`，`internal/snapshot/split.go`）：拆出的头只到 `READY` 之后的历史，不含像素记录（标签 9 和 `0x7601`）；解码器 `Apply` 收一条像素记录，`Fill` 收调用方从别处拿到的像素，`Pending` 问一帧还等多少字节 | 来源的快照一次带全所有像素；拆开后可以先恢复文字，像素随后再到，接收方已有的不必再发。头本身就是一份合法的快照（来源的解码器读它，图片一直等像素），像素记录与原快照里的逐字节相同，`Apply` 的规则与 `Next` 里收像素的一样：图片还在、传输号不晚于 `READY`、帧还在等、长度相等才收，否则拒绝且什么都不变；没有像素记录的快照原样返回不拷贝。`EncodeSnapshotSplit` 编出的头与拆出的逐字节相同，交出的记录也相同（`RecordHead` 加像素就是整条记录）。用例 `TestASplitSnapshotRestoresTheSame`、`TestASnapshotEncodedSplitIsTheSnapshotSplit` |
+| `EncodeSnapshotSplit` 交出去的像素，终端此后不再写：之后合成、编辑帧时先拷一份，写进副本（`Image.ShareFrame` 记下交出，`writableFrame` 写前拷贝；记号跟着缓冲走，删掉帧 1、帧 2 补上来时一起带过去） | 来源原地改像素。交出去不拷贝，调用方就能在终端锁外读，终端照常往下走；只有交出后真被改的那一帧拷一次，没被改的从不拷。用例 `TestASnapshotEncodedSplitIsTheSnapshotSplit`（四种改法：改图片本身、改动画帧、合成进一帧、删掉帧 1 后再改补上来的那帧；去掉拷贝或删帧时不带记号都会失败） |
+| `Terminal.ImageFrames` 列出像素已在的帧（帧 1 是图片本身，2 起是动画的帧），`Events.ImageEdit(altScreen, id, transmission)` 在 `a=f`、`a=c`、`a=d` 的 `d=f/F` 动到一张已存图片时调用，不管命令成不成；`EncodeSnapshotSplit` 交出的每帧像素带它那张图的传输号（`SnapshotImage.Transmission`） | 调用方要知道哪些像素交出后没有变过：同一张图的像素没被改过就是同一份，按（屏、id、传输号、帧、改动次数）记散列，只在被改时重算。合成和编辑帧在来源里原地改像素，`generation` 不一定变，靠它判断会发出旧图；这几条命令在像素未到的图上会失败（`EINVAL: image data incomplete`，与来源相同），所以拆开发像素时，动到某张图的输出要等它的像素先到。只按 id 认不够：程序用同一个 id 重传之后再改，改的是新图，等的却会是旧图欠着的像素（可能几 MB，到了又作废），所以事件和交出的像素都带传输号（存储里的全局计数，同一份图不变，重传必换，从不复用）。一次传完的 `a=f` 只告知一次。用例 `TestImageFramesAreThoseThere`、`TestImageEditIsToldOfWorkOnPixels` |
+| 渲染状态给出像素未到的图片的摆放，标为 `Pending`（固定、相对和占位符的都给，位置照常算） | 来源的渲染状态只给画得出来的摆放，像素未到的整个略过。拆开像素后渲染方要知道哪里有一张还没到的图，并且明确什么都不画、不保留同一 id 的旧纹理（来源渲染器的规矩，`renderer/image.zig`），像素到了下一帧照常带来；完成后 `generation` 不变（照来源，`PendingImage.complete` 保持它）。用例 `TestKittyPendingImageIsPlacedPendingAndZeroCellSizeSkipped` |
 | `PendingImage.CompleteFrame` 补的是当前帧、图片换了 `generation` 时，正在往这张图里分块传的帧（`loading`）跟着换成新的 `generation` | 来源在这里不改正在传的帧：快照时有一帧传到一半、显示的那帧像素随后才到，补上像素后剩下的块到了，`completeFrame` 按 `generation` 认定图片已被换掉，整帧作废，程序收到错误。图片没有换，只是像素到了。用例 `TestAFrameBeingLoadedOutlivesThePixelsOfTheFrameShown`（没有这处修改时失败） |
 | `pagelist` 只能在 64 位平台编译 | 一页最大 4 GiB，按 `int` 计算。来源在 wasm32 上也能用 |
 | 没有 `PageList.diagram` | 来源里只有注释掉的调试代码用它 |
@@ -304,9 +303,9 @@ Kitty 图片协议有四种传输方式。命令来自不可信的终端输出�
 | 快照解码的小读取（记录头、颜色、整数）经读取器自带的 64 字节暂存区（`readSmall`）；记录头的 CRC 前缀逐字节查表 | 解码函数接收 `io.Reader`，调用方的小数组传给它就逃逸，256 色调色板每色一次分配。不改各函数的签名，也不预读调用方的流 |
 | 快照解码 4 字节一格的行时，8 格一组：都是普通码点、同一样式的一组直接拼出格子，样式引用按段一次加上；8 字节一格的行逐格判断，没有链接、码点低于 0x8000 的直接拼出（`decodeRowEight`）；其余与 `applyCell` 相同 | 来源逐格解码。对照测试 `TestRowOfFourByteCellsIsDecodedAsCellByCell`、`TestRowOfEightByteCellsIsDecodedAsCellByCell` 用随机长度的行核对格子、行标记和引用计数 |
 | 快照编码的负载缓冲用 `sync.Pool` 留给下一份快照，超过 8 MiB 的不留 | 每条记录先整条攒好再写，每份快照都要把缓冲重新长到最大一页那么大 |
-| `RenderRow.Cell`、`AppendCell` 的宽度查表，只在格子有样式或背景时才调用 `fillStyle` | 多数格子两者都没有；一个会调用别的函数的函数超出内联预算，所以判断写在两处调用方里 |
+| `RenderRow.Cell`、`AppendCell` 的宽度查表，只在格子有样式或背景时才读样式 | 多数格子两者都没有；一个会调用别的函数的函数超出内联预算，所以判断写在两处调用方里 |
 | `sgr.Attribute` 不带未知属性的参数（来源的 `unknown.full`、`partial`） | 来源只用它们写日志，Go 没有日志（见上）。去掉后一个属性放得进寄存器，按值返回、传参不再经过内存 |
-| 页的原始字节（压缩前）按切片整段读写，偏移显式写出；小端机器整段拷贝内存 | 来源压缩整块内存。逐字段经 `rawReader` 读写时每个值都要检查边界；见“内存布局”的 `unsafe` 例外 |
+| 页的原始字节（压缩前）按切片整段读写，偏移显式写出；小端机器整段拷贝内存 | 来源压缩整块内存。逐字段读写时每个值都要检查边界；见“内存布局”的 `unsafe` 例外 |
 | 快照解码时，页负载的暂存缓冲和样式、链接的编号映射表（各 64K 项）放在 `sync.Pool` 里跨页复用；映射表还回时只清用过的项 | 来源每页分配；一个满回滚的快照有几十页 |
 | 光标不缓存行和格指针 | 见“Screen 的光标” |
 | 光标换到样式已满的页、同时带着链接时，样式和链接都保留 | 来源在这种情况下崩溃，见“疑似来源缺陷”。用例 `TestChangePageNoRoom` |
@@ -314,13 +313,13 @@ Kitty 图片协议有四种传输方式。命令来自不可信的终端输出�
 | `Resize`、滚动、设置光标没有错误返回；样式、链接、字素仍会返回 `ErrOutOfSpace` | 没有分配失败 |
 | `Screen.Resize` 的 `PromptRedraw` 是自己的枚举，零值是不重画 | `osc.Redraw` 的零值是重画 |
 | 没有日志 | 来源对不支持的输入写日志。Go 里忽略，行为相同 |
-| `decode`（UTF-8 到控制码为止）、找字节的 SIMD 版是自己的（`internal/vec`），base64 没有 SIMD 版 | 见“SIMD”。行为照默认的 SIMD 构建 |
+| `decode`（UTF-8 到控制码为止）、找字节、base64 没有 SIMD 版 | 见“SIMD”。行为照默认的 SIMD 构建 |
 | base64 跳过空白、要求填充完整 | 来源默认用 simdutf，就是这样；没有 SIMD 时它不跳过空白、忽略填充。逐条对照 simdutf 的标量代码，测试 `TestLoose` |
 | `RawHandler.Raw` 只返回是否跳过 | 来源的 `vtRaw` 还能返回错误，等于跳过 |
 | 延续没有写入失败和分配失败 | 追加到切片 |
 | DECRQSS 的值由 `dcs.Settings` 传入 | 来源传整个 Terminal |
 | 宽窄混排的快路径逐格移动样式引用 | 来源先数后加，减少加减次数。结果相同，两条路径的对照测试核对引用计数 |
-| 扫描格子、写一段格子的 SIMD 版要 `GOEXPERIMENT=simd`，默认构建一次看 8 个 | 见“SIMD” |
+| 写一段格子的 SIMD 版要 `GOEXPERIMENT=simd`，默认构建一次看 8 个 | 见“SIMD” |
 | `Terminal.resize` 只会因尺寸不合法失败 | 没有分配失败，也就没有重建备用屏、退回主屏那几步 |
 | 光标默认是否闪烁只有是和否 | 来源多一个“由程序默认”，它就是闪烁 |
 | 标题和工作目录是字符串，没有时是空串 | 来源是带结尾零的缓冲区 |
@@ -376,8 +375,8 @@ Kitty 图片协议有四种传输方式。命令来自不可信的终端输出�
 | `Handler.resize` | 报告模式 2048 只在给了像素尺寸时发；启用该模式时却由 `size` 回调决定，没有像素也会报 0 | 不知道像素大小的嵌入方 | `TestReply`，Go 相同 |
 | `Handler.windowTitle` | 按字节截到 1024，可能切开一个 UTF-8 字符 | 很长的标题 | `TestTitleChanged`，Go 相同 |
 | `kitty.dnd` 的 `resetDrop`、`unregister` | 注销后请求编号从 1 重新开始，旧请求的迟到回答可能答到新注册的请求上，与“编号从不重用”的说明不符 | 注销后马上再注册、拖放、请求 | 无，Go 相同 |
-| `ActiveSearch.update` | `SlidingWindow` 方向为 `.forward`（它的说明要求按链表顺序追加），却从 `list.pages.last` 逆序向前追加页，再在后面追加上一页软折行的页。活动区跨两页时，跨页的匹配在窗口里不连续，找不到；回滚区搜索从活动区第一页开始、跳过起点在这页的匹配，也不找它，直到这页离开活动区。活动区的结果也不再从上到下，`matches` 和无回滚屏幕的剪枝都假定它有序。追加的软折行页里的匹配回滚区搜索也有，算两次。用官方库核对过（80 列第一页 592 行，`a\nb` 跨页时 0 个，软折行页里的匹配 3 个而不是 2 个） | 活动区跨两页；或活动区从一页的第一行开始、上一页最后一行软折行 | `TestActiveMatchAcrossItsPages`、`TestActiveMatchesOnTwoPagesAreInOrder`、`TestActiveLeavesTheHistoryItsMatches`，Go 按链表顺序只追加活动区所在的页：起点在第一页及以后的匹配归活动区，之前的归回滚区。上游 main 仍存在，未报告；在 Ghostty 里这样改之后，`sliding_window.zig` 的 `data.len() - needle.len + 1` 在剪枝后恰好剩 `needle.len - 1` 字节时会在调试构建里下溢，要一并改成 `data.len() + 1 - needle.len`（Go 的写法不受影响） |
+| `ActiveSearch.update` | `SlidingWindow` 方向为 `.forward`（它的说明要求按链表顺序追加），却从 `list.pages.last` 逆序向前追加页，再在后面追加上一页软折行的页。活动区跨两页时，跨页的匹配在窗口里不连续，找不到；回滚区搜索从活动区第一页开始、跳过起点在这页的匹配，也不找它，直到这页离开活动区。活动区的结果也不再从上到下，`matches` 和无回滚屏幕的剪枝都假定它有序。追加的软折行页里的匹配回滚区搜索也有，算两次。用官方库核对过（80 列第一页 592 行，`a\nb` 跨页时 0 个，软折行页里的匹配 3 个而不是 2 个） | 活动区跨两页；或活动区从一页的第一行开始、上一页最后一行软折行 | `TestActiveMatchAcrossItsPages`、`TestActiveMatchesOnTwoPagesAreInOrder`、`TestActiveLeavesTheHistoryItsMatches`，Go 按链表顺序只追加活动区所在的页：起点在第一页及以后的匹配归活动区，之前的归回滚区。在 Ghostty 里这样改之后，`sliding_window.zig` 的 `data.len() - needle.len + 1` 在剪枝后恰好剩 `needle.len - 1` 字节时会在调试构建里下溢，要一并改成 `data.len() + 1 - needle.len`（Go 的写法不受影响） |
 | `ScreenSearch.tickHistory` | 跳过起点在活动区第一页的匹配时，比较的是被跟踪的 `start_pin.node`（`screen.zig:475`）。tick 不读屏幕，用的是上次 feed 时取到的页；改大小重排后链表把这个 pin 挪到新页，tick 就不再跳过旧页上的匹配，把活动区已有的又当回滚区结果加一遍，匹配数翻倍。只读过代码，没在官方库上运行核实 | 改大小后先 tick、后 feed | `TestTickAfterAResizeCountsNoMatchTwice`，Go 在每次拿到屏幕时（创建、`ReloadActive`、`Feed`，以及 `Terminal.Feed` 里不需要 feed 的屏幕）记下 pin 所在的页，tick 和它比较 |
 | `ReflowCursor.writeCell`（`PageList.zig:2398`） | 只有背景色的格子按“没有样式和其他数据”整格复制，宽度也照抄；vtcore 的成段复制（`canRun`）对它们只查了样式，没查超链接。终端自己产生的确实如此，但快照能给它们样式、超链接和宽度（`snapshot/page.zig` 的夹具就有一个带样式和超链接的背景色格子），整格复制后新页里样式编号指向不存在的样式、超链接格没有数据，调试构建的完整性检查失败；宽的背景色格子落在行尾时也不变成行尾占位。只读过代码，没在官方库上运行核实 | 从快照恢复了带样式、超链接或宽度的背景色格子，之后改列数 | `TestReflowKeepsWhatABackgroundCellHas`（逐格和成段两条路径），Go 只在格子什么都没带时整格或成段复制，否则和文字走同一条路、保留背景色 |
 | `snapshot/screen.zig` 恢复光标（`screen.zig:458`） | 光标的“行尾清除”标志照快照恢复，不看语义内容；终端只在输入之后设它，`Terminal.index` 断言输出时没有它（`Terminal.zig:3053`）。快照里写着“输出 + 行尾清除”时，恢复后下一次换行断言失败。只读过代码，没在官方库上运行核实 | 改坏的快照，之后换行 | `TestRestoredOutputCursorDoesNotClearToTheEndOfTheLine`，Go 恢复时语义内容是输出就不带这个标志 |
-| `PageList.resizeCols` | 重排解开的折行多到总行数少于活动区时，逐行 `grow()` 补到一屏，之后才把落进活动区的视口 pin 改回活动区；补行时视口还是 pin，下面的行不够一屏，调试构建的完整性检查失败（`ViewportPinInsufficientRows`）。结束后的状态是对的。同一种中间状态，`resizeWithoutReflow` 加行时暂停了检查。用 Ghostty 的调试构建核对过 | 视口钉在历史里，加列后全部行少于一屏 | `TestReflowUnwrapsBelowAScreenWithAViewportPin`，Go 补行到视口改回活动区之间暂停检查。上游 main 仍存在，未报告（#15236 由 #15237 修的是加行时的同类问题，没覆盖这里） |
+| `PageList.resizeCols` | 重排解开的折行多到总行数少于活动区时，逐行 `grow()` 补到一屏，之后才把落进活动区的视口 pin 改回活动区；补行时视口还是 pin，下面的行不够一屏，调试构建的完整性检查失败（`ViewportPinInsufficientRows`）。结束后的状态是对的。同一种中间状态，`resizeWithoutReflow` 加行时暂停了检查。用 Ghostty 的调试构建核对过 | 视口钉在历史里，加列后全部行少于一屏 | `TestReflowUnwrapsBelowAScreenWithAViewportPin`，Go 补行到视口改回活动区之间暂停检查。 |

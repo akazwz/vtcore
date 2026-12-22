@@ -9,6 +9,7 @@ import "strconv"
 // The "PC style function keys" of xterm for the legacy protocols. Even the
 // newest protocols keep these sequences, so they always come first. Mostly
 // from foot's keymap.h: https://codeberg.org/dnkl/foot/src/branch/master/keymap.h
+// (MIT License, see third_party/foot/LICENSE).
 
 // modeReq is the state of cursor or keypad mode that an entry needs.
 type modeReq uint8

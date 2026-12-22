@@ -13,8 +13,7 @@ const haveFast = true
 // partLen is the length of each of the three parts. Each call of the standard
 // library is one chain of instructions; the processor runs the next call's
 // while the last instructions of the one before wait for each other, if the
-// parts are short. On Apple silicon 168 bytes was the fastest of 64, 168, 512
-// and 1344 (1.5 times the standard library on 1 MiB).
+// parts are short. The length was chosen by measuring on Apple silicon.
 const partLen = 168
 
 // fastMin is the shortest input that is cut into parts.

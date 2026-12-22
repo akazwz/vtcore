@@ -7,7 +7,7 @@ state, scrollback, and modes, and can snapshot and restore them.
 - Reading the screen and scrollback, reflow, incremental render state,
   selection, search, binary snapshots, Kitty graphics, and the encoding of
   keys, mouse events and pastes.
-- Checked cell by cell against the official `libghostty-vt`, in the separate
+- Compared with the official `libghostty-vt`, in the separate
   module `oracle/`.
 
 ## Usage
@@ -27,7 +27,7 @@ t.Write(output) // what the program wrote
 fmt.Println(t.Text(vtcore.Active))
 ```
 
-It needs Go 1.27.5 or later. A terminal is not safe for concurrent use. The
+It needs Go 1.27.5 or later and a 64-bit platform or WebAssembly. A terminal is not safe for concurrent use. The
 package documentation and [example_test.go](example_test.go) have more.
 
 With `GOEXPERIMENT=simd`, some loops use SIMD on amd64 and arm64. The API of
@@ -53,6 +53,11 @@ The Unicode tables are generated from the Unicode Character Database, with the
 rules of uucode. Their licenses are in
 [third_party/unicode/LICENSE](third_party/unicode/LICENSE) and
 [third_party/uucode/LICENSE.md](third_party/uucode/LICENSE.md).
+
+The UTF-8 decoder is based on Bjoern Hoehrmann's, whose license is in
+[third_party/uucode/licenses/LICENSE_Bjoern_Hoehrmann](third_party/uucode/licenses/LICENSE_Bjoern_Hoehrmann).
+Tables of the key encodings are from [foot](https://codeberg.org/dnkl/foot),
+whose license is in [third_party/foot/LICENSE](third_party/foot/LICENSE).
 
 ## Verification
 

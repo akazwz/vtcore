@@ -205,6 +205,6 @@
 | input/mouse_encode.zig | 181 | 24 | 24 | 已移植 | internal/input/{mouse_encode,size}.go | 越界的格子和像素夹紧 | input/key, input/mouse, terminal/main, terminal/point |
 | input/paste.zig | 94 | 17 | 14 | 已移植 | internal/paste/paste.go | 没有原地修改的版本 | terminal/Terminal |
 | input/win32.zig | 543 | 0 | 0 | 已移植 | internal/input/win32.go | 布局表用 Go 的数组；按键的重复次数照事件写 | input/key, input/keycodes |
-| input/keycodes.zig | 442 | 2 | 0 | 不移植 |  | 各平台原生键码到按键的表，应用用；win32.go 只取了 Windows 的一列，生成的用例 TestWin32 覆盖它 | input/key |
+| input/keycodes.zig | 442 | 2 | 0 | 不移植 |  | 各平台原生键码到按键的表，应用用；win32.go 只取了 Windows 的一列，internal/input/win32_test.go 覆盖它 | input/key |
 | font/opentype/glyf.zig | 286 | 14 | 9 | 已移植 | internal/apc/glyph/glyf.go | 只有解码，不含查表和只给测试用的 size |  |
 | font/Glyph.zig | 224 | 1 | 0 | 不移植 |  | 绘制；用到的设计尺寸和约束放在 glyph.Entry |  |

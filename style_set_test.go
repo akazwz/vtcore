@@ -41,3 +41,13 @@ func TestStyleSetIsTheStyleFieldByField(t *testing.T) {
 		}
 	}
 }
+
+func colorOf(c page.Color) Color {
+	switch c.Kind() {
+	case page.ColorPalette:
+		return Color{Kind: ColorPalette, Index: c.Palette()}
+	case page.ColorRGB:
+		return Color{Kind: ColorRGB, RGB: RGB(c.RGB())}
+	}
+	return Color{}
+}

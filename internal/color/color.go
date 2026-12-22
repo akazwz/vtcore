@@ -383,16 +383,6 @@ func (c RGB) EncodeRGB16() string {
 		uint16(c.R)*257, uint16(c.G)*257, uint16(c.B)*257)
 }
 
-// Contrast is the WCAG contrast ratio of two colors, from 1 to 21.
-// See https://www.w3.org/TR/WCAG20/#contrast-ratiodef.
-func (c RGB) Contrast(other RGB) float64 {
-	hi, lo := c.Luminance(), other.Luminance()
-	if hi <= lo {
-		hi, lo = lo, hi
-	}
-	return (hi + 0.05) / (lo + 0.05)
-}
-
 // Luminance is the WCAG relative luminance, from 0 to 1.
 // See https://www.w3.org/TR/WCAG20/#relativeluminancedef.
 func (c RGB) Luminance() float64 {
@@ -407,14 +397,6 @@ func componentLuminance(c uint8) float64 {
 		return n / 12.92
 	}
 	return math.Pow((n+0.055)/1.055, 2.4)
-}
-
-// PerceivedLuminance is better for telling light from dark.
-// See https://www.w3.org/TR/AERT/#color-contrast.
-func (c RGB) PerceivedLuminance() float64 {
-	return float64(0.299*(float64(c.R)/255)) +
-		float64(0.587*(float64(c.G)/255)) +
-		float64(0.114*(float64(c.B)/255))
 }
 
 func fromIntensity(s string) (uint8, error) {
