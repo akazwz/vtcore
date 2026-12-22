@@ -203,17 +203,17 @@ func comparePlannedPayload(a, b plannedPayload) int {
 }
 
 type kittyScreenPlan struct {
-	screen         *screen.Screen
-	key            screen.Key
-	images         []*graphics.Image
-	resident       []plannedPlacement
-	history        []plannedPlacement
-	historyNext    int
-	firstResident  uint32
-	payloads       []plannedPayload
-	historyStart   int
-	historyEnd     int
-	payloadNext    int
+	screen        *screen.Screen
+	key           screen.Key
+	images        []*graphics.Image
+	resident      []plannedPlacement
+	history       []plannedPlacement
+	historyNext   int
+	firstResident uint32
+	payloads      []plannedPayload
+	historyStart  int
+	historyEnd    int
+	payloadNext   int
 }
 
 func newKittyScreenPlan(s *screen.Screen, key screen.Key) *kittyScreenPlan {

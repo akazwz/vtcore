@@ -22,7 +22,7 @@ import (
 )
 
 const (
-	terminalHeaderLen      = 103
+	terminalHeaderLen        = 103
 	terminalModeMask  uint64 = (1 << 44) - 1
 )
 
@@ -51,9 +51,9 @@ var (
 
 // TerminalHeader is the fixed 103-byte header at the start of a TERMINAL payload.
 type TerminalHeader struct {
-	Columns uint16
-	Rows    uint16
-	WidthPx uint32
+	Columns  uint16
+	Rows     uint16
+	WidthPx  uint32
 	HeightPx uint32
 
 	ScrollingRegionTop    uint16
@@ -91,7 +91,7 @@ type TerminalHeader struct {
 	MaxScrollbackRows  *uint64
 }
 
-func boolPtr(v bool) *bool { return &v }
+func boolPtr(v bool) *bool    { return &v }
 func u64Ptr(v uint64) *uint64 { return &v }
 
 func terminalHeaderFromTerminal(tm *terminal.Terminal) (TerminalHeader, error) {

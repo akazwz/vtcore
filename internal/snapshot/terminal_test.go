@@ -205,7 +205,7 @@ func TestTerminalHeaderDecodingNormalizesSemanticValues(t *testing.T) {
 	fx[63] = 2 // Unknown bg default presence
 	fx[68] = 1 // Nonzero absent bg override byte
 	fx[72] = 0xAA
-	fx[14], fx[15] = 0x04, 0x03 // Invalid vertical scrolling region
+	fx[14], fx[15] = 0x04, 0x03                             // Invalid vertical scrolling region
 	fx[25], fx[26], fx[27], fx[28] = 0x00, 0xD8, 0x00, 0x00 // Surrogate previous cp
 
 	d, err := decodeTerminalHeader(bytes.NewReader(fx))
