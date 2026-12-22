@@ -4,7 +4,7 @@ package vec
 
 // Each function uses SIMD on an architecture only where that was measured
 // faster than SWAR there, in the benchmarks of the module (FastXxx, in
-// fast_<arch>.go; docs/port.md has the numbers). Callers in the hot paths
+// fast_<arch>.go; see docs/port.md). Callers in the hot paths
 // check FastXxx and the length themselves and keep their own loops otherwise:
 // short input is common (a write of fifteen bytes, a row of a few cells), and
 // a call more costs.

@@ -28,6 +28,27 @@ whose license is in [third_party/wuffs/LICENSE-MIT](third_party/wuffs/LICENSE-MI
 The table of the scan codes of keys is from Chromium, whose license is in
 [third_party/chromium/LICENSE](third_party/chromium/LICENSE).
 
+The Unicode tables are generated from the Unicode Character Database, with the
+rules of uucode. Their licenses are in
+[third_party/unicode/LICENSE](third_party/unicode/LICENSE) and
+[third_party/uucode/LICENSE.md](third_party/uucode/LICENSE.md).
+
+## Verification
+
+`go test ./...` runs the tests, most of them ported from Ghostty. Two more
+checks need the pinned Ghostty source in `.local/ghostty` (see
+[docs/port.md](docs/port.md)):
+
+```sh
+# Every test of the source is ported, or listed with the reason it is not.
+go run ./internal/portcheck .local/ghostty
+
+# Compare with the official library, built with the Zig that mise.toml pins.
+mise install
+mise exec -- zig build --build-file .local/ghostty/build.zig -Demit-lib-vt -Dapp-runtime=none -Doptimize=ReleaseFast --prefix "$PWD/.local/libghostty-vt"
+(cd oracle && go test -count=1 ./...)
+```
+
 ## Scope
 
 - Control sequence parsing

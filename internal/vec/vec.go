@@ -3,8 +3,7 @@
 // when the experiment simd is on (GOEXPERIMENT=simd). The version with SIMD is
 // used on an architecture only where it measured faster end to end (FastXxx);
 // on WebAssembly none is. Both give the same results; the tests compare them
-// with loops over the elements. docs/port.md has the measurements, and the
-// functions that were tried and are not here.
+// with loops over the elements. See docs/port.md.
 //
 // simd is an experiment: its API can change with Go. Only the files with the
 // build tag goexperiment.simd use it, and builds without the experiment do not

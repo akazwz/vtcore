@@ -1,4 +1,4 @@
-# 移植方案
+# 移植说明
 
 来源：Ghostty `5d1dc626f6e6ca98cf6187042837c4c6ca1996f9` 的 libghostty-vt。逐文件的代码行、测试数、状态和依赖见 [port/files.md](port/files.md)，由工具生成。
 
@@ -25,26 +25,13 @@ git checkout FETCH_HEAD
 - 来源没覆盖、我们自己补的测试放 `extra_test.go`，不写 `zig:` 注释。
 - 不为通过而改期望值。来源测试依赖 Zig 的部分（分配失败、C 接口布局）可以去掉，去掉了什么写在测试上方或 `skipped.tsv`。
 
-对账只能保证“没有漏掉测试”，不能保证“翻译得对”。后者靠下面的比对工具，以及每一层完成时在临时副本里改坏实现、确认测试会失败。
+对账只能保证“没有漏掉测试”，不能保证“翻译得对”。后者靠下面的比对工具，以及在临时副本里改坏实现、确认测试会失败。
 
-## 顺序
-
-按依赖从下往上，每层都是完整的，不写占位。
-
-| 层 | 内容 | 状态 |
-| --- | --- | --- |
-| 1 | 控制码解析：UTF-8、状态机、SGR、全部 OSC、颜色 | 完成 |
-| 2 | Unicode：宽度、字素簇，含表的生成 | 完成 |
-| 3 | 页内存：offset、hash map、ref counted set、bitmap allocator、style、hyperlink、page | 完成 |
-| 4 | PageList、point（连同它用到的 compress）、Tabstops、highlight、Selection、Screen、ScreenSet，以及 Screen 必需的 ansi、charsets、Kitty 键盘状态、Kitty 图片的存储、formatter 的前三层 | 完成 |
-| 5 | modes、csi、设备报告、stream（连同 stream_continuation）、DCS、APC、Kitty 图片；Kitty 剪贴板、拖放 | 完成 |
-| 6 | Terminal、stream_terminal，连同粘贴和 TerminalFormatter；根包的公开接口 | 完成 |
-| 7 | snapshot、render（compress 随 PageList 完成） | 完成 |
-| 8 | search、SelectionGesture、input（按键、鼠标编码） | 完成 |
+## 移植范围
 
 `dcs.zig` 依赖 tmux 控制模式的入口，只去掉这一支。`apc/glyph` 依赖 `font/opentype/glyf.zig` 的解码，已列进对账范围并移植；`font/Glyph.zig` 是绘制，只取用到的字段，登记为不移植。
 
-`stream_terminal.zig` 直接持有剪贴板、拖放、粘贴的状态，它的测试也覆盖它们，所以三者随第 6 层移植。它还用 `terminfo` 回答 XTGETTCAP：`src/terminfo` 不在取回的范围里，用 `git show` 读出，能力表和回答搬到 `internal/terminfo`，编码成 terminfo 源文件的部分不移植，也不在对账范围。
+`stream_terminal.zig` 直接持有剪贴板、拖放、粘贴的状态，它的测试也覆盖它们，所以三者和它一起移植。它还用 `terminfo` 回答 XTGETTCAP：`src/terminfo` 不在取回的范围里，用 `git show` 读出，能力表和回答搬到 `internal/terminfo`，编码成 terminfo 源文件的部分不移植，也不在对账范围。
 
 input 只移植 libghostty-vt 导出的部分（`lib_vt.zig` 的 `input`）：按键、修饰键、按键编码、鼠标的动作和按钮、鼠标编码，都在 `internal/input`。`key_mods.zig` 的 `RemapSet` 是应用的 `key-remap` 配置，`mouse.zig` 的滚动修饰、惯性、压感是应用处理滚动和触控板用的，都不导出，不移植，测试登记在 `skipped.tsv`。鼠标编码要把像素换成格子，用到 `src/renderer/size.zig` 的尺寸和坐标换算：它不在取回的范围里，用 `git show` 读出，只搬用到的部分到 `internal/input/size.go`，不在对账范围，它的坐标换算用例放进 `extra_test.go`。
 
@@ -215,37 +202,9 @@ Kitty 图片协议有四种传输方式。命令来自不可信的终端输出�
 
 短输入不进 SIMD：调用处只在长度至少 `vec.MinLen`（32）时才调用 vec，更短的用调用处原来的写法（多数内联，没有调用）。vec 的导出函数做不到可内联：Go 的内联器给每个不能内联的调用记约 57 的开销，包装里分两个调用就超出 80 的预算。
 
-测试：每个函数（含不用 SIMD 的版本本身）和逐元素的写法做随机对照，长度和位置覆盖向量宽度的前后；默认构建、simd 构建都跑（arm64 在本机，amd64 在 Linux 机器，js/wasm 用 node：`GOOS=js GOARCH=wasm` 要精简环境变量，否则 node 报命令行和环境太长）。变异检查（simd 构建）：arm64 的 SIMD 版本 8 个、amd64 3 个、调用处和 UTF-8 解码的快路径 8 个，除一个等价变异（`low32SIMD` 少报几格，由后面的标量收尾按同样的值重写）外全部被测试抓到；amd64 去掉 VZEROUPPER 的变异由 `TestUpperBitsAreCleared` 抓到。`CommonPrefix`（amd64 的 256 位版本、标量版本和 `lz4.matchEnd` 的接法）另有 7 个变异，全部被抓到。
+测试：每个函数（含不用 SIMD 的版本本身）和逐元素的写法做随机对照，长度和位置覆盖向量宽度的前后；默认构建、simd 构建都要跑。
 
-### 试过、没有留下的
-
-以 Mac（Apple 芯片）为准：同一份代码编两份，simd 构建里只差某个函数开不开（对照是同为 simd 构建、全部不开），单核交替 12 轮，Mann-Whitney 检验，2026-12-10。amd64 在 Linux 机器（Xeon Platinum 8259CL，核 32–39），wasm 在 amd64 机器上的 node（`node:wasi`）里，方法相同。表里是开了之后显著变慢的项（p<0.05）；只要有一项，这个函数在这个架构上就不用。
-
-| 写法 | arm64（Mac） | amd64（amd64） | wasm（node） |
-|---|---|---|---|
-| `TextLen`：找控制码或非 ASCII（`stream.Printable`），arm64 先用 UMAXV 判断 32 字节里有没有，有了才定位 | `WriteSmallChunks/4096` +7.0%、`/15` +1.4%、`WriteUTF8Wide` +1.0% | 和下面三个一起开：`WriteUTF8Wide` +7.7%、`SmallChunks/4096` +5.3%、`WriteASCII` +2.9%、`WriteSGRHeavy` +2.3% | 和其他扫描一起：见下 |
-| `ASCIILen`：`stream.isASCII` | （在 Widen 之上）`WriteSGRHeavy` +4.3%、`TUIRedraw/Whole` +2.6%、`TUIFrame` +1.9% | 同上 | |
-| `ASCII32`：UTF-8 解码时把一段 ASCII 展宽成码点 | （在 Widen 之上）`WriteUTF8Wide` +4.7% | 同上 | |
-| `Widen` | 用（`WriteASCII` -4.9%、`WriteScrollbackFull` -3.3%，没有变慢的项） | 同上 | |
-| `IndexFold`：查找时跳过没有首字母的位置，命中后回到原来的写法 | `SearchTyping` +4.0%、`SearchOutput` +1.7% | `SearchTyping` +2.1%、`SearchOutput` +2.0% | |
-| `CommonLen`：LZ4 的匹配长度（每个匹配都调用） | `CompressScrollback` +37%、`CompressHistory` +22%（较早的一版，和其他扫描一起开） | 不显著（`CompressScrollback` +3.1%，p=0.29），没有变快 | `CompressScrollback` +21.5% |
-| `CommonPrefix`：同上，但只在第一个字之后还相等的长匹配上调用（压缩主循环改写之后，见 handoff 的“性能第四轮”） | 没有重写：archsimd 在 arm64 上没有掩码转位图，只能异或后搬回通用寄存器判断，和标量一次 `LDP` 两个字的指令数相当 | 用。256 位（一次比较加 VPMOVMSKB，返回前 VZEROUPPER）：页的微基准 6.35 → 5.90 ms；128 位两次比较（像 Rust 的 SSE2，不用清上半部分）6.04 ms | 不用 |
-| `Used`、`LastNonZero`：行尾的空格子和所有格子的或（快照编码） | 微基准里标量最快（80 格 17.8 对 20.9 ns） | `ReadCompressedScrollback/SelectedText` +3.6% | |
-| `Run32`：快照解码 4 字节宽度的行，同一样式的 8 格一组直接展宽 | `SnapshotDecodeFull/Plain` +7.3%；只在上一组已是同样式时才进：仍 +3.1% | +4.4%；加了门槛后各项不显著，没有变快 | +13.6%；加了门槛 +7.0% |
-| `Low32` | 用（`SnapshotEncodeFull` -4.9%、`ReadCompressedScrollback/Snapshot` -2.2%） | 用（-9.6%、-4.3%，24 轮） | 写不出：archsimd 在 wasm 上没有窄化和字节重排 |
-
-规律：
-
-- **扫描类（会提前退出的循环）输。** 微基准里长输入 SIMD 快得多（arm64 上 `TextLen` 4096 字节 398 → 138 ns），但终端输出里一段文字通常只有几十字节，往往很快就遇到控制码或非 ASCII；多一次调用、向量和通用寄存器之间来回搬，加上 arm64 没有掩码转位图（只能 UMAXV 判断，再 SHRN 定位），短输入上都是净亏。“先判断有没有、命中再定位”在长输入上最快，短输入上更慢。
-- **整段处理、不提前退出的循环里，只有每次处理的量大、调用处少的赢**：`Low32` 一行一次调用；`Widen` 在 arm64 上用 16 位移位、移位向量提到循环外（`ShiftAllLeft` 每组都会重新广播移位量）。`Run32` 遇到样式变化就要退出，行里样式变化多时，每组一次调用就亏了。
-- 快照里 1 字节、2 字节宽度的行在基准里只占约 0.3%（全是 4 字节和 8 字节宽度），它们的窄化、展宽在微基准里 Neon 快 2–5 倍，但没有基准受益，没有写进代码。
-- wasm（V8）的 128 位 SIMD 在所有试过的函数上都比 SWAR 慢，长输入也慢，不只是调用的开销；wasm 上一次调用又比原生贵约 4 倍。V8 把 wasm 的 SIMD 编得更好时可以按同样的方法重测：`simd_arm64.go` 是 128 位的写法，wasm 上除 `ConcatEven` 外都能照编。
-
-查找原来的写法（c690d75）在开 SIMD 那一版被改成先调 `vec.IndexFold`，默认构建里也多了一层调用，arm64 上 `SearchTyping` 比 922c70b 慢 2.1%（p<0.001）；现已改回，同样 12 轮下 +0.3%（p=0.21，不显著），wasm 上 +0.01%。
-
-### LZ4 压缩在默认构建里的上限
-
-`lz4.Compress` 和 terminal-rs 的算法相同、输出逐字节相同。每个序列的固定开销已经去掉（循环里不再调用函数，见 handoff 的“性能第五轮”）之后，默认构建（`GOAMD64=v1`、不开实验）剩下的差距在长匹配的逐字比较：标量每 32 字节要 8 次 8 字节读，Rust 自动向量化成 SSE2，两次 16 字节读加 PCMPEQB、PMOVMSKB。amd64 上页数据的微基准，Go 6.30 ms、Rust 5.88 ms；同一循环在 simd 构建里换成 256 位比较（`vec.CommonPrefix`）是 5.90 ms，和 Rust 持平，所以差的就是这一个循环的向量化。标量的其他写法都试过、没有更快：数组指针去掉检查 6.29 ms（arm64 上慢约 3%）；先按 64/128/256 字节调用标准库的 `memequal`（AVX2 汇编）跳过相等的块 7.05/6.55/6.52 ms；把整个比较内联进主循环 6.53 ms（寄存器不够，循环变量回到栈上）。Go 编译器不向量化，默认构建没有别的办法；使用方用 simd 构建。端到端（amd64核 2，对 Rust 交替 12 轮）：默认构建 `CompressScrollback` 1.07、`CompressHistory` 1.13，simd 构建 1.005、1.07；M1 Pro 上改后快 11.9%、6.8%（默认构建 12 轮），simd 构建 10.1%、6.3%（只跑了 4 轮，p=0.03）；`CompressHistory` 在 simd 构建里剩下的 7% 在快照解码一侧（分配和 GC，Go 每次 1166 次分配、Rust 751 次），不在压缩。
+其他热循环（找控制码、找字节、数空格子等）也试过 SIMD，端到端没有更快或反而变慢，所以没有留下。默认构建里 Go 编译器不自动向量化，用标量写法一次看 8 个字节。
 
 ### amd64 上要注意的三件事
 
@@ -257,215 +216,15 @@ Kitty 图片协议有四种传输方式。命令来自不可信的终端输出�
 
 位置：Go 1.27.5 `src/runtime/preempt_amd64.s`。`#ifdef GOEXPERIMENT_simd` 时，异步抢占保存、恢复向量寄存器按 CPU 选 AVX-512（`saveAVX512`/`restoreAVX512`，用 `VMOVDQU64` 存取 Z0–Z31 和 K0–K7）或 AVX2（`restoreAVX2`，`VMOVDQU` 存取 Y0–Y15），恢复之后都没有 VZEROUPPER。被抢占的协程恢复后 CPU 处在上半部分脏的状态，直到下一次有人执行 VZEROUPPER（运行时的大块 memmove/memclr 会）。不开 simd 时只存取 X0–X15（`MOVUPS`），没有这个问题。另外，开 simd 后运行时的 map 哈希改用 archsimd 写的 AES（`internal/runtime/maps/memhash_aes_simd.go`），只用 128 位。
 
-影响（amd64 Cascade Lake，同一份代码只差开不开 simd，同核交替 12 轮）：完全不调用 `vec` 的 `RenderRowCells/Cell` 慢 27%、`AppendCell` 慢 16%，两者的汇编逐字相同；两边都加 `GODEBUG=asyncpreemptoff=1` 后差距消失（-0.1%、-0.03%）。写入类基准在 simd 构建下同样变慢（见 handoff 的性能一节），其中一部分是它。只有 AVX2 的 Intel 机器走 `restoreAVX2`，同样不清，推断也受影响，没有实测。arm64（Neon）、wasm 不涉及。AMD 的处理器对脏的上半部分没有 SSE 假依赖（推断，未在 AMD 上测）。
-
-复现：
-
-```sh
-go test -c -o none.test .
-GOEXPERIMENT=simd go test -c -o simd.test .
-# 同一核上交替跑，各 12 轮以上
-taskset -c 32 ./none.test -test.run '^$' -test.bench '^BenchmarkRenderRowCells$/^Cell$'
-taskset -c 32 ./simd.test -test.run '^$' -test.bench '^BenchmarkRenderRowCells$/^Cell$'
-# 对照：两边都加 GODEBUG=asyncpreemptoff=1，差距应消失
-```
-
-Go 修好后怎么验证：看 `preempt_amd64.s` 的 `restoreAVX512`、`restoreAVX2` 之后有没有 VZEROUPPER（或者运行时改成不在 simd 实验下存取 Y/Z 寄存器），再在带 AVX-512 的 Intel 上跑上面的复现：simd 构建的 `RenderRowCells/Cell` 和默认构建在噪声内一致，就是修好了。届时 handoff 里 simd 构建在 amd64 上的数字要重测。没有向 Go 报告（2026-12-10 用户定）。
+影响：在 Cascade Lake 上，完全不调用 `vec` 的 `RenderRowCells/Cell` 开 simd 后慢 27%、`AppendCell` 慢 16%，两者的汇编逐字相同；两边都加 `GODEBUG=asyncpreemptoff=1` 后差距消失。arm64、wasm 不涉及。升级 Go 后用这两项基准在默认构建和 simd 构建之间交替对比，差距消失就是修好了。
 
 ### 实验特性的风险
 
-`simd` 和 `simd/archsimd` 都要 `GOEXPERIMENT=simd`，API 还不稳定，Go 升级时类型名、方法名、CPU 特性的查法都可能变（Go 1.27 发布说明）。带 `goexperiment.simd` 标签的文件要随之调整；默认构建不依赖它，不受影响。升级 Go 后至少跑：四个目标（darwin/arm64、linux/amd64、wasip1/wasm、js/wasm）上 `GOEXPERIMENT=simd go vet ./...`（wasm 不编 SIMD 文件，但使用方可能用开了 simd 的构建），arm64 和 amd64 上两种构建的 `go test ./internal/vec ./internal/terminal ./internal/snapshot`，以及上面的复现。它们是纯 Go 加编译器内建函数，不需要 cgo，`CGO_ENABLED=0` 和 c-archive 照常能编。
-
-使用方的选择（2026-12-10 用户定）：所有平台统一开 simd。vtcore 在 arm64 上用 Neon 的 `Widen`、`Low32`，amd64 上用 AVX2 的 `Low32`，wasm 上不用 SIMD（见上）；amd64 受上面的运行时问题影响，开 simd 后不调用 vec 的代码也变慢。
+`simd` 和 `simd/archsimd` 都要 `GOEXPERIMENT=simd`，API 还不稳定，Go 升级时类型名、方法名、CPU 特性的查法都可能变（Go 1.27 发布说明）。带 `goexperiment.simd` 标签的文件要随之调整；默认构建不依赖它，不受影响。升级 Go 后至少跑：四个目标（darwin/arm64、linux/amd64、wasip1/wasm、js/wasm）上 `GOEXPERIMENT=simd go vet ./...`（wasm 不编 SIMD 文件，但使用方可能用开了 simd 的构建），arm64 和 amd64 上两种构建的 `go test ./internal/vec ./internal/terminal ./internal/snapshot`。它们是纯 Go 加编译器内建函数，不需要 cgo，`CGO_ENABLED=0` 和 c-archive 照常能编。
 
 ## 按 profile 编译（PGO）与内联
 
-vtcore 自己不带 `default.pgo`，使用方的 WASM 客户端用自己的 profile 编译（`wasm/default.pgo`），其他平台的库以后可能也用。PGO 会把热的调用内联，而内联不总是更快：
-
-- **`formatter.(*pageRun).plainASCII` 不内联（`//go:noinline`）。** 用使用方的 profile 编译时它被内联进 `PageFormatter.Append`（page.go 的纯文本快路径），查找变慢：M1 Pro 上 `SearchOutput` +4.8%、`SearchTyping` +2.7%，使用方原生客户端库的 `FindTyping` +14%。机制（已证实，看两份汇编）：`Append` 在调用处有约二十个值放在寄存器里，Go 的寄存器分配不会为一个循环把它们挪开，而是在循环头把循环要用的寄存器原来装的值重新装回，每一圈都执行：内联后 arm64 上每个格子多三次从栈读（循环里有 `append` 的 `growslice` 调用时是五次，加上把 n 存回栈）。不内联时调用处一次性存好它们，循环独占全部寄存器。另外先 `slices.Grow` 再按下标写，循环里不再调用任何东西，每个格子也少一次存 n。
-- 结果（各 12 轮交替，Mann-Whitney；对改前、不开 PGO）：
-
-  | 基准 | 平台 | 改前开 PGO | 改后 | 改后开 PGO |
-  | --- | --- | --- | --- | --- |
-  | SearchOutput | M1 Pro（arm64） | +4.80% | -11.29% | -13.20% |
-  | SearchTyping | M1 Pro（arm64） | +2.72% | -7.77% | -10.90% |
-  | SearchOutput | amd64（amd64） | +1.80% | -4.15% | -4.06% |
-  | SearchTyping | amd64（amd64） | -1.40% | -2.88% | -3.59% |
-  | SearchOutput | wasm（amd64 node） | -4.20% | -22.54% | -21.19% |
-  | SearchTyping | wasm（amd64 node） | -3.60% | -19.50% | -20.55% |
-  | TUIFrame | M1 Pro（arm64） | -9.92% | +0.19% | -9.81% |
-  | TUIFrame | amd64（amd64） | -10.11% | -0.03%（不显著） | -10.24% |
-
-  PGO 对 `TUIFrame` 的收益（约 -10%）不受影响。
-
-复现（换 profile 或升级 Go 后重跑；同核交替至少 12 轮）：
-
-```sh
-go test -c -o nopgo.test .
-go test -c -pgo=<使用方>/wasm/default.pgo -o pgo.test .
-go build -pgo=<使用方>/wasm/default.pgo -gcflags='github.com/akazwz/vtcore/internal/formatter=-m' ./internal/formatter 2>&1 | grep plainASCII
-# 两个 test 二进制交替跑 SearchOutput、SearchTyping、TUIFrame，开 PGO 的不应比不开的慢
-```
-
-## 还比 Rust 慢的写入项（2026-12-10）
-
-amd64（Xeon Platinum 8259CL）上，`39496c3` 对 terminal-rs 的 vt：`WriteSGRHeavy` 1.25、`WriteUTF8Wide` 1.25、`TUIFrame` 约 1.15–1.18（之后的比值见下面“最终比值”）。下面是查到的和试过的，都在amd64单核上量。
-
-**指令数和 IPC（`perf stat`，每次操作）：**
-
-| 基准 | Go 指令 | Rust 指令 | 差 | Go 周期 | Rust 周期 | 差 |
-| --- | --- | --- | --- | --- | --- | --- |
-| WriteUTF8Wide | 377k | 332k | +13.5% | 106k | 86k | +22.7% |
-| WriteSGRHeavy | 400k | 357k | +11.9% | 130k | 108k | +19.9% |
-
-差距一半是多执行的指令，一半是 IPC 低（3.55 对 3.84，3.08 对 3.31）。按函数分（`perf record -e instructions`）：
-
-- WriteUTF8Wide：解码两边相当（Go 92k，Rust 97k）；差在写格子，Go 236k、Rust 189k（`mixedRow` 及其周边对 `print_slice`）。
-- WriteSGRHeavy：写格子相当（127k 对 129k）；CSI 解析 Go 多 30k（`CSIParams`、`untilGround`、`escapes`、`endCSI` 各自是函数，Rust 把 `csi_params` 等内联进 `until_ground`），SGR 样式 Go 多 22k（`sgr.Next` 和 `WithAttribute` 各是一次调用，Rust 把迭代器的 `next` 和 `with_attribute` 内联进 `set_attributes`）。
-
-**已证实：约四成是没有内联。** 不改代码、只用这三项基准自己的 CPU profile 做 PGO（PGO 提高热调用的内联预算），12 轮交替：`WriteSGRHeavy` -9.3%、`WriteUTF8Wide` -6.6%、`TUIFrame` -6.3%，比值变成 1.13、1.17、1.10。Go 的内联预算（80 个节点）放不下这些函数，Go 的内部 ABI 没有被调用者保存的寄存器，循环里每次调用都要把活着的值存到栈上再取回。库不能带 PGO profile（`go build` 只读主包的 `default.pgo`），这部分只有使用方用 PGO 编译时才拿得到。
-
-**手工去掉调用：** CSI 的入口字节和参数一次处理完（`Parser.StartCSIParams`，`untilGround` 不再为入口、参数各转一圈状态分派），12 轮交替保留了：`WriteSGRHeavy` amd64 -3.6%、M1 Pro -3.7%，`WriteScrollbackFull` -2.5%、-3.8%，`TUIFrame` -1.2%、-1.4%；amd64 `WriteASCII` +1.1% 是布局（它跑到的函数两份机器码逐字相同，它不经过 `untilGround`），M1 Pro 上持平。下面几种量过没有更快（8 轮交替，对当时的 HEAD），没有保留：
-
-| 做法 | 结果 |
-| --- | --- |
-| SGR：单个参数的属性查表（`NextSimple`，内联进循环），`Style` 按指针就地改 | `WriteSGRHeavy` +0.7%，指令 +4.5k/次：就地改每个属性都读改写内存，原来按值在寄存器里 |
-| 文字找 ESC：前 8 字节先按字比较，再调 `IndexByte` | SGR -0.9%，`WriteASCII` +0.55%，`TUIFrame` +0.3% |
-| `mixedRow`：上一个字符和计数按值传、`r.cells` 提到参数 | `WriteUTF8Wide` +1.1%，`TUIFrame` +4.7% |
-| `mixedRow`：循环里不调用（样式不同时退出循环，由外层 `swapStyle` 后续上） | `WriteUTF8Wide` +0.1%（不显著），`TUIFrame` +5.2% |
-| `scanRow`：取键的函数值换成移位和掩码的表达式（消掉每格一次间接调用） | `TUIFrame` +3.6% |
-
-`TUIFrame` 对布局敏感，无关的改动常让它变 ±4%。
-
-**剩下的差距按指令种类分（`StartCSIParams` 之后，amd64核 38）。** 读写次数是硬件计数（`mem_inst_retired.all_loads`、`all_stores`），调用和边界检查是按指令采样（`perf record -e instructions:u`）、把每个采样地址对回反汇编后数的：`call`/`ret`，以及跳向 `runtime.panicIndex` 一类调用（Rust 是 `ud2`）的条件跳转。每次操作：
-
-| 基准 | 指令 Go / Rust | 周期 Go / Rust | 读 Go / Rust | 写 Go / Rust | call+ret Go / Rust | 边界检查跳转 Go / Rust |
-| --- | --- | --- | --- | --- | --- | --- |
-| WriteUTF8Wide | 377k / 332k | 106k / 86k | 81k / 72k | 40k / 25k | 3.0k / 1.7k | 5.4k / 0 |
-| WriteSGRHeavy | 387k / 357k | 125k / 103k | 83k / 82k | 54k / 47k | 11.6k / 5.7k | 3.3k / 0 |
-| TUIFrame | 2909k / 2536k | 1095k / 945k | 670k / 547k | 457k / 399k | 90k / 16k | 见“还比 Rust 慢的写入项”：每格约 20 次调用 Rust 全内联（已证实一部分），写和边界检查（推断）；M1 上 `AppendCell` 一侧已收回，剩下的没有再拆 |
-
-逐项对到机制上（边界检查每次连同前面的比较算两条指令）：
-
-- **WriteUTF8Wide**（指令差 45k）：多出的写 15k，几乎都在 `mixedRow`：按采样，`mixedRow` 每个字符写 23 次，Rust 的 `print_slice` 6.8 次。一部分是每圈经指针写回批的状态（上一个字符、计数：`mov %r15,(%r9)`、`mov %r11w,0x8(%r9)`）：Go 不把循环里地址不变的内存提升到寄存器，LLVM 的 LICM 会；另一部分是热路径上的溢出写：循环里冷路径有调用时，溢出要放在支配那条路径上重装的位置，就落在了热路径上。边界检查约 11k，调用 1.3k。合计约 27k，六成。读没有多在栈上（栈读 Go 33k、Rust 40k），所以“循环头每圈重装”在这一项不是主因。
-- **WriteSGRHeavy**（指令差 29k）：调用多一倍（每个 SGR 序列约 23 次对 11 次：`sgr.Next`、`WithAttribute`、`endCSI`、`escapes` 都超出内联预算），call+ret 6k；写多 6k；边界检查约 6.6k。合计约 19k，三分之二；读两边持平。
-- **TUIFrame**（指令差 373k）：调用是 Rust 的 5.6 倍，每次操作多约 37k 次调用，每格约 20 次：`AppendCell`、`Style.set`、`fillStyle`、`scanRow` 的取键都是调用，Rust 把它们全内联进 `tui_frame`（三分之一的采样在这一个函数里）。call+ret 74k、边界检查约 42k、写多 58k，合计约 174k，接近一半；另有读多 124k，按采样不在栈上，没有归到具体机制。
-
-**判断（amd64，Go 1.27.5）：**
-
-- **已证实是 Go 编译器的上限：内联。** 同一份代码只放宽热调用的内联预算（PGO）就快 6–9%，四成差距；库带不了 profile；手工合并调用试了六种，只有 CSI 一种更快（-3.6%），其余合进来的值又被溢出到栈上或写回内存（下一条）。
-- **推断是 Go 编译器的上限：循环里的内存和溢出。** Go 的 SSA 不做循环内内存到寄存器的提升（LICM scalar promotion），溢出的位置受冷路径上的调用牵制，内部 ABI 没有被调用者保存的寄存器。按上表，它们和调用、边界检查一起解释了 UTF8Wide 六成、SGR 三分之二、TUIFrame 一半的多余指令。“推断”是因为这是按指令数归因，没有逐项改掉再量。
-- **没有试过的写法：边界检查。** Go 的检查只有 `prove` 能证明下标在范围内时才消掉，Rust 的热路径上一个也没有。可以试先切好长度的切片（`s = s[:n]`）和提示性的 `_ = s[n-1]`，按上表最多值 2–4% 的指令。这一项不算上限。
-- **还没有对上的：** TUIFrame 硬件计数多 124k 次读，但按指令采样，带内存读的指令两边相当（Go 约 650k、Rust 约 700k），所以多出的读不是多出的指令。下一个要查的机制是一条指令读多次的块拷贝和清零（`runtime.memmove`、`memclrNoHeapPointers` 里的向量指令和 `rep movs`）；另外三项的 IPC 都低一些（多出的周期比多出的指令还多），原因未查。按协调的要求，这一轮到此为止，不再改写。
-
-复现：`.local` 下的 `mix.sh`（每个基准的 `perf stat` 和按指令种类分类）、`classify.py`（采样地址对回 `objdump` 的反汇编，位置无关的 Rust 二进制按 mmap 基址和文本段的虚拟地址差换算），都已随工作树删除；方法如上，重做只需 `perf record -e instructions:u` 加 `perf script -F ip --show-mmap-events`。
-
-## M1 上的差距（2026-12-10）
-
-上一轮的表里，M1 Pro 上有六项比 amd64 差得多（`AppendCell`、`Cell`、`SnapshotEncodeDecode`、`SnapshotEncodeFull`、`ReadCompressedScrollback/Snapshot`、`TUIFrame`）。这一轮在 M1 Pro 上用 `sample(1)` 剖析 Go 和 Rust，把每个函数的自身时间按每次操作折成微秒，对照着看。Go 的 pprof 在 macOS 上不能用：89% 的采样落在 `runtime.kevent`（刚做完系统调用的线程），热循环一次都采不到。
-
-**CRC32C（快照的校验和），已证实是主要原因。** 上一轮的结论“不是 CRC”只核对了两边都用硬件指令，没有核对并行度：
-- Go 1.27.5 标准库 `hash/crc32` 在 arm64 上是一条串行的 `CRC32CX` 依赖链（`crc32_arm64.s`），M1 上 8.6 GB/s；amd64 上标准库是三路交错的 SSE4.2。
-- terminal-rs 两个平台都是三路（`crates/vt/src/snapshot/crc.rs`）。
-- 改前 `SnapshotEncodeFull` 里 CRC 占 Go 0.59 ms、Rust 0.27 ms；`ReadCompressedScrollback/Snapshot` 里占 0.58 ms 和 0.20 ms。
-
-现在走 `internal/crc32c`，256 字节以上分两种构建：
-- **simd 构建**用 PMULL 折叠：`archsimd` 的 `CarrylessMultiplyEven/Odd`，8 条 128 位通道、每步 128 字节，最后 16 字节用 slicing-by-8 表收尾。8 条通道必须写成 8 个变量，因为向量的数组会留在内存里。微基准 44.8 GB/s（4 KiB：100 ns 对标准库 483 ns）。
-- **默认构建**把 504 字节分成三段 168 字节，依次调用标准库，靠乱序执行让三条链重叠，再用移位表合并：12.9 GB/s。段长试过 64、512、1344 字节，分别是 9.2、10.4、9.3 GB/s。
-- 两种构建里都是只有 arm64 走这条路，别的架构直接调标准库，`Update` 内联后和原来的代码相同。
-
-**格子的扫描和打包**（`SnapshotEncodeFull`、`ReadCompressedScrollback/Snapshot`）：
-- `page.Used` 原来把 8 格的或写成一条链，编译器照写的顺序算，每次或都要等前一次。现在写成树，每步 16 格，从一个只查一次边界的窗口取。
-- arm64 的 `vec.low32SIMD` 原来每个向量查四次边界，现在每步 16 个字只查一次。
-- lz4 的 `copyMatch` 在周期是 1、2、4、8 字节，或者 offset 至少 16 字节时，每步拷 16 字节：原来每 8 字节 9 到 15 条指令，大半是边界检查。
-
-**读渲染行的格子**（`AppendCell`、`TUIFrame`）：
-- `AppendCell` 对纯 ASCII 的格子（没有样式、背景、别的码点，`page.Cell.PlainASCII`）不调用任何函数。三个字符串字段已经为空时就不再写：写字符串要查写屏障。
-- 其余的格子不再先把整个 80 字节的 `Cell` 清零，直接调用 `Style.set`。
-- `Style.set` 改成没有分支：TUI 的一帧里颜色的种类逐格变化，按颜色分支的话分支预测不住。
-- 渲染状态找相同样式的连续格子时，用掩码比较，不再每格调用一个函数值（Go 内联不了函数值的调用）。
-
-**SnapshotEncodeDecode：GC 周期，已证实。** 这一项每次操作解码出一个新终端（约 424 KB，其中一页 365 KB）再丢掉：
-- Rust 在 drop 时就释放；Go 要等 GC 发现它们是垃圾。
-- M1 Pro 上平均每 4.6 次操作一次 GC（`gctrace`：5000 次 1092 次），每次的墙钟约 0.16 ms，摊到每次操作约 35 µs。
-- 少了 GC 就接近 Rust：`GOGC=off GOMEMLIMIT=256MiB`（2 万次操作只 36 次 GC）时 89.7 µs，默认时 131 µs，Rust 79 µs。
-- GOMAXPROCS 越大越慢（1：111 µs，4：115 µs，8：125 µs，10：131 µs）。推断空闲 P 上的 GC 工作线程和唤醒（`sample` 里的 `__psynch_cvsignal`、预抢占信号 `__pthread_kill`/`_sigtramp`）占了这部分。
-- 剩下的约 10 µs 是推断，没有拆开量：Go 分配大对象的路径本身就贵。对照的微基准（`.local/gcmicro`）里，每次分配 365 KB、写一遍、丢掉，Go 18 µs，C 的 malloc 加 memset 加 free 是 7.7 µs，Go 复用同一块内存 7.7 µs；amd64 上是 30、9–12、11 µs，比例相近。所以分配本身在 darwin 上不比 Linux 更差，M1 上的差距来自 GC 周期的次数乘每次的固定开销。
-- 任务里提到的 darwin `madvise` 路径没有得到证实：`madvise` 在 `sample` 里每次操作只有 0.9 µs。
-
-### 试过、没有留下的
-
-- **lz4 解码时 `ip` 传值、恢复压缩页时不先清零目标**（复用的内存反正会被 `readRaw` 全部写过）：`sample` 里 `memclr` 不见了，但 M1 上 `ReadCompressedScrollback/Snapshot` 3134 → 3129 µs，没有变化。推断目标页第一次被写到的代价只是从 `memclr` 挪到了 `readRaw`、`memmove` 身上。没有提交。
-- **把 `Cell` 拆成可内联的快路径加慢路径**：
-  - 快路径只处理纯 ASCII，也要 109 的内联代价，超过 80 的预算：调用慢路径一次就记约 57。
-  - 拆成两个不内联的函数后更慢（7082 对 6565 ns）：慢路径的 80 字节结果先写进临时位置，再拷进返回槽，Go 没有返回值优化。
-- **`Cell` 里直接判断 ASCII，不调 `cellText`**：6781 对 6562 ns，更慢，原因没有查。`Cell` 保持一个函数，只换了没有分支的 `Style.set`（12 轮里持平）。
-
-## 最终比值（2026-12-11，`e3b701e`）
-
-Go/Rust 耗时比，小于 1 是 Go 快。vtcore `e3b701e`（默认构建 / `GOEXPERIMENT=simd`；测的是变基前的 `7929717`，代码相同，只是不含 `b81842f` 的压缩改动），terminal-rs `c382c6d`（`cargo bench`，benches/vt.rs）。
-
-- **M1 Pro**（Apple M1 Pro，单核串行，单核独占）是参照：Go 改前、Go 改后和 Rust 逐项交替，**只跑了 3 轮**。机器上有三个 agent 排队等锁，协调方要求就此收尾。其中 14 项（快照 7 项、`Cell`、`AppendCell`、`TUIFrame`、`RenderStateUpdatePartial`、`SearchOutput`，加对照 `WriteASCII`、`WriteSGRHeavy`）是 3 轮，其余 8 项只有 2 轮。3 轮时 Mann-Whitney 的下限是 p=0.10，到不了 0.05；表里改善的各项都是改后每一轮都快于改前每一轮。
-- **amd64**（Xeon Platinum 8259CL，核 32–39 各跑一部分基准，`GOAMD64=v1`）：Go 改后和 Rust 交替 12 轮。simd 构建一列是同机另一组 12 轮（改前对改后）的中位数除以 Rust 的中位数。
-- `SnapshotDecodeFull/CompressHistory`、`CompressScrollback` 两行沿用压缩那边（`b81842f`）的数和说明：这一批测量时还没有那次压缩的改动。几何平均里这两项用的是这一批测到的、改动前的压缩。
-- **wasm** 一列仍是 `03bb6d3` 的比值，方法见上一版。这一批对改前在 amd64 机器上的 node 上交替 12 轮：`AppendCell` -16.0%、`TUIFrame` -5.9%、`ReadCompressedScrollback` 三项 -3.1% 到 -4.1%。`WriteUTF8Wide` 在 12 轮里 +1.3%（p=0.026），单独复核 24 轮是 +0.56%（p=0.45，不显著）。没有别的显著变慢的项。
-
-| 基准 | M1 Pro | amd64 | wasm（amd64） | 还大于 1 的原因 |
-| --- | --- | --- | --- | --- |
-| WriteASCII | 1.14 / 1.08 | 1.05 / 1.13 | 2.83 | 逐格的类型转换循环 Rust 自动向量化，Go 不向量化（simd 构建用 archsimd 补回一部分）；Cascade Lake 对代码对齐敏感（见 handoff“性能第二轮”） |
-| WriteUTF8Wide | 1.23 / 1.22 | 1.23 / 1.25 | 3.39 | 见上一节：内联（已证实约四成），循环里的写和溢出、边界检查（推断） |
-| WriteSGRHeavy | 1.31 / 1.31 | 1.22 / 1.22 | 3.33 | 同上 |
-| RenderStateUpdatePartial | 1.19 / 1.19 | 1.14 / 1.17 | 3.23 | 未查 |
-| RenderRowCells/Cell | 1.14 / 1.14 | 0.74 / 0.84 | — | 每格一次不能内联的调用，80 字节的结果经内存返回：只处理纯 ASCII 的快路径也要 109 的内联代价，超过 80 的预算（已证实，`-m=2`）；Rust 整个内联进循环 |
-| RenderRowCells/AppendCell | 1.05 / 1.05 | 0.69 / 0.69 | — |  |
-| SnapshotEncodeDecode | 1.65 / 1.59 | 0.66 / 0.65 | — | M1 上是 GC 周期：每 4.6 次操作一次、每次约 0.16 ms 墙钟（已证实，见上一节）；少了 GC 时 89.7 µs 对 Rust 79 µs，剩下的推断是大对象分配 |
-| WriteSmallChunks/15 | 1.09 / 1.10 | 1.07 / 1.10 | 2.90 | 每段文字的固定开销（`stream.Handler` 接口调用不能内联、每次打印的批次准备），没有单一热点 |
-| WriteSmallChunks/4096 | 0.90 / 0.90 | 0.98 / 0.99 | 2.45 | 同上 |
-| WriteScrollbackFull | 1.21 / 1.18 | 1.06 / 1.13 | 3.17 | 同 WriteASCII，加上滚动时新页的清零 |
-| WriteTUIRedraw/Whole | 1.27 / 1.26 | 1.13 / 1.13 | 3.04 | 同 SGR、UTF8Wide（写入路径的调用和内联） |
-| WriteTUIRedraw/15 | 1.30 / 1.30 | 1.16 / 1.33 | 3.25 | 同上；amd64 simd 构建 +15%，推断是 Go 运行时异步抢占后不做 `VZEROUPPER`，开 simd 后 Intel 上不走 SIMD 的代码也变慢（使用方的开发记录里记过） |
-| TUIFrame | 1.32 / 1.32 | 1.14 / 1.14 | 3.19 | 见“还比 Rust 慢的写入项”：每格约 20 次调用 Rust 全内联（已证实一部分），写和边界检查（推断）；M1 上 `AppendCell` 一侧已收回，剩下的没有再拆 |
-| SnapshotEncodeFull | 1.53 / 0.98 | 1.08 / 0.95 | — | 默认构建：CRC 只能三段调用标准库（12.9 GB/s，Rust 三路约 20 GB/s），Go 没有 CRC32C 的内建函数，不写汇编交错不了（Go 标准库的上限）；网格的扫描和打包 M1 上仍比 Rust 的 `encode_grid` 多约 300 µs，没有再拆 |
-| SnapshotDecodeFull/Plain | 1.04 / 0.94 | 1.24 / 1.23 | 1.94 | 新页的清零：Go 的 `make` 对回收来的大块内存总要清零，没有公开的不清零分配；Rust 的 `alloc_zeroed` 直接拿内核清好的页。每页约 5 次分配（切片式的页） |
-| SnapshotDecodeFull/CompressHistory | 1.15 / 1.15 | 1.29 / 1.27 | 2.32 | 同上，加 lz4 压缩。`03bb6d3` 之后压缩改了（见下面“LZ4 压缩在默认构建里的上限”）：本项改前改后 M1 Pro -6.8%（simd 构建 -6.3%）、amd64 -8.9%（-12.1%），amd64 上对 Rust 另量 1.13（1.07）；M1 Pro 上没有另量对 Rust 的比值，按改前改后的变化推算约 1.07 |
-| ReadCompressedScrollback/Snapshot | 1.34 / 1.16 | 1.15 / 1.12 | — | 同上，加 lz4 解压：两边算法相同，M1 上 Go 慢约 25%，推断是边界检查和 `copyMatch` 不能内联，没有再拆 |
-| ReadCompressedScrollback/Text | 0.87 / 0.87 | 1.00 / 1.02 | — | |
-| ReadCompressedScrollback/SelectedText | 1.00 / 1.00 | 1.11 / 1.11 | — | 未查 |
-| CompressScrollback | 1.12 / 1.12 | 1.27 / 1.27 | — | lz4 压缩。`03bb6d3` 之后压缩改了（同上）：M1 Pro -11.9%（simd 构建 -10.1%）、amd64 -13.9%（-20.4%），amd64 上对 Rust 另量 1.07（1.005）；M1 Pro 推算约 0.99 |
-| SearchTyping | 0.97 / 0.97 | 1.12 / 1.13 | — | amd64 上未查 |
-| SearchOutput | 0.89 / 0.89 | 0.79 / 0.80 | — | |
-
-几何平均：M1 Pro 1.15（simd 构建 1.11；改前 1.20、1.19），amd64 1.04（1.06；改前 1.07、1.08），wasm 17 项 2.99（`03bb6d3`）；其中 5 项是 wasm 才有的负载，不在表里：`FillScrollback` 3.51、`SnapshotReload10` 2.37、`Feed/seq15` 3.45、`Feed/tui15` 3.93、`Feed/log4096` 3.19。比 Rust 快的：M1 Pro 4 项（simd 构建 6 项），amd64 5 项，wasm 没有。
-
-**两台机器分歧很大的几项**（`AppendCell`、`Cell`、`SnapshotEncodeDecode`、`SnapshotEncodeFull`、`ReadCompressedScrollback/Snapshot`、`TUIFrame`）在上一节“M1 上的差距”里剖析过。上一版说“不是 CRC”，这是错的：那时只核对了两边都用硬件指令，没有核对并行度。
-
-**这一批在amd64 simd 构建上变慢的项**（12 轮，p<0.05）：
-- `WriteASCII` +7.1%：它走的函数（terminal、stream、parser、vec、screen、page 的写入部分）改前改后的机器码逐条相同，只有地址不同（已证实，`go tool objdump` 去掉地址后逐行比）。同一机器的默认构建是 -6.7%。归因于代码对齐是推断，见 handoff“性能第二轮”里的 Cascade Lake。
-- `WriteUTF8Wide` +1.4%、`RenderStateUpdatePartial` +0.7%、`SearchOutput` +0.3%：默认构建上分别是 -1.1%、-2.1%、-0.6%。
-- `Cell` +0.9%：默认构建 -0.6%，M1 Pro 持平。它调用的 `Style.set` 改成了没有分支的写法，这一项可能是真的；没有再拆。
-- `ReadCompressedScrollback/Text` +3.7%：默认构建 +2.7%，不显著。同一条解压路径上的 `SelectedText` 是 -5.3%，推断是布局。
-
-**wasm 的 2–4 倍**：Go 的 wasm 后端把 Go 的栈放在线性内存里（`REG_SP`），每个调用之后插一个恢复点、函数入口按 `PC_B` 用 `br_table` 分派，为的是在没有栈切换的 wasm 上做 goroutine 切换（`cmd/internal/obj/wasm/wasmobj.go`，Go 1.27.5）；也没有 wasm 的 SIMD128（`simd/archsimd` 不支持 wasm）。Rust 编成的是普通的 wasm 函数，值在 wasm 的局部变量里。机制在源码里已证实；它占差距的多少没有量（wasm 没有 CPU 剖析器），所以是推断的 Go 编译器上限。
-
-**上限清单：**
-
-| 机制 | 涉及的项 | 程度 |
-| --- | --- | --- |
-| 内联预算（80 个节点）放不下热调用，库带不了 PGO profile | SGR、UTF8Wide、TUIFrame、TUIRedraw、SmallChunks、`Cell` | 已证实（PGO 不改代码收回约四成；手工合并调用六种只有一种更快） |
-| 循环里不把内存提升到寄存器（无 LICM scalar promotion）；冷路径的调用把溢出写拖到热路径；内部 ABI 没有被调用者保存的寄存器 | UTF8Wide、SGR、TUIFrame | 推断（按指令种类归因，没有逐项改掉再量） |
-| 不自动向量化逐格的循环 | WriteASCII、WriteScrollbackFull | 推断（simd 构建用 archsimd 补回一部分，默认构建不能用） |
-| `make` 总要清零，没有公开的不清零分配 | 快照解码、WriteScrollbackFull | 已证实（handoff“性能第二轮”：解码时间约四分之一是清零） |
-| wasm 后端的栈在线性内存里、每个调用一个恢复点；没有 SIMD128 | 全部 wasm 项 | 机制已证实，占比推断 |
-| GC 回收丢掉的结果：Rust 在 drop 时释放，Go 每 4.6 次操作一个 GC 周期，darwin 上每次约 0.16 ms 墙钟 | M1 上的 `SnapshotEncodeDecode` | 已证实（`gctrace`；GC 很少时 89.7 µs 对 131 µs）；剩下约 10 µs 归到大对象分配是推断 |
-| 标准库的 CRC32C 在 arm64 上是单链，默认构建里不能用 SIMD 或汇编交错 | 默认构建的快照编码、解码 | 已证实（三段调用标准库 12.9 GB/s，PMULL 44.8 GB/s，Rust 三路约 20 GB/s） |
-| 运行时异步抢占后不做 `VZEROUPPER` | amd64的 simd 构建（TUIRedraw/15 +15%、Cell +12%） | 机制已证实（Go 运行时 `preempt_amd64.s`，使用方的开发记录里记过 Intel 上的代价）；这两项归到它是推断 |
-
-**不算上限、还没查的：**
-- M1 上 `TUIFrame` 剩下的约 40 µs；
-- 快照编码里网格的扫描和打包（M1 上比 Rust 的 `encode_grid` 多约 300 µs，推断有一部分是内存带宽）；
-- lz4 解压的主循环（M1 上慢约 25%）。
-
-这三项都是协调方要求收尾时停下的，不是查过之后认定的上限。另外：两台机器上的 `RenderStateUpdatePartial`、`ReadCompressedScrollback/SelectedText`；amd64的 `SearchTyping`。lz4 压缩那两项归压缩那边。
+库不带 `default.pgo`（它只对 main 包生效），由使用方用自己的真实负载采。PGO 会把热的调用内联，而内联不总是更快：`formatter.(*pageRun).plainASCII` 标了 `//go:noinline`，因为内联进 `PageFormatter.Append` 后寄存器不够，循环每一圈都要从栈上重新装值，查找会变慢。
 
 ## 公开接口
 
@@ -503,8 +262,8 @@ Go/Rust 耗时比，小于 1 是 Go 快。vtcore `e3b701e`（默认构建 / `GOE
 
 放在独立的 Go 模块 `oracle/`（自己的 `go.mod`，允许 cgo），主模块不依赖它。
 
-1. 从锁定的提交用 Zig 构建 `libghostty-vt`，只在 CI 或用户批准时构建。官方 Go 绑定能对上这个提交就用绑定，否则直接用 C 头文件。
-2. 输入分三类：来源测试里的字节串、录制的真实会话（Vim、Claude Code、中文、Emoji、反复改尺寸）、按控制码语法生成的随机输入。
+1. 从锁定的提交用 Zig 构建 `libghostty-vt`，步骤见 `.github/workflows/ci.yml`；直接用 C 头文件。
+2. 输入分三类：来源测试里的字节串、仿真的会话（Vim、htop、流式命令行、中文、Emoji、反复改尺寸）、按控制码语法生成的随机输入。
 3. 每个输入按随机切分喂给两边，每一步比较：全部格子的内容和样式、光标、模式、滚动区域、历史、标题、写回 PTY 的字节，以及快照互相解码的结果。
 4. 不一致时自动缩小输入，留作固定用例。
 5. 有意不同的写进 `oracle/exceptions.tsv`，写明理由和对应测试；例外只能匹配到具体的输入和字段。
@@ -522,10 +281,10 @@ Go/Rust 耗时比，小于 1 是 Go 快。vtcore `e3b701e`（默认构建 / `GOE
 | 重排或移行时，一行需要的样式、链接或字素比一整页能放的还多，就丢掉放不下的，文字保留 | 来源在重排时崩溃（`moveLastRowToNewPage` 的 `@panic`），移行时也是丢掉。用例 `TestReflowRowAboveMaximumCapacity` |
 | 字素表、链接表和链接集合用别的散列函数 | 来源在 WebAssembly 上也不用 Wyhash；顺序不可见。样式的散列照来源，已核对 |
 | 压缩的是按切片序列化的字节，不是整块内存 | 见“页压缩”。编码长度与来源不同，只影响内存统计 |
-| 快照多一种记录：打包的图片像素（标签 `0x7601`，`internal/snapshot/pack.go`），`PackSnapshot` 把原样的像素记录换成它，解码器两种都认 | 来源的快照里图片是解码后的原样像素：Retina 屏上一张全屏照片 30.9 MB，经网络的连接用 DEFLATE 最快档也还有 13.7 MB、服务端每张约 195 ms（2026-12-19，M1 Pro）。每行按 PNG 的 Sub 滤波、不透明图去掉 alpha 再 DEFLATE 后是 7.75 MB，和它的 PNG 一样大；打包 105 ms，编 PNG 最快档要 486 ms，解开 111 ms。滤波一次四个像素、按字整体算（`subfilter.go`），逐字节时滤波 9 ms、还原 13 ms（M1 Max），比 DEFLATE 一张白底图还慢。编码器照来源，从不写这种记录，默认输出和来源逐字节相同；`PackSnapshot` 是对字节的变换，使用方可以在终端的锁外做。来源的规矩是新记录要能跳过，跳过它图就一直等像素，所以只给知道它的解码器（使用方的观看者）用；来源的解码器读它，文字照常，图是空的。terminal-rs 要做同样的记录和变换。用例 `TestAPackedSnapshotRestoresTheSame`、`TestSubFilterRoundTrips`、`TestAPackedPayloadThatDoesNotFitIsRefused` |
-| 快照的图片像素可以拆出来另发（`SplitSnapshot`，`internal/snapshot/split.go`）：拆出的头只到 `READY` 之后的历史，不含像素记录（标签 9 和 `0x7601`）；解码器 `Apply` 收一条像素记录，`Fill` 收调用方从别处拿到的像素，`Pending` 问一帧还等多少字节 | 来源的快照一次带全所有像素，观看者要等几 MB 的图片都到了才看得见文字；拆开后文字先到，像素随后按流量控制分块到，观看者已有的（按内容的散列）不再发。头本身就是一份合法的快照（来源的解码器读它，图片一直等像素），像素记录与原快照里的逐字节相同，`Apply` 的规则与 `Next` 里收像素的一样：图片还在、传输号不晚于 `READY`、帧还在等、长度相等才收，否则拒绝且什么都不变；没有像素记录的快照原样返回不拷贝。`EncodeSnapshotSplit` 编出的头与拆出的逐字节相同，交出的记录也相同（`RecordHead` 加像素就是整条记录）。terminal-rs 要做同样的拆分、编码和三个方法。用例 `TestASplitSnapshotRestoresTheSame`、`TestASnapshotEncodedSplitIsTheSnapshotSplit` |
-| `EncodeSnapshotSplit` 交出去的像素，终端此后不再写：之后合成、编辑帧时先拷一份，写进副本（`Image.ShareFrame` 记下交出，`writableFrame` 写前拷贝；记号跟着缓冲走，删掉帧 1、帧 2 补上来时一起带过去） | 来源原地改像素。交出去不拷贝，使用方（它的发送方）就能在终端锁外读、算散列、打包、分块发，终端照常往下走；只有交出后真被改的那一帧拷一次，没被改的从不拷。要是在锁里把像素拷进快照，一张全屏照片 31 MB 热内存 3 ms、冷内存 19 ms，都挡在观看者的文字前面。terminal-rs 要有同样的保证（例如像素放在 `Arc<[u8]>` 里，写前 `Arc::make_mut`）。用例 `TestASnapshotEncodedSplitIsTheSnapshotSplit`（四种改法：改图片本身、改动画帧、合成进一帧、删掉帧 1 后再改补上来的那帧；去掉拷贝或删帧时不带记号都会失败） |
-| `Terminal.ImageFrames` 列出像素已在的帧（帧 1 是图片本身，2 起是动画的帧），`Events.ImageEdit(altScreen, id, transmission)` 在 `a=f`、`a=c`、`a=d` 的 `d=f/F` 动到一张已存图片时调用，不管命令成不成；`EncodeSnapshotSplit` 交出的每帧像素带它那张图的传输号（`SnapshotImage.Transmission`） | 使用方（它的服务端）要知道观看者那边哪些像素可以不再发：同一张图的像素没被改过就是同一份，按（屏、id、传输号、帧、改动次数）记散列，只在被改时重算。合成和编辑帧在来源里原地改像素，`generation` 不一定变，靠它判断会发出旧图；这几条命令在像素未到的图上会失败（`EINVAL: image data incomplete`，与来源相同），所以拆开发像素时，动到某张图的输出要等它的像素先到。只按 id 认不够：程序用同一个 id 重传之后再改，改的是新图，等的却会是旧图欠着的像素（可能几 MB，到了又作废），所以事件和交出的像素都带传输号（存储里的全局计数，同一份图不变，重传必换，从不复用）。一次传完的 `a=f` 只告知一次。terminal-rs 要有同样的事件和枚举。用例 `TestImageFramesAreThoseThere`、`TestImageEditIsToldOfWorkOnPixels` |
+| 快照多一种记录：打包的图片像素（标签 `0x7601`，`internal/snapshot/pack.go`），`PackSnapshot` 把原样的像素记录换成它，解码器两种都认 | 来源的快照里图片是解码后的原样像素：Retina 屏上一张全屏照片 30.9 MB，经网络的连接用 DEFLATE 最快档也还有 13.7 MB、服务端每张约 195 ms。每行按 PNG 的 Sub 滤波、不透明图去掉 alpha 再 DEFLATE 后是 7.75 MB，和它的 PNG 一样大；打包 105 ms，编 PNG 最快档要 486 ms，解开 111 ms。滤波一次四个像素、按字整体算（`subfilter.go`），逐字节时滤波 9 ms、还原 13 ms（M1 Max），比 DEFLATE 一张白底图还慢。编码器照来源，从不写这种记录，默认输出和来源逐字节相同；`PackSnapshot` 是对字节的变换，使用方可以在终端的锁外做。来源的规矩是新记录要能跳过，跳过它图就一直等像素，所以只给知道它的解码器（使用方的观看者）用；来源的解码器读它，文字照常，图是空的。用例 `TestAPackedSnapshotRestoresTheSame`、`TestSubFilterRoundTrips`、`TestAPackedPayloadThatDoesNotFitIsRefused` |
+| 快照的图片像素可以拆出来另发（`SplitSnapshot`，`internal/snapshot/split.go`）：拆出的头只到 `READY` 之后的历史，不含像素记录（标签 9 和 `0x7601`）；解码器 `Apply` 收一条像素记录，`Fill` 收调用方从别处拿到的像素，`Pending` 问一帧还等多少字节 | 来源的快照一次带全所有像素，观看者要等几 MB 的图片都到了才看得见文字；拆开后文字先到，像素随后按流量控制分块到，观看者已有的（按内容的散列）不再发。头本身就是一份合法的快照（来源的解码器读它，图片一直等像素），像素记录与原快照里的逐字节相同，`Apply` 的规则与 `Next` 里收像素的一样：图片还在、传输号不晚于 `READY`、帧还在等、长度相等才收，否则拒绝且什么都不变；没有像素记录的快照原样返回不拷贝。`EncodeSnapshotSplit` 编出的头与拆出的逐字节相同，交出的记录也相同（`RecordHead` 加像素就是整条记录）。用例 `TestASplitSnapshotRestoresTheSame`、`TestASnapshotEncodedSplitIsTheSnapshotSplit` |
+| `EncodeSnapshotSplit` 交出去的像素，终端此后不再写：之后合成、编辑帧时先拷一份，写进副本（`Image.ShareFrame` 记下交出，`writableFrame` 写前拷贝；记号跟着缓冲走，删掉帧 1、帧 2 补上来时一起带过去） | 来源原地改像素。交出去不拷贝，使用方（它的发送方）就能在终端锁外读、算散列、打包、分块发，终端照常往下走；只有交出后真被改的那一帧拷一次，没被改的从不拷。要是在锁里把像素拷进快照，一张全屏照片 31 MB 热内存 3 ms、冷内存 19 ms，都挡在观看者的文字前面。用例 `TestASnapshotEncodedSplitIsTheSnapshotSplit`（四种改法：改图片本身、改动画帧、合成进一帧、删掉帧 1 后再改补上来的那帧；去掉拷贝或删帧时不带记号都会失败） |
+| `Terminal.ImageFrames` 列出像素已在的帧（帧 1 是图片本身，2 起是动画的帧），`Events.ImageEdit(altScreen, id, transmission)` 在 `a=f`、`a=c`、`a=d` 的 `d=f/F` 动到一张已存图片时调用，不管命令成不成；`EncodeSnapshotSplit` 交出的每帧像素带它那张图的传输号（`SnapshotImage.Transmission`） | 使用方（它的服务端）要知道观看者那边哪些像素可以不再发：同一张图的像素没被改过就是同一份，按（屏、id、传输号、帧、改动次数）记散列，只在被改时重算。合成和编辑帧在来源里原地改像素，`generation` 不一定变，靠它判断会发出旧图；这几条命令在像素未到的图上会失败（`EINVAL: image data incomplete`，与来源相同），所以拆开发像素时，动到某张图的输出要等它的像素先到。只按 id 认不够：程序用同一个 id 重传之后再改，改的是新图，等的却会是旧图欠着的像素（可能几 MB，到了又作废），所以事件和交出的像素都带传输号（存储里的全局计数，同一份图不变，重传必换，从不复用）。一次传完的 `a=f` 只告知一次。用例 `TestImageFramesAreThoseThere`、`TestImageEditIsToldOfWorkOnPixels` |
 | 渲染状态给出像素未到的图片的摆放，标为 `Pending`（固定、相对和占位符的都给，位置照常算） | 来源的渲染状态只给画得出来的摆放，像素未到的整个略过。拆开发像素后观看者要知道哪里有一张还没到的图，并且明确什么都不画、不保留同一 id 的旧纹理（来源渲染器的规矩，`renderer/image.zig`），像素到了下一帧照常带来；完成后 `generation` 不变（照来源，`PendingImage.complete` 保持它）。用例 `TestKittyPendingImageIsPlacedPendingAndZeroCellSizeSkipped` |
 | `PendingImage.CompleteFrame` 补的是当前帧、图片换了 `generation` 时，正在往这张图里分块传的帧（`loading`）跟着换成新的 `generation` | 来源在这里不改正在传的帧：快照时有一帧传到一半、显示的那帧像素随后才到，补上像素后剩下的块到了，`completeFrame` 按 `generation` 认定图片已被换掉，整帧作废，程序收到错误。图片没有换，只是像素到了。用例 `TestAFrameBeingLoadedOutlivesThePixelsOfTheFrameShown`（没有这处修改时失败） |
 | `pagelist` 只能在 64 位平台编译 | 一页最大 4 GiB，按 `int` 计算。来源在 wasm32 上也能用 |
@@ -573,7 +332,7 @@ Go/Rust 耗时比，小于 1 是 Go 快。vtcore `e3b701e`（默认构建 / `GOE
 | 占位格的图片没有像素、网格为 0 时不画 | 来源把 NaN 转成整数，调试构建崩溃 |
 | 图片怎样从文件和共享内存读 | 见“图片从哪里读” |
 | 没有 `StringMap` | `SelectionString` 直接接受 `PinMap`；来源的正则搜索依赖 C 库 oniguruma，libghostty-vt 构建本身也关闭它，调用方可直接对返回的字符串和 `PinMap` 用标准库 `regexp` |
-| macOS 的按键行为由 `KeyOptions.MacOS` 决定，不按编译目标 | 见第 8 层的说明。来源在 iOS 上只有 modifyOtherKeys 去掉 option 的那一处按 macOS 处理，其余按其他平台；Go 里 iOS 设了 `MacOS` 就全部按 macOS |
+| macOS 的按键行为由 `KeyOptions.MacOS` 决定，不按编译目标 | 见“移植范围”。来源在 iOS 上只有 modifyOtherKeys 去掉 option 的那一处按 macOS 处理，其余按其他平台；Go 里 iOS 设了 `MacOS` 就全部按 macOS |
 | 没有 `KeyEvent.bindingHash`、`Key.imguiKey`、`Mods.keys`、修饰键别名 | 只给快捷键绑定和界面用 |
 | 鼠标“没有按钮”是零值 `ButtonNone`，`ButtonUnknown` 排在最后 | 来源用可空的按钮，未知按钮是 0。零值的事件与来源的默认事件相同 |
 | 鼠标位置换算时格子尺寸为 0 当作 1 像素，格子数、格子坐标夹到 65535 以内，像素坐标夹到 32 位以内，NaN 当作 0；UTF-8 格式的坐标落在代理区（第 55264 列起）时写 U+FFFD | 来源把浮点数直接转成整数，越界时调试构建崩溃；代理区编码失败走 `unreachable`。用例 `TestMouseClamp` |

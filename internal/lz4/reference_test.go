@@ -6,9 +6,9 @@ import (
 	"testing"
 )
 
-// The blocks that Compress makes are part of the snapshots, which terminal-rs
-// must make byte for byte too, so they must not change when Compress gets
-// faster. referenceCompress is the algorithm as it is described in the
+// The blocks that Compress makes are part of the snapshots, which other
+// implementations may make byte for byte too, so they must not change when
+// Compress gets faster. referenceCompress is the algorithm as it is described in the
 // package documentation, written plainly: a byte at a time, one function for
 // each part, and the output appended.
 func referenceCompress(input []byte) []byte {
