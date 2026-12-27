@@ -71,8 +71,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .local/libghostty-vt
-          key: libghostty-vt-${{ runner.os }}-${{ runner.arch }}-${{ env.GHOSTTY_COMMIT }}
+          key: libghostty-vt-baseline-${{ runner.os }}-${{ runner.arch }}-${{ env.GHOSTTY_COMMIT }}
 
+      # For the baseline CPU: the cache is also used on runners with an older one.
       - name: Build official libghostty-vt
         if: steps.cache-libvt.outputs.cache-hit != 'true'
         shell: bash
@@ -82,6 +83,7 @@ jobs:
             -Demit-lib-vt \
             -Dapp-runtime=none \
             -Doptimize=ReleaseFast \
+            -Dcpu=baseline \
             --prefix "$PWD/.local/libghostty-vt"
 
       - name: Run oracle differential tests
