@@ -338,6 +338,7 @@ Kitty 图片协议有四种传输方式。命令来自不可信的终端输出�
 | `SelectionGesture` 放在独立包 `internal/gesture`（类型 `gesture.Selection`）；没有 `deinit`，丢弃前调 `Reset` 释放跟踪的 pin；时间用 `time.Time` 零值代表无时间、`RepeatInterval` 用 `time.Duration`；`Press.Behaviors == nil` 代表默认行为；公开字段改为 `Count()`、`Dragged()`、`Autoscroll()` 方法；`validatedLeftClickPin` 未导出 | 避免 `terminal` 循环依赖；Go 用标准时间类型和值语义 |
 | 没有 `search.Thread`；`internal/search` 没有分配失败返回和公开的 `deinitListInvalid`，改用 `Close`（`Terminal.Close` 接受可为 `nil` 的终端）释放跟踪的 pin；ASCII 忽略大小写匹配与来源 `std.ascii.findIgnoreCase` 一致 | `Thread` 在来源的 `libghostty-vt` 构建中为 `void`，依赖应用事件循环；Go 无显式分配器，只折叠 ASCII 以保持字节与格子下标一一对应 |
 | `internal/render` 行内格子拆为不含指针的 `RawCells`、`Styles` 切片与按行复用的 `graphemeBuf`，不设 `ArenaAllocator`；`rebuildRoots` 对放置键排序后再构建根表 | Go 中避免每帧分配和 GC 扫描格子；排序消除 Go map 随机遍历顺序对 `ImagePlacementsGeneration` 的干扰 |
+| 没有宽度的字符（组合字符、变体选择符）加到前一格时标脏；覆盖行首的宽字符、清掉上一行的行尾占位时标脏上一行 | 来源没有标（`Terminal.print` 宽度为 0 的分支和 `printCell`）：两次写入之间画过一帧，增量渲染就看不到后一次的改动。来源的测试 `ignored VS16 doesn't mark dirty` 只看宽度，选择符其实存进了格子，`TestIgnoredVS16DoesnTMarkDirty` 的最后一步因此与来源相反。用例 `TestRenderStateSeesEveryChange` |
 | 引用计数超过 65535 时崩溃 | 来源的调试构建也崩溃，发布构建未定义 |
 
 ## 疑似来源缺陷

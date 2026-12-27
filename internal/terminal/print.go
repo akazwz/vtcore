@@ -941,6 +941,8 @@ func (t *Terminal) printZeroWidth(c uint32) error {
 		unicode.Lookup(prev.Codepoint()).GraphemeBreak() != unicode.ExtendedPictographic {
 		return nil
 	}
+	// The source does not mark the row.
+	s.CursorMarkDirty()
 	return s.AppendGrapheme(s.Cursor.X-left, c)
 }
 
@@ -1025,6 +1027,10 @@ func (t *Terminal) clearSpacerHead() {
 	if s.Cursor.Y > 0 && s.Cursor.X <= 1 {
 		if c := s.CursorCellEndOfPrev(); c.Wide() == page.SpacerHead {
 			c.SetWide(page.Narrow)
+			// Callers only mark the row of the cursor.
+			if prev, ok := s.Cursor.Pin.Up(1); ok {
+				prev.MarkDirty()
+			}
 		}
 	}
 }

@@ -60,7 +60,10 @@ func TestIgnoredVS16DoesnTMarkDirty(t *testing.T) {
 	expect(t, isDirty(tm, point.Screen.At(0, 0)))
 	tm.Screen().Pages.ClearDirty()
 	tm.put(0xFE0F)
-	expect(t, !isDirty(tm, point.Screen.At(0, 0)))
+	// The source expects that the row is not dirty. But only the width ignores
+	// the selector: the cell has it, and is drawn differently.
+	expectEq(t, tm.PlainString(), "\u2764\uFE0F")
+	expect(t, isDirty(tm, point.Screen.At(0, 0)))
 }
 
 // zig: terminal/Terminal.zig: Terminal: invalid VS16 doesn't mark dirty
