@@ -96,6 +96,9 @@ func decodeHistoryPage(r io.Reader, hdr RecordHeader, s *screen.Screen, opts His
 	if err := dec.init(r, hdr); err != nil {
 		return 0, err
 	}
+	if int(dec.header.Columns) != s.Pages.Cols() {
+		return 0, ErrPageColumns
+	}
 	alloc := s.Pages.AllocatePage(dec.capacity())
 	defer alloc.Release()
 

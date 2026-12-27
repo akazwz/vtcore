@@ -340,6 +340,10 @@ Kitty 图片协议有四种传输方式。命令来自不可信的终端输出�
 | `internal/render` 行内格子拆为不含指针的 `RawCells`、`Styles` 切片与按行复用的 `graphemeBuf`，不设 `ArenaAllocator`；`rebuildRoots` 对放置键排序后再构建根表 | Go 中避免每帧分配和 GC 扫描格子；排序消除 Go map 随机遍历顺序对 `ImagePlacementsGeneration` 的干扰 |
 | 没有宽度的字符（组合字符、变体选择符）加到前一格时标脏；覆盖行首的宽字符、清掉上一行的行尾占位时标脏上一行 | 来源没有标（`Terminal.print` 宽度为 0 的分支和 `printCell`）：两次写入之间画过一帧，增量渲染就看不到后一次的改动。来源的测试 `ignored VS16 doesn't mark dirty` 只看宽度，选择符其实存进了格子，`TestIgnoredVS16DoesnTMarkDirty` 的最后一步因此与来源相反。用例 `TestRenderStateSeesEveryChange` |
 | 根包的终端默认认为 shell 不会在改尺寸后重画提示符，完全重置后也是；程序用 `OSC 133;A;redraw=1` 说会重画才清掉提示符。`internal/terminal` 的默认值与来源相同（会重画） | 与来源的 C 接口相同（`c/terminal.zig` 的 `init`）：嵌入方不一定装了 shell 集成。来源的完全重置回到“会重画”，于是运行过 `reset` 之后改尺寸又会丢掉提示符；这里回到根包的默认值（`Terminal.DefaultShellRedraw`）。快照照存当前值，恢复时照用。用例 `TestResizeKeepsThePromptOfAPlainShell` |
+| 恢复整个终端时，屏幕和历史的页都要与终端同宽，否则返回 `ErrPageColumns` | 来源接受，渲染时断言失败（发布构建未定义）。终端自己产生的页总是同宽。只解一个屏幕（`decodeScreen`）与来源相同，仍接受。用例 `TestAPageOfOtherColumnsIsRefused` |
+| 恢复终端时，结束没有显示的那个屏幕上光标的超链接 | 切换屏幕总是先结束它，切回时断言没有；来源照快照恢复，改坏的快照切屏时断言失败。用例 `TestAHiddenScreenHasNoOpenHyperlink` |
+| 快照里只有一行的滚动区域（终端不止一行时）当作非法，恢复成整屏 | 控制码设不出这种区域，滚动依赖这一点；来源照收，光标在这一行换行时断言失败。用例 `TestARegionOfOneRowIsNotRestored` |
+| 解码声明大小超过 4 MiB 的页时，先读完负载，再按负载的长度限制字符串和字素的容量 | 来源按页头分配，最多 4 GiB，但只占地址空间；Go 里是实际申请的内存，几百字节的快照就能要几 GB。限制只影响声明得远超负载的页，内容不丢，之后不够时照常增加容量。用例 `TestAPageHeaderDoesNotClaimGigabytes`、`TestALargePageLosesNothing` |
 | 引用计数超过 65535 时崩溃 | 来源的调试构建也崩溃，发布构建未定义 |
 
 ## 疑似来源缺陷

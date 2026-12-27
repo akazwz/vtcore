@@ -566,7 +566,9 @@ func decodeTerminalHeader(r io.Reader) (TerminalHeader, error) {
 		return TerminalHeader{}, ErrInvalidScreenCount
 	}
 
-	if regTop > regBottom || regBottom >= rows {
+	// Programs cannot set a region of one row, and scrolling relies on that.
+	// The source keeps one.
+	if regTop > regBottom || regBottom >= rows || regTop == regBottom && rows > 1 {
 		regTop, regBottom = 0, rows-1
 	}
 	if regLeft > regRight || regRight >= cols {

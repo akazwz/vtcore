@@ -308,6 +308,13 @@ func (d *Decoder) Ready(opts DecodeOptions) (*Decoded, error) {
 		if routed[ds.Key] {
 			return nil, ErrDuplicateScreen
 		}
+		// A screen can have pages of other widths until it is resized, but what
+		// reads a terminal, such as a renderer, relies on one.
+		for n := ds.Screen.Pages.First(); n != nil; n = n.Next() {
+			if n.Cols() != tm.Cols {
+				return nil, ErrPageColumns
+			}
+		}
 		routed[ds.Key] = true
 		historyRows[ds.Key] = ds.HistoryRows
 		tm.Screens.Replace(ds.Key, ds.Screen)
@@ -324,6 +331,14 @@ func (d *Decoder) Ready(opts DecodeOptions) (*Decoded, error) {
 			if err != nil {
 				return nil, err
 			}
+		}
+	}
+
+	// Switching screens ends the hyperlink of the cursor and relies on that the
+	// other screen has none.
+	for _, key := range allScreenKeys {
+		if s := tm.Screens.Get(key); s != nil && key != tm.Screens.ActiveKey() {
+			s.EndHyperlink()
 		}
 	}
 

@@ -22,6 +22,9 @@ var (
 	// ErrPageTooLarge means a PAGE header's derived layout exceeds max_page_size (u32 max).
 	ErrPageTooLarge = errors.New("snapshot: page too large")
 
+	// ErrPageColumns means a page is not as wide as its terminal.
+	ErrPageColumns = errors.New("snapshot: page with other columns than the terminal")
+
 	// ErrInvalidDestinationCapacity means a caller-supplied Page does not match the PAGE header capacity.
 	ErrInvalidDestinationCapacity = errors.New("snapshot: invalid destination page capacity")
 )
@@ -33,6 +36,11 @@ const (
 	hyperlinkItemSize       = 48
 	maxHintedHyperlinkItems = math.MaxUint16 / hyperlinkItemSize
 	maxHintedHyperlinkCells = maxHintedHyperlinkItems * page.HyperlinkCellMultiplier
+
+	// eagerPageSize is the size of a page that is allocated because its header
+	// says so. A larger one has to be backed by its payload, see
+	// pageDecoder.limit.
+	eagerPageSize = 4 * 1024 * 1024
 
 	// maxStagedPagePayload caps one-shot staging of remaining PAGE bytes to 8 MiB.
 	maxStagedPagePayload = 8 * 1024 * 1024
@@ -101,8 +109,14 @@ func decodePageHeader(r io.Reader) (PageHeader, error) {
 }
 
 func (h PageHeader) pageCapacity() (page.Capacity, error) {
+	c, _, err := h.pageLayout()
+	return c, err
+}
+
+// pageLayout returns the capacity, and the size of a page with it.
+func (h PageHeader) pageLayout() (_ page.Capacity, size int, _ error) {
 	if h.Columns == 0 || h.Rows == 0 {
-		return page.Capacity{}, ErrInvalidDimensions
+		return page.Capacity{}, 0, ErrInvalidDimensions
 	}
 
 	hyperlinkItems := int(h.HyperlinkCapacityBytes) / hyperlinkItemSize
@@ -125,9 +139,9 @@ func (h PageHeader) pageCapacity() (page.Capacity, error) {
 
 	layout := page.NewLayout(cap)
 	if uint64(layout.TotalSize) > math.MaxUint32 {
-		return page.Capacity{}, ErrPageTooLarge
+		return page.Capacity{}, 0, ErrPageTooLarge
 	}
-	return cap, nil
+	return cap, layout.TotalSize, nil
 }
 
 func encodePage(p *page.Page, dst *recordWriter) error {
@@ -211,6 +225,10 @@ type pageDecoder struct {
 	header PageHeader
 	cap    page.Capacity
 
+	// body is the rest of the payload, if limit had to read it.
+	body    []byte
+	hasBody bool
+
 	// hasPrompt is set by decode, see pageHasSemanticPrompt.
 	hasPrompt bool
 }
@@ -224,12 +242,46 @@ func (d *pageDecoder) init(r io.Reader, hdr RecordHeader) error {
 	if err != nil {
 		return err
 	}
-	cap, err := h.pageCapacity()
+	cap, size, err := h.pageLayout()
 	if err != nil {
 		return err
 	}
 	d.header = h
 	d.cap = cap
+	if size > eagerPageSize {
+		return d.limit()
+	}
+	return nil
+}
+
+// limit prevents that a few bytes claim gigabytes. The header of a large page
+// is not trusted before its payload was read, and then the memory for strings
+// and graphemes is limited to what the payload can fill. The source allocates
+// what the header says, but as address space that it does not touch.
+func (d *pageDecoder) limit() error {
+	// The buffer grows with what is really there.
+	var b bytes.Buffer
+	if _, err := b.ReadFrom(d.rr.payloadReader()); err != nil {
+		return err
+	}
+	if d.rr.remaining != 0 {
+		return io.ErrUnexpectedEOF
+	}
+	d.body, d.hasBody = b.Bytes(), true
+
+	// The header of a row has 3 bytes.
+	n := uint64(len(d.body))
+	if uint64(d.header.Rows)*3 > n {
+		return io.ErrUnexpectedEOF
+	}
+
+	// Strings take whole chunks of 32 bytes, two for each link, and graphemes
+	// 16 bytes for at least 4 of the payload. Twice that leaves room for the
+	// ends of the bitmap's words that an allocation does not fit in.
+	const floor = eagerPageSize / 4
+	strings := 2 * (n + 64*uint64(d.header.HyperlinkCount))
+	d.cap.StringBytes = uint32(min(uint64(d.cap.StringBytes), max(floor, strings)))
+	d.cap.GraphemeBytes = uint32(min(uint64(d.cap.GraphemeBytes), max(floor, 8*n)))
 	return nil
 }
 
@@ -252,7 +304,17 @@ func (d *pageDecoder) decode(dst *page.Page) error {
 	}
 
 	remaining := d.rr.header.PayloadLen - pageHeaderLen
-	if remaining <= maxStagedPagePayload {
+	if d.hasBody {
+		sr := &memReader{d.body}
+		hasPrompt, err := decodePagePayloadBody(sr, dst, d.header)
+		if err != nil {
+			return err
+		}
+		if len(sr.b) != 0 {
+			return ErrPayloadNotExhausted
+		}
+		d.hasPrompt = hasPrompt
+	} else if remaining <= maxStagedPagePayload {
 		buf := stagedPool.Get().(*[]byte)
 		defer stagedPool.Put(buf)
 		if cap(*buf) < int(remaining) {
