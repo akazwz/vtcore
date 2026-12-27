@@ -1,6 +1,7 @@
 package vtcore
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 )
@@ -58,6 +59,94 @@ func TestResizeKeepsThePromptOfAPlainShell(t *testing.T) {
 		eq(t, tm.Resize(Size{Cols: 24, Rows: 4}), nil)
 		if kept := strings.Contains(tm.Text(All), "$ ls -la"); kept != c.kept {
 			t.Errorf("%s: kept %v, want %v: %q", c.name, kept, c.kept, tm.Text(All))
+		}
+	}
+}
+
+// promptKept is whether the prompt is still there after a resize.
+func promptKept(t *testing.T, tm *Terminal) bool {
+	t.Helper()
+	eq(t, tm.Resize(Size{Cols: 24, Rows: 4}), nil)
+	return strings.Contains(tm.Text(All), "$ ls -la")
+}
+
+// The option is for shells that do not say if they draw the prompt again.
+func TestShellRedrawsPrompt(t *testing.T) {
+	const prompt = "$ \x1b]133;B\x07ls -la"
+	for _, c := range []struct {
+		name, in string
+		off, on  bool // whether the prompt is kept
+	}{
+		{"not said", "\x1b]133;A;cl=line\x07", true, false},
+		{"redraw=0", "\x1b]133;A;redraw=0\x07", true, true},
+		{"redraw=1", "\x1b]133;A;redraw=1\x07", false, false},
+		// The last line of the prompt, which is all of it here.
+		{"redraw=last", "\x1b]133;A;redraw=last\x07", false, false},
+		{"redraw=0 before a reset", "\x1b]133;A;redraw=0\x07\x1bc\x1b]133;A\x07", true, false},
+		{"redraw=1 before a reset", "\x1b]133;A;redraw=1\x07\x1bc\x1b]133;A\x07", true, false},
+	} {
+		for _, on := range []bool{false, true} {
+			want := c.off
+			if on {
+				want = c.on
+			}
+			o := DefaultOptions(20, 4)
+			o.ShellRedrawsPrompt = on
+			tm, err := New(o)
+			eq(t, err, nil)
+			write(t, tm, c.in+prompt)
+			if kept := promptKept(t, tm); kept != want {
+				t.Errorf("%s, option %v: kept %v, want %v", c.name, on, kept, want)
+			}
+		}
+	}
+}
+
+// A restored terminal goes on with the value of the snapshot. The option is what
+// a full reset goes back to.
+func TestShellRedrawsPromptAfterASnapshot(t *testing.T) {
+	const prompt = "\x1b]133;A\x07$ \x1b]133;B\x07ls -la"
+	decoders := map[string]func([]byte, SnapshotDecodeOptions) (*Terminal, error){
+		"DecodeSnapshot": func(b []byte, o SnapshotDecodeOptions) (*Terminal, error) {
+			return DecodeSnapshot(bytes.NewReader(b), o)
+		},
+		"SnapshotDecoder": func(b []byte, o SnapshotDecodeOptions) (*Terminal, error) {
+			d := NewSnapshotDecoder(bytes.NewReader(b))
+			tm, err := d.Ready(o)
+			for p := (*SnapshotProgress)(nil); err == nil; {
+				if p, err = d.Next(tm); p == nil {
+					break
+				}
+			}
+			return tm, err
+		},
+	}
+	for name, decode := range decoders {
+		for _, before := range []bool{false, true} {
+			for _, after := range []bool{false, true} {
+				o := DefaultOptions(20, 4)
+				o.ShellRedrawsPrompt = before
+				tm, err := New(o)
+				eq(t, err, nil)
+				write(t, tm, prompt)
+				var b bytes.Buffer
+				eq(t, tm.EncodeSnapshot(&b), nil)
+
+				do := DefaultSnapshotDecodeOptions()
+				do.ShellRedrawsPrompt = after
+				for _, reset := range []bool{false, true} {
+					tm, err := decode(b.Bytes(), do)
+					eq(t, err, nil)
+					want := !before
+					if reset {
+						write(t, tm, "\x1bc"+prompt)
+						want = !after
+					}
+					if kept := promptKept(t, tm); kept != want {
+						t.Errorf("%s, option %v then %v, reset %v: kept %v, want %v", name, before, after, reset, kept, want)
+					}
+				}
+			}
 		}
 	}
 }

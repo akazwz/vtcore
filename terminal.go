@@ -97,6 +97,15 @@ type Options struct {
 	// choice (DECSCUSR) still wins. See [Cursor.Shape].
 	CursorShape CursorShape
 
+	// ShellRedrawsPrompt is whether a shell that marks its prompt (OSC 133;A)
+	// without saying if it draws it again after a resize is taken to do so, from
+	// the start and after a full reset. Then [Terminal.Resize] clears the prompt.
+	// Ghostty's application takes it so, and integrations written for it rely on
+	// that: without it they leave parts of the old prompt. With it, shells that do
+	// not draw the prompt again lose it. What the shell says (redraw=0, 1 or last)
+	// wins.
+	ShellRedrawsPrompt bool
+
 	// Events are called by the terminal.
 	Events Events
 }
@@ -224,8 +233,8 @@ func New(o Options) (*Terminal, error) {
 	if err != nil {
 		return nil, err
 	}
-	inner.Flags.ShellRedrawsPrompt = osc.RedrawFalse
 	t := wrapTerminal(inner, o)
+	inner.Flags.ShellRedrawsPrompt = inner.DefaultShellRedraw
 	if err := t.Resize(o.Size); err != nil {
 		return nil, err
 	}
@@ -245,8 +254,12 @@ func wrapTerminal(inner *terminal.Terminal, o Options) *Terminal {
 	}
 
 	// Shells need not have an integration that draws the prompt again after a
-	// resize, so it is only cleared if they ask for it (OSC 133;A;redraw=1).
+	// resize, so by default it is only cleared if they ask for it (OSC
+	// 133;A;redraw=1).
 	inner.DefaultShellRedraw = osc.RedrawFalse
+	if o.ShellRedrawsPrompt {
+		inner.DefaultShellRedraw = osc.RedrawTrue
+	}
 
 	t.handler.APC.Disabled[apc.Glyph] = !o.EnableGlyphs
 	e := &t.handler.Effects

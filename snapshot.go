@@ -50,6 +50,10 @@ type SnapshotDecodeOptions struct {
 	TerminfoName string
 	Attributes   *DeviceAttributes
 
+	// ShellRedrawsPrompt is as in [Options], but only from the next full reset
+	// on: until then the restored terminal goes on with what the snapshot has.
+	ShellRedrawsPrompt bool
+
 	// Events are attached to the restored terminal.
 	Events Events
 }
@@ -157,6 +161,7 @@ func finishDecodedSnapshot(d *snapshot.Decoded, opts SnapshotDecodeOptions) *Ter
 		Name:                 opts.Name,
 		TerminfoName:         opts.TerminfoName,
 		Attributes:           opts.Attributes,
+		ShellRedrawsPrompt:   opts.ShellRedrawsPrompt,
 		Events:               opts.Events,
 	})
 	for _, key := range [...]screen.Key{screen.Primary, screen.Alternate} {
