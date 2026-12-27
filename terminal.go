@@ -224,6 +224,7 @@ func New(o Options) (*Terminal, error) {
 	if err != nil {
 		return nil, err
 	}
+	inner.Flags.ShellRedrawsPrompt = osc.RedrawFalse
 	t := wrapTerminal(inner, o)
 	if err := t.Resize(o.Size); err != nil {
 		return nil, err
@@ -242,6 +243,10 @@ func wrapTerminal(inner *terminal.Terminal, o Options) *Terminal {
 			CellHeight: o.Size.CellHeight,
 		},
 	}
+
+	// Shells need not have an integration that draws the prompt again after a
+	// resize, so it is only cleared if they ask for it (OSC 133;A;redraw=1).
+	inner.DefaultShellRedraw = osc.RedrawFalse
 
 	t.handler.APC.Disabled[apc.Glyph] = !o.EnableGlyphs
 	e := &t.handler.Effects

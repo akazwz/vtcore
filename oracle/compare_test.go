@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"math/rand/v2"
+	"strings"
 	"testing"
 
 	"github.com/akazwz/vtcore"
@@ -240,6 +241,39 @@ func TestOracleResizeReflow(t *testing.T) {
 	for _, sz := range [][2]int{{12, 4}, {30, 8}, {8, 3}, {25, 6}, {20, 5}} {
 		p.resize(sz[0], sz[1])
 		p.assertEqual(fmt.Sprintf("resize_%dx%d", sz[0], sz[1]), true)
+	}
+}
+
+// The prompt stays when the terminal is resized, unless the shell says that it
+// draws it again. After a full reset the two differ, see exceptions.tsv.
+func TestOracleResizeWithPrompt(t *testing.T) {
+	const prompt = "out\r\n\x1b]133;A\x07$ \x1b]133;B\x07ls"
+	for name, in := range map[string]string{
+		"plain":   prompt,
+		"redraws": "out\r\n\x1b]133;A;redraw=1\x07$ \x1b]133;B\x07ls",
+		"reset":   "\x1bc\x1b]133;A;redraw=0\x07" + prompt,
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newPair(t, 20, 6)
+			p.write([]byte(in))
+			p.assertEqual("before", true)
+			p.resize(12, 6)
+			p.assertEqual("after", true)
+		})
+	}
+
+	p := newPair(t, 20, 6)
+	p.write([]byte("\x1bc" + prompt))
+	p.resize(12, 6)
+	official, err := p.cTerm.PlainText()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(official, "$ ls") {
+		t.Error("the official library keeps the prompt after a reset: remove the exception")
+	}
+	if got := p.goTerm.Text(vtcore.All); !strings.Contains(got, "$ ls") {
+		t.Errorf("the prompt is gone after a reset: %q", got)
 	}
 }
 

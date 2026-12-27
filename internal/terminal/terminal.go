@@ -95,6 +95,9 @@ type Terminal struct {
 	// DndLimits are used from the next command on.
 	DndLimits dnd.Limits
 
+	// DefaultShellRedraw is what a full reset sets Flags.ShellRedrawsPrompt to.
+	DefaultShellRedraw osc.Redraw
+
 	Flags Flags
 }
 

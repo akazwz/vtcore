@@ -186,6 +186,8 @@ func (t *Terminal) FullReset() {
 		Visible:        t.Flags.Visible,
 		KeepScrollback: t.Flags.KeepScrollback,
 		Checksum:       t.DefaultChecksum,
+
+		ShellRedrawsPrompt: t.DefaultShellRedraw,
 	}
 	t.Modes.Reset()
 	t.TabReset()

@@ -1,3 +1,4 @@
 # Intentional differences between vtcore and pinned libghostty-vt (5d1dc626f6e6ca98cf6187042837c4c6ca1996f9).
 # Format: case	field	reason
 xtversion	reply	根包 vtcore 对 XTVERSION 回答 "vtcore"，官方 libghostty-vt 回答 "libghostty"（docs/port.md 已登记）
+reset-prompt-resize	screen	完全重置（RIS）后，根包 vtcore 改尺寸时仍保留普通 shell 的提示符，官方 libghostty-vt 会清掉（docs/port.md 已登记）
