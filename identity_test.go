@@ -121,6 +121,8 @@ func TestTerminfoCompiles(t *testing.T) {
 	}
 	b, err := exec.Command(infocmp, "-x", "-A", dir, "xterm-ghostty").Output()
 	eq(t, err, nil)
+	// Newer versions of ncurses print large numbers as hexadecimal.
+	b = bytes.Replace(b, []byte("colors#0x100"), []byte("colors#256"), 1)
 	for _, cap := range []string{"Smulx=", "colors#256", "Sync=", "Setulc=", "kxIN="} {
 		if !strings.Contains(string(b), cap) {
 			t.Errorf("infocmp: no %q in %s", cap, b)
