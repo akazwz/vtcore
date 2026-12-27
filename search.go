@@ -79,10 +79,14 @@ func (s *Search) Tick() bool {
 // Run drives Feed and Tick synchronously until the search reaches
 // [SearchComplete].
 func (s *Search) Run(t *Terminal) {
+	// The terminal does not change until this returns, so the active area is
+	// searched once and not again for each page of the scrollback.
+	activeDirty := true
 	for s.inner.Status() != search.StatusComplete {
 		switch s.inner.Status() {
 		case search.StatusFeedRequired:
-			s.inner.Feed(t.terminal, true)
+			s.inner.Feed(t.terminal, activeDirty)
+			activeDirty = false
 		case search.StatusRunning:
 			s.inner.Tick()
 		}

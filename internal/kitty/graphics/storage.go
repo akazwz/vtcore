@@ -676,8 +676,6 @@ func satAdd(a uint64, b uint32) uint64 {
 // ID except, if it is not 0. It reports whether it could. Images that are
 // transient or have no placements are removed first, and then the oldest.
 func (s *Storage) evict(l *pagelist.List, req int, except uint32) bool {
-	assert(req <= s.limit)
-
 	before := len(s.images)
 	defer func() {
 		if len(s.images) != before {

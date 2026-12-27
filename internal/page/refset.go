@@ -238,9 +238,12 @@ func (s *Set[T, ID, C]) addWithID(v T, id ID, ctx C) (ID, error) {
 	return s.add(v, ctx)
 }
 
+// addRef adds references. A count that reaches the maximum stays there: very
+// wide pages have more cells than it can count. The item then lives as long as
+// its page.
 func (s *Set[T, ID, C]) addRef(id ID, n uint16) {
-	assert(s.items[id].ref <= math.MaxUint16-n)
-	s.items[id].ref += n
+	item := &s.items[id]
+	item.ref += min(n, math.MaxUint16-item.ref)
 }
 
 // Use takes a reference. The item must be alive.
@@ -269,6 +272,10 @@ func (s *Set[T, ID, C]) ReleaseMultiple(id ID, n uint16) {
 	assert(id > 0)
 	assert(n > 0)
 	item := &s.items[id]
+	if item.ref == math.MaxUint16 {
+		// It is not known how many there are, see addRef.
+		return
+	}
 	assert(item.ref >= n)
 	item.ref -= n
 	if item.ref == 0 {
@@ -276,7 +283,8 @@ func (s *Set[T, ID, C]) ReleaseMultiple(id ID, n uint16) {
 	}
 }
 
-// RefCount returns the number of references.
+// RefCount returns the number of references. The highest number means at least
+// that many.
 func (s *Set[T, ID, C]) RefCount(id ID) uint16 {
 	assert(id > 0)
 	return s.items[id].ref

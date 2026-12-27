@@ -340,10 +340,12 @@ func (s *RenderState) ImagePlacements() iter.Seq[RenderImagePlacement] {
 	}
 }
 
-// UpdateSearchHighlights attaches the viewport matches cached in search to the
-// captured rows under the given tag without touching terminal memory.
+// UpdateSearchHighlights makes the highlights with the given tag the viewport
+// matches cached in search, without touching terminal memory. A nil search
+// removes them.
 func (s *RenderState) UpdateSearchHighlights(tag uint8, search *Search) {
 	if search == nil {
+		s.inner.UpdateHighlightsFlattened(tag, nil)
 		return
 	}
 	s.inner.UpdateHighlightsFlattened(tag, search.inner.ViewportMatches())

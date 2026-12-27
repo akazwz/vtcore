@@ -8,6 +8,7 @@
 package render
 
 import (
+	"slices"
 	"unicode/utf8"
 
 	"github.com/akazwz/vtcore/internal/color"
@@ -560,17 +561,16 @@ func runsEql(a, b []StyleRun) bool {
 	return true
 }
 
-// UpdateHighlightsFlattened appends highlights from flattened ranges matching
-// captured rows without touching terminal memory.
+// UpdateHighlightsFlattened makes the highlights with a tag those of flattened
+// ranges matching captured rows without touching terminal memory. Rows whose
+// highlights stay the same are not marked dirty.
 func (s *State) UpdateHighlightsFlattened(tag uint8, hls []pagelist.FlatHighlight) {
-	if len(hls) == 0 {
-		return
-	}
-
 	anyDirty := false
+	var new []Highlight
 	rng := s.RowDataRange()
 	for idx := rng.Start; idx < rng.End; idx++ {
 		r := &s.RowData[idx]
+		new = new[:0]
 		for _, hl := range hls {
 			lastChunk := len(hl.Chunks) - 1
 			for i, c := range hl.Chunks {
@@ -589,14 +589,27 @@ func (s *State) UpdateHighlightsFlattened(tag uint8, hls []pagelist.FlatHighligh
 				if i == lastChunk && r.Pin.Y == hl.Chunks[lastChunk].End-1 {
 					endX = hl.BottomX
 				}
-				r.Highlights = append(r.Highlights, Highlight{
+				new = append(new, Highlight{
 					Tag:   tag,
 					Range: [2]int{startX, endX},
 				})
-				r.Dirty = true
-				anyDirty = true
 			}
 		}
+		// They are in the order of the tags.
+		start := 0
+		for start < len(r.Highlights) && r.Highlights[start].Tag < tag {
+			start++
+		}
+		end := start
+		for end < len(r.Highlights) && r.Highlights[end].Tag == tag {
+			end++
+		}
+		if slices.Equal(r.Highlights[start:end], new) {
+			continue
+		}
+		r.Highlights = slices.Replace(r.Highlights, start, end, new...)
+		r.Dirty = true
+		anyDirty = true
 	}
 
 	if anyDirty && s.Dirty == DirtyFalse {

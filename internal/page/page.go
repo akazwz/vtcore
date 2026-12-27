@@ -297,12 +297,12 @@ func (p *Page) VerifyIntegrity() error {
 		return ErrInvalidGraphemeCount
 	}
 	for id, n := range stylesSeen {
-		if int(p.Styles.RefCount(id)) < n {
+		if int(p.Styles.RefCount(id)) < min(n, math.MaxUint16) {
 			return ErrMismatchedStyleRef
 		}
 	}
 	for id, n := range hyperlinksSeen {
-		if int(p.Hyperlinks.RefCount(id)) < n {
+		if int(p.Hyperlinks.RefCount(id)) < min(n, math.MaxUint16) {
 			return ErrMismatchedHyperlinkRef
 		}
 	}

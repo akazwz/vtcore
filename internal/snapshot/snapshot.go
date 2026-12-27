@@ -218,7 +218,7 @@ type Decoder struct {
 	source io.Reader
 	state  decoderState
 
-	generations      map[screen.Key]uint
+	restored         map[screen.Key]*screen.Screen
 	kittyGenerations map[screen.Key]uint64
 	routed           [2]bool
 	pending          int
@@ -355,7 +355,7 @@ func (d *Decoder) Ready(opts DecodeOptions) (*Decoded, error) {
 		return nil, err
 	}
 
-	generations := make(map[screen.Key]uint, screenCount)
+	restored := make(map[screen.Key]*screen.Screen, screenCount)
 	kittyGens := make(map[screen.Key]uint64, screenCount)
 	var kittyCounts [2]KittyCounts
 	for _, key := range allScreenKeys {
@@ -363,12 +363,12 @@ func (d *Decoder) Ready(opts DecodeOptions) (*Decoded, error) {
 		if s == nil {
 			continue
 		}
-		generations[key] = tm.Screens.Generation(key)
+		restored[key] = s
 		kittyGens[key] = s.KittyImages.Generation()
 		kittyCounts[key] = kittyCountsFromStorage(s.KittyImages)
 	}
 
-	d.generations = generations
+	d.restored = restored
 	d.kittyGenerations = kittyGens
 	d.routed = [2]bool{}
 	d.pending = screenCount
@@ -437,7 +437,7 @@ func (d *Decoder) Next(tm *terminal.Terminal) (*Progress, error) {
 				return nil, err
 			}
 			if page.SlowChecks {
-				for key := range d.generations {
+				for key := range d.restored {
 					if s := tm.Screens.Get(key); s != nil {
 						s.Pages.AssertIntegrity()
 						s.AssertIntegrity()
@@ -455,7 +455,7 @@ func (d *Decoder) Next(tm *terminal.Terminal) (*Progress, error) {
 			return nil, err
 		}
 		key := manifest.header.Key
-		if _, declared := d.generations[key]; !declared {
+		if _, declared := d.restored[key]; !declared {
 			return nil, ErrUnexpectedHistoryKey
 		}
 		if d.routed[key] {
@@ -486,11 +486,7 @@ func (d *Decoder) takeHeader() (RecordHeader, error) {
 
 func (d *Decoder) restoredScreen(tm *terminal.Terminal, key screen.Key) *screen.Screen {
 	s := tm.Screens.Get(key)
-	if s == nil {
-		return nil
-	}
-	gen, ok := d.generations[key]
-	if !ok || tm.Screens.Generation(key) != gen {
+	if s == nil || s != d.restored[key] {
 		return nil
 	}
 	return s
@@ -502,8 +498,8 @@ func (d *Decoder) nextPayload(tm *terminal.Terminal, hdr RecordHeader) (*Progres
 
 // payload applies the payload record of hdr, read from r.
 func (d *Decoder) payload(tm *terminal.Terminal, r io.Reader, hdr RecordHeader) (*Progress, error) {
-	targets := make(map[screen.Key]kittyPayloadTarget, len(d.generations))
-	for key := range d.generations {
+	targets := make(map[screen.Key]kittyPayloadTarget, len(d.restored))
+	for key := range d.restored {
 		if t, ok := d.payloadTarget(tm, key); ok {
 			targets[key] = t
 		}
@@ -512,7 +508,7 @@ func (d *Decoder) payload(tm *terminal.Terminal, r io.Reader, hdr RecordHeader) 
 	if err != nil {
 		return nil, err
 	}
-	if _, declared := d.generations[res.key]; !declared {
+	if _, declared := d.restored[res.key]; !declared {
 		return nil, ErrUnexpectedKittyKey
 	}
 	return &Progress{

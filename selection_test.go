@@ -128,3 +128,48 @@ func TestSelectionGestureDoubleClickAndDrag(t *testing.T) {
 	}
 	g.Release(tm, &p2)
 }
+
+// A press on one terminal is not one on another, whose pages it does not know.
+func TestSelectionGestureOnAnotherTerminal(t *testing.T) {
+	now := time.Now()
+	press := func(g *vtcore.SelectionGesture, tm *vtcore.Terminal) bool {
+		return g.Press(tm, vtcore.GesturePress{
+			Time: now, Point: vtcore.Point{Area: vtcore.Active, X: 1, Y: 1}, X: 15, Y: 15,
+			MaxDistance: 10, RepeatInterval: time.Second, WordBoundaries: []rune{' '},
+		})
+	}
+	drag := func(g *vtcore.SelectionGesture, tm *vtcore.Terminal) bool {
+		return g.Drag(tm, vtcore.GestureDrag{
+			Point: vtcore.Point{Area: vtcore.Active, X: 9, Y: 1}, X: 95, Y: 15,
+			Geometry: vtcore.GestureGeometry{Columns: 20, CellWidth: 10, Height: 50},
+		})
+	}
+	newTerm := func() *vtcore.Terminal {
+		tm, err := vtcore.New(vtcore.DefaultOptions(20, 5))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = tm.Write([]byte("hello\r\nworld"))
+		return tm
+	}
+	a, b := newTerm(), newTerm()
+	var g vtcore.SelectionGesture
+
+	press(&g, a)
+	if drag(&g, b) {
+		t.Error("dragged on another terminal")
+	}
+	g.Release(b, &vtcore.Point{Area: vtcore.Active, X: 1, Y: 1})
+	if !g.Dragged() {
+		t.Error("a click on another terminal")
+	}
+
+	press(&g, a)
+	if press(&g, b) || g.Count() != 1 {
+		t.Errorf("the clicks went on: %d", g.Count())
+	}
+	if !drag(&g, b) {
+		t.Error("no selection of a drag")
+	}
+	g.Reset(b)
+}

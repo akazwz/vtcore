@@ -899,7 +899,7 @@ func decodeKittyStorage(r io.Reader, hdr RecordHeader, key screen.Key, s *screen
 	}
 
 	if loadingPresent != 0 {
-		if err := decodeKittyLoading(pr, hdr.PayloadLen, s.KittyImages); err != nil {
+		if err := decodeKittyLoading(pr, s.KittyImages); err != nil {
 			return err
 		}
 	}
@@ -1061,7 +1061,7 @@ func (d *decodedKittyImage) restore(s *screen.Screen) {
 	if d.anim != nil {
 		frameBytes = d.anim.FrameBytes()
 	}
-	if baseLen+frameBytes > st.Limit() {
+	if baseLen > st.Limit() || frameBytes > st.Limit()-baseLen {
 		return
 	}
 	if _, err := st.AddPendingImage(s.Pages, d.image); err != nil {
@@ -1255,7 +1255,7 @@ func (d decodedKittyPlacement) restore(
 	}
 }
 
-func decodeKittyLoading(r io.Reader, payloadLen uint32, st *graphics.Storage) error {
+func decodeKittyLoading(r io.Reader, st *graphics.Storage) error {
 	id, err := readU32(r)
 	if err != nil {
 		return err
@@ -1451,11 +1451,8 @@ func decodeKittyLoading(r io.Reader, payloadLen uint32, st *graphics.Storage) er
 	if err != nil {
 		return err
 	}
-	if dataLen > payloadLen {
-		return io.ErrUnexpectedEOF
-	}
-	data := make([]byte, dataLen)
-	if err := readFull(r, data); err != nil {
+	data, err := readSizedBytes(r, dataLen)
+	if err != nil {
 		return err
 	}
 

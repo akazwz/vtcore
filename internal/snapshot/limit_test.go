@@ -2,6 +2,7 @@ package snapshot
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/akazwz/vtcore/internal/kitty/graphics"
 	"github.com/akazwz/vtcore/internal/page"
 	"github.com/akazwz/vtcore/internal/screen"
 	"github.com/akazwz/vtcore/internal/terminal"
@@ -220,5 +222,72 @@ func TestARegionOfOneRowIsNotRestored(t *testing.T) {
 	}
 	for range 6 {
 		d.Terminal.Linefeed()
+	}
+}
+
+// The references of a style are counted to 65535. A page with more cells of it
+// is restored, and the style stays when the cells go.
+func TestAPageHasMoreCellsOfAStyleThanAreCounted(t *testing.T) {
+	const cols, rows = 1000, 70
+	src := page.New(page.NewCapacity(cols, rows))
+	src.Size = page.Size{Cols: cols, Rows: rows}
+	bold := page.Style{Flags: page.Bold}
+	id, err := src.Styles.Add(bold)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for y := range rows {
+		row := src.Row(y)
+		for x := range cols {
+			c := page.NewCell('a')
+			c.SetStyleID(id)
+			src.Cells(row)[x] = c
+		}
+		row.SetStyled(true)
+		src.Styles.UseMultiple(id, cols)
+	}
+	got, err := readPageRecord(pageRecord(t, src, func(*PageHeader) {}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := got.VerifyIntegrity(); err != nil {
+		t.Fatal(err)
+	}
+	var a, z bytes.Buffer
+	if err := errors.Join(encodePagePayload(src, &a), encodePagePayload(got, &z)); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(a.Bytes(), z.Bytes()) {
+		t.Error("the restored page differs")
+	}
+	for id = range got.Styles.All {
+		break
+	}
+	for y := range rows {
+		got.ClearCells(got.Row(y), 0, cols, 0)
+	}
+	if err := got.VerifyIntegrity(); err != nil {
+		t.Fatal(err)
+	}
+	if s := *got.Styles.Get(id); s != bold {
+		t.Errorf("style = %+v", s)
+	}
+}
+
+// The pixels that an image being loaded says it has are not allocated before
+// they are there.
+func TestAnUnfinishedImageDoesNotClaimGigabytes(t *testing.T) {
+	b := make([]byte, 38, 142) // no display and no frame
+	b = binary.LittleEndian.AppendUint32(b, 0xF0000000)
+	b = append(b, make([]byte, 100)...)
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	err := decodeKittyLoading(bytes.NewReader(b), graphics.NewStorage())
+	runtime.ReadMemStats(&after)
+	if !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Errorf("got %v", err)
+	}
+	if n := after.TotalAlloc - before.TotalAlloc; n > 1<<20 {
+		t.Errorf("allocated %d MiB", n>>20)
 	}
 }

@@ -38,10 +38,9 @@ import (
 //
 // It is not safe for concurrent use, also not with changes of the terminal.
 type Selection struct {
-	// The tracked pin of the press, and the screen and its generation.
-	pin        *pagelist.Pin
-	screen     screen.Key
-	generation uint
+	// The tracked pin of the press, and the screen that it is on.
+	pin    *pagelist.Pin
+	screen *screen.Screen
 
 	count    int       // clicks: 0 to 3
 	time     time.Time // of the last press, zero if not known
@@ -110,10 +109,10 @@ func (g *Selection) Reset(t *terminal.Terminal) {
 }
 
 // clickPin is the pin of the press if it belongs to the active screen as it
-// was then: not another screen, nor a screen removed since.
+// was then: not another screen, also not one of another terminal, nor a screen
+// removed since.
 func (g *Selection) clickPin(s *screen.Set) *pagelist.Pin {
-	if g.pin == nil || g.screen != s.ActiveKey() || s.Generation(g.screen) != g.generation ||
-		s.Get(g.screen) == nil {
+	if g.pin == nil || g.screen != s.Active() {
 		return nil
 	}
 	return g.pin
@@ -337,8 +336,7 @@ func (g *Selection) pressInitial(t *terminal.Terminal, p Press) {
 	assert(g.pin == nil)
 	s := t.Screens
 	g.pin = s.Active().Pages.TrackPin(p.Pin)
-	g.screen = s.ActiveKey()
-	g.generation = s.Generation(g.screen)
+	g.screen = s.Active()
 	g.count = 1
 	g.behavior = p.behaviors()[0]
 	g.x, g.y = p.X, p.Y
@@ -354,7 +352,7 @@ func (g *Selection) pressRepeat(t *terminal.Terminal, p Press) bool {
 	// Too late, too far, or on another screen or a new one.
 	if p.Time.IsZero() || g.time.IsZero() || p.Time.Before(g.time) || p.Time.Sub(g.time) > p.RepeatInterval ||
 		distance(p.X-g.x, p.Y-g.y) > p.MaxDistance ||
-		g.screen != s.ActiveKey() || s.Generation(g.screen) != g.generation {
+		g.screen != s.Active() {
 		g.count = 0
 		g.behavior = Cell
 		g.untrackPin(t)
@@ -555,17 +553,14 @@ func dragSelectionOutput(s *screen.Screen, click, drag pagelist.Pin) (screen.Sel
 }
 
 func (g *Selection) untrackPin(t *terminal.Terminal) {
-	pin := g.pin
+	pin, sc := g.pin, g.screen
 	if pin == nil {
 		return
 	}
-	g.pin = nil
-	// A new generation or no screen: the pin is already gone.
-	s := t.Screens
-	if s.Generation(g.screen) != g.generation {
-		return
-	}
-	if sc := s.Get(g.screen); sc != nil {
+	g.pin, g.screen = nil, nil
+	// The pin of a screen that was removed is already gone, and one of another
+	// terminal is not for this one to untrack.
+	if sc == t.Screens.Get(screen.Primary) || sc == t.Screens.Get(screen.Alternate) {
 		sc.Pages.UntrackPin(pin)
 	}
 }

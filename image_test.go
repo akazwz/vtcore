@@ -331,3 +331,28 @@ func TestAPackedSnapshotRestoresTheSame(t *testing.T) {
 		t.Fatal("a payload that went wrong packed")
 	}
 }
+
+// Composing makes the pixels of an image RGBA, which can take more than the
+// limit. Another image then removes it, however far above the limit it is.
+func TestAnImageThatGrowsLeavesRoomForOthers(t *testing.T) {
+	o := vtcore.DefaultOptions(20, 5)
+	o.KittyImageLimit = 3000
+	tm, err := vtcore.New(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pixels := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{7}, 30*30*3))
+	_, _ = tm.Write([]byte("\x1b_Ga=t,f=24,s=30,v=30,i=1;" + pixels + "\x1b\\"))
+	_, _ = tm.Write([]byte("\x1b_Ga=c,i=1,r=1,c=1,x=0,y=0,X=5,Y=5,w=1,h=1\x1b\\"))
+	if img, ok := tm.Image(1); !ok || len(img.Data) != 30*30*4 {
+		t.Fatalf("image 1: %v, %d bytes", ok, len(img.Data))
+	}
+	_, _ = tm.Write([]byte("\x1b_Ga=t,f=24,s=30,v=30,i=2;" + pixels + "\x1b\\"))
+	var ids []uint32
+	for i := range tm.Images() {
+		ids = append(ids, i.ID)
+	}
+	if len(ids) != 1 || ids[0] != 2 {
+		t.Fatalf("images = %v, want [2]", ids)
+	}
+}

@@ -344,7 +344,11 @@ Kitty 图片协议有四种传输方式。命令来自不可信的终端输出�
 | 恢复终端时，结束没有显示的那个屏幕上光标的超链接 | 切换屏幕总是先结束它，切回时断言没有；来源照快照恢复，改坏的快照切屏时断言失败。用例 `TestAHiddenScreenHasNoOpenHyperlink` |
 | 快照里只有一行的滚动区域（终端不止一行时）当作非法，恢复成整屏 | 控制码设不出这种区域，滚动依赖这一点；来源照收，光标在这一行换行时断言失败。用例 `TestARegionOfOneRowIsNotRestored` |
 | 解码声明大小超过 4 MiB 的页时，先读完负载，再按负载的长度限制字符串和字素的容量 | 来源按页头分配，最多 4 GiB，但只占地址空间；Go 里是实际申请的内存，几百字节的快照就能要几 GB。限制只影响声明得远超负载的页，内容不丢，之后不够时照常增加容量。用例 `TestAPageHeaderDoesNotClaimGigabytes`、`TestALargePageLosesNothing` |
-| 引用计数超过 65535 时崩溃 | 来源的调试构建也崩溃，发布构建未定义 |
+| 引用计数加到 65535 就停住，以后加减都不变，这一项留到页被重建 | 来源的调试构建崩溃，发布构建未定义。快照可以声明格子多于 65535 的页，全用同一样式就会加满。用例 `TestSetRefOverflow`、`TestAPageHasMoreCellsOfAStyleThanAreCounted` |
+| 为图片腾地方时，要腾的字节可以超过上限 | 来源断言不超过（`evictImageExcept`）；重传一张图片使它变大时，还差的字节加上别的图片可以超过，程序的输出就能触发。能腾多少腾多少，放不下照常报错。用例 `TestAnImageThatGrowsLeavesRoomForOthers` |
+| 快照里没传完的图片，像素读到多少分配多少 | 来源照声明的长度先分配，只查它不超过记录头里的长度，而那也是快照写的：42 字节的记录能要 3840 MiB。用例 `TestAnUnfinishedImageDoesNotClaimGigabytes` |
+| 选择手势记住按下时的屏幕本身，不是屏幕的代数 | 来源用键和代数认屏幕，两个终端的会相同：同一个手势先后用在两个终端上，就拿一个终端的 pin 去读另一个。用例 `TestSelectionGestureOnAnotherTerminal` |
+| 更新搜索高亮是把同一标签的整体替换，没有变化的行不标脏；根包传空的搜索就去掉 | 来源只追加，没有重新生成的行上每帧多一份，也没有去掉的办法（`updateHighlightsFlattened`）。用例 `TestSearchHighlightsAreReplaced` |
 
 ## 疑似来源缺陷
 

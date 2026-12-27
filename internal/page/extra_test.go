@@ -500,15 +500,29 @@ func TestSetOrder(t *testing.T) {
 	slicesEq(t, s.table[:4], a, d, b, c)
 }
 
-// References do not wrap.
+// A count does not wrap: it stays at the maximum, and the item with it. Below
+// it, all references can be dropped.
 func TestSetRefOverflow(t *testing.T) {
+	full := newStyleSet(16)
+	id := must[StyleID](t)(full.Add(Style{Flags: Bold}))
+	full.UseMultiple(id, math.MaxUint16-2)
+	for range 2 {
+		full.Use(id)
+		eq(t, full.RefCount(id), math.MaxUint16)
+		eq(t, must[StyleID](t)(full.Add(Style{Flags: Bold})), id)
+		must[StyleID](t)(full.AddWithID(Style{Flags: Bold}, id))
+		full.UseMultiple(id, math.MaxUint16)
+		full.ReleaseMultiple(id, math.MaxUint16)
+		full.Release(id)
+	}
+	eq(t, full.RefCount(id), math.MaxUint16)
+	eq(t, full.Count(), 1)
+	eq(t, *full.Get(id), Style{Flags: Bold})
+
 	s := newStyleSet(16)
-	id := must[StyleID](t)(s.Add(Style{Flags: Bold}))
-	s.UseMultiple(id, math.MaxUint16-1)
-	panics(t, func() { s.Use(id) })
-	panics(t, func() { s.Add(Style{Flags: Bold}) })
-	panics(t, func() { s.AddWithID(Style{Flags: Bold}, id) })
-	s.ReleaseMultiple(id, math.MaxUint16)
+	id = must[StyleID](t)(s.Add(Style{Flags: Bold}))
+	s.UseMultiple(id, math.MaxUint16-2)
+	s.ReleaseMultiple(id, math.MaxUint16-1)
 	eq(t, s.Count(), 0)
 	panics(t, func() { s.Release(id) })
 	panics(t, func() { s.Use(id) })

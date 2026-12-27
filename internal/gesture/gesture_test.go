@@ -1028,8 +1028,8 @@ func TestScreenSwitchResetsClickCount(t *testing.T) {
 	if g.Count() != 1 {
 		t.Fatalf("count = %d, want 1", g.Count())
 	}
-	if g.screen != screen.Alternate {
-		t.Fatalf("screen = %v, want Alternate", g.screen)
+	if g.screen != tm.Screens.Get(screen.Alternate) {
+		t.Fatal("the press is not on the alternate screen")
 	}
 	if got := len(tm.Screens.Get(screen.Primary).Pages.TrackedPins()); got != primaryTracked {
 		t.Fatalf("primary tracked pins = %d, want %d", got, primaryTracked)
@@ -1053,7 +1053,7 @@ func TestRemovedScreenResetsWithoutUntrackingStalePin(t *testing.T) {
 	if g.Count() != 1 {
 		t.Fatalf("count = %d, want 1", g.Count())
 	}
-	if g.screen != screen.Primary {
+	if g.screen != tm.Screens.Get(screen.Primary) {
 		t.Fatalf("screen = %v, want Primary", g.screen)
 	}
 }
