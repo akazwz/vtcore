@@ -762,6 +762,11 @@ func (h *Handler) UnknownOSC(u osc.Unknown) {
 func (h *Handler) Text(b []byte) int {
 	t := h.Terminal
 	i := 0
+	if b[0] >= 0x80 {
+		if i = t.printLines(b); i == 0 {
+			return 0
+		}
+	}
 	for i < len(b) {
 		c := b[i]
 		if c >= 0x20 {
@@ -785,7 +790,7 @@ func (h *Handler) Text(b []byte) int {
 		case '\r':
 			t.CarriageReturn()
 			// More lines often follow one that ends with CR LF.
-			if i+2 < len(b) && b[i+1] == '\n' && b[i+2]-0x20 < 0x60 {
+			if i+2 < len(b) && b[i+1] == '\n' && b[i+2] >= 0x20 {
 				t.Linefeed()
 				i++
 				i += t.printLines(b[i+1:])

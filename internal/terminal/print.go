@@ -174,11 +174,12 @@ func (t *Terminal) printNarrow(b []byte) (printed int, ok bool) {
 	return printed, true
 }
 
-// printLines prints lines of ASCII that end with CR LF, from the start of the
-// last row of the screen, and returns how many bytes that were. It stops at what
-// is not such a line, where the cursor can be in any column, and at what needs
-// more than writing to a new row. The state that no line changes is only checked
-// once: to do it for each line takes longer than to write a short one.
+// printLines prints lines that end with CR LF and have only ASCII and characters
+// of plainWide, from the start of the last row of the screen. It returns how
+// many bytes that were. It stops at what is not such a line, where the cursor
+// can be in any column, and at what needs more than writing to a new row. The
+// state that no line changes is only checked once: to do it for each line takes
+// longer than to write a short one.
 func (t *Terminal) printLines(b []byte) int {
 	s := t.Screen()
 	c := &s.Cursor
@@ -195,11 +196,12 @@ func (t *Terminal) printLines(b []byte) int {
 	}
 
 	done := 0
+	last := t.PreviousChar
 	for {
 		pg := c.Page()
 		row := pg.Row(c.Pin.Y)
 		if !row.Blank() {
-			return done
+			break
 		}
 		// The style has another number in another page.
 		style := c.StyleID
@@ -209,16 +211,27 @@ func (t *Terminal) printLines(b []byte) int {
 		template.SetSemanticContent(c.SemanticContent)
 		cells := pg.Cells(row)
 		n := storeLine(cells, b[done:], template)
+		end := done + n
+		if n > 0 {
+			last = uint32(b[end-1])
+		}
+		if end < len(b) && b[end] >= 0x80 {
+			k, m, cp := storeText(cells[n:], b[end:], template)
+			if m > 0 {
+				n += k
+				end += m
+				last = cp
+			}
+		}
 		if n == 0 {
-			return done
+			break
 		}
 		row.MarkWritten()
 		if style != 0 {
 			pg.Styles.UseMultiple(style, uint16(n))
 			row.SetStyled(true)
 		}
-		done += n
-		t.PreviousChar = uint32(b[done-1])
+		done = end
 
 		if n == len(cells) || len(b)-done < 2 || b[done] != '\r' || b[done+1] != '\n' {
 			// Not the end of the line, or a row that is full.
@@ -228,13 +241,55 @@ func (t *Terminal) printLines(b []byte) int {
 			}
 			c.X, c.Pin.X = n, n
 			s.AssertIntegrity()
-			return done
+			break
 		}
 		done += 2
 		// The cursor did not leave the first column.
 		if !s.ScrollLastRow() {
 			t.Index()
 		}
+	}
+	t.PreviousChar = last
+	return done
+}
+
+// storeText writes characters at the start of b, as many as fit: ASCII from 0x20
+// and those of plainWide. It returns the number of cells and of bytes, and the
+// last character.
+func storeText(cells []page.Cell, b []byte, template page.Cell) (k, n int, last uint32) {
+	wide, tail := template, template
+	wide.SetWide(page.WideChar)
+	tail.SetWide(page.SpacerTail)
+	for {
+		start := n
+		for len(b)-n >= 4 && len(cells)-k >= 2 {
+			x := binary.LittleEndian.Uint32(b[n:])
+			if x&0xC0C0F0 != 0x8080E0 {
+				break
+			}
+			// None of plainWide begins with E0 or ED, whose second byte has
+			// another range.
+			cp := x&0x0F<<12 | x>>8&0x3F<<6 | x>>16&0x3F
+			if !plainWide(cp) {
+				break
+			}
+			c := cells[k : k+2 : k+2]
+			c[0] = wide | page.NewCell(cp)
+			c[1] = tail
+			k += 2
+			n += 3
+			last = cp
+		}
+		if n == start || n == len(b) || b[n] >= 0x80 {
+			return k, n, last
+		}
+		m := storeLine(cells[k:], b[n:], template)
+		if m == 0 {
+			return k, n, last
+		}
+		k += m
+		n += m
+		last = uint32(b[n-1])
 	}
 }
 

@@ -174,8 +174,10 @@ type TextHandler interface {
 
 	// Text handles bytes up to the first ESC or byte above 0x7F, and returns
 	// how many. It must be the same as PrintASCII for each run of bytes from
-	// 0x20, and [ExecuteC0] for each of the others. The first byte is one that
-	// it handles.
+	// 0x20, and [ExecuteC0] for each of the others. It can also handle complete
+	// characters in UTF-8, as PrintSlice. The first byte is not ESC, and there
+	// is no incomplete character before it. If it is above 0x7F, Text can
+	// return 0.
 	Text(b []byte) int
 }
 
