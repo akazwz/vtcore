@@ -174,6 +174,101 @@ func (t *Terminal) printNarrow(b []byte) (printed int, ok bool) {
 	return printed, true
 }
 
+// printLines prints lines of ASCII that end with CR LF, from the start of the
+// last row of the screen, and returns how many bytes that were. It stops at what
+// is not such a line, where the cursor can be in any column, and at what needs
+// more than writing to a new row. The state that no line changes is only checked
+// once: to do it for each line takes longer than to write a short one.
+func (t *Terminal) printLines(b []byte) int {
+	s := t.Screen()
+	c := &s.Cursor
+	r := &t.Region
+	if c.X != 0 || c.Y != t.Rows-1 || r.Top != 0 || r.Bottom != t.Rows-1 || !t.fullWidth() ||
+		c.PendingWrap || c.HyperlinkID != 0 || c.SemanticContent != page.SemanticOutput ||
+		t.StatusDisplay != ansi.StatusDisplayMain ||
+		t.Modes.Get(mode.Insert) || t.Modes.Get(mode.Linefeed) || !t.Modes.Get(mode.Wraparound) ||
+		s.Charset.HasSingleShift {
+		return 0
+	}
+	if cs := s.Charset.Charsets[s.Charset.GL]; cs != charset.UTF8 && cs != charset.ASCII {
+		return 0
+	}
+
+	done := 0
+	for {
+		pg := c.Page()
+		row := pg.Row(c.Pin.Y)
+		if !row.Blank() {
+			return done
+		}
+		// The style has another number in another page.
+		style := c.StyleID
+		var template page.Cell
+		template.SetStyleID(style)
+		template.SetProtected(c.Protected)
+		template.SetSemanticContent(c.SemanticContent)
+		cells := pg.Cells(row)
+		n := storeLine(cells, b[done:], template)
+		if n == 0 {
+			return done
+		}
+		row.MarkWritten()
+		if style != 0 {
+			pg.Styles.UseMultiple(style, uint16(n))
+			row.SetStyled(true)
+		}
+		done += n
+		t.PreviousChar = uint32(b[done-1])
+
+		if n == len(cells) || len(b)-done < 2 || b[done] != '\r' || b[done+1] != '\n' {
+			// Not the end of the line, or a row that is full.
+			if n == len(cells) {
+				n--
+				c.PendingWrap = true
+			}
+			c.X, c.Pin.X = n, n
+			s.AssertIntegrity()
+			return done
+		}
+		done += 2
+		// The cursor did not leave the first column.
+		if !s.ScrollLastRow() {
+			t.Index()
+		}
+	}
+}
+
+// storeLine writes the bytes from 0x20 to 0x7F at the start of b, as many as fit,
+// and returns how many. It is [stream.Printable] and storeBytes in one loop.
+func storeLine(cells []page.Cell, b []byte, template page.Cell) int {
+	const below = 0x20 * 0x0101010101010101
+	all := min(len(cells), len(b))
+	cells, b = cells[:all], b[:all]
+	for len(b) >= 8 && len(cells) >= 8 {
+		x := binary.LittleEndian.Uint64(b)
+		if (x-below|x)&0x8080808080808080 != 0 {
+			break
+		}
+		c := (*[8]page.Cell)(cells)
+		c[0] = template | page.NewCell(uint32(uint8(x)))
+		c[1] = template | page.NewCell(uint32(uint8(x>>8)))
+		c[2] = template | page.NewCell(uint32(uint8(x>>16)))
+		c[3] = template | page.NewCell(uint32(uint8(x>>24)))
+		c[4] = template | page.NewCell(uint32(uint8(x>>32)))
+		c[5] = template | page.NewCell(uint32(uint8(x>>40)))
+		c[6] = template | page.NewCell(uint32(uint8(x>>48)))
+		c[7] = template | page.NewCell(uint32(x>>56))
+		b, cells = b[8:], cells[8:]
+	}
+	for i, ch := range b {
+		if ch-0x20 >= 0x60 || i >= len(cells) {
+			return all - len(b) + i
+		}
+		cells[i] = template | page.NewCell(uint32(ch))
+	}
+	return all
+}
+
 func printSlice[C byte | uint32](t *Terminal, cps []C) error {
 	s := t.Screen()
 	if t.StatusDisplay != ansi.StatusDisplayMain ||
