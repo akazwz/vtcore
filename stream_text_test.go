@@ -81,17 +81,29 @@ func TestTextIsTheSameAsEachRunAndControl(t *testing.T) {
 	}
 }
 
+// lineChars are what lines consist of, besides ASCII: mostly wide characters
+// that are printed in the same loop, and what has to stop it.
+var lineChars = []string{
+	"中", "文", "一", "鿿", "日", "ひ", "ゖ", "カ", "ー", "、", "。", "，", "！", "｠", "《",
+	"中", "文", "国", "語", "テ", "ス", "ト", "字", "符", "宽", "度", "测", "试", "行", "列",
+	"\u3000", "\u302a", "\u3099", "\u3030", "\u303d", "\u3297", "\uac00", "\u1100", "\u4dff", "\ua000", "\uff61", "\uff00",
+	"é", "e\u0301", "\u0301", "\u200d", "\ufe0f", "\ufe0e", "\U0001F600", "👨\u200d👩", "│", "█", "\u0600", "\u0085", "\u0bbf",
+	"\x80", "\xe4", "\xe4\xb8", "\xe0\x80\x80", "\xed\xa0\x80", "\xe4\xb8a", "\xff", "\xf0\x9f",
+}
+
 // Lines that follow each other are printed in one loop, if nothing is in the
 // way. That must be what each character does, whatever is.
 func TestLinesAreTheSameAsEachRunAndControl(t *testing.T) {
 	states := []string{"", "\x1b[31m", "\x1b[44m", "\x1b[1\"q", "\x1b[4h", "\x1b[20h", "\x1b[?7l", "\x1b[?6h", "\x1b(0", "\x1bn",
 		"\x1b[2;4r\x1b[9;1H", "\x1b[1;3r\x1b[9;1H", "\x1b[?69h\x1b[3;12s\x1b[9;1H", "\x1b]8;;http://example.com\x07",
-		"\x1b]133;A\x07", "\x1b]133;B\x07", "\x1b]133;C\x07", "\x1b[?1049h", "\x1b[1$}", "\x1bN", "\x1b[3;5H"}
+		"\x1b]133;A\x07", "\x1b]133;B\x07", "\x1b]133;C\x07", "\x1b[?1049h", "\x1b[1$}", "\x1bN", "\x1b[3;5H", "\x1b[?2027h", "\x1b[?2027h\x1b[42m"}
 	ends := []string{"\r\n", "\r\n", "\r\n", "\r\n", "\r\n", "\n", "\r", "", "\t\r\n", "\r\r\n", "\x1b[m\r\n", "é\r\n", "\x1b[3b\r\n"}
 	rng := rand.New(rand.NewPCG(0x11E5, 1))
-	const cols, rows = 20, 6
-	for _, state := range states {
-		for range 6 {
+	const rows = 6
+	for k := range 8 * len(states) {
+		state := states[k%len(states)]
+		cols := []int{20, 21, 1, 2, 7, 20, 40, 81}[k/len(states)]
+		{
 			var terms [2]*Terminal
 			for i := range terms {
 				o := DefaultOptions(cols, rows)
@@ -105,14 +117,24 @@ func TestLinesAreTheSameAsEachRunAndControl(t *testing.T) {
 			terms[1].stream = stream.New(plainHandler{terms[1].handler}, stream.Options{ContinuationMaxBytes: 4096})
 
 			out := []byte("\r\n\r\n\r\n\r\n\r\n\r\n\r\n" + state)
-			for range 400 {
+			for range 60 {
 				// Often as long as a row, or almost.
 				n := rng.IntN(2*cols + 2)
 				if rng.IntN(3) == 0 {
 					n = cols - 1 + rng.IntN(3)
 				}
+				// A third of the lines has only ASCII, and one mostly what can
+				// be printed at once.
+				kind := rng.IntN(3)
 				for range n {
-					out = append(out, byte(0x20+rng.IntN(0x60)))
+					switch {
+					case kind == 0 || rng.IntN(3) == 0:
+						out = append(out, byte(0x20+rng.IntN(0x60)))
+					case kind == 1 && rng.IntN(20) != 0:
+						out = append(out, lineChars[rng.IntN(30)]...)
+					default:
+						out = append(out, lineChars[rng.IntN(len(lineChars))]...)
+					}
 				}
 				out = append(out, ends[rng.IntN(len(ends))]...)
 			}

@@ -6,6 +6,7 @@
 package stream
 
 import (
+	"bytes"
 	"encoding/binary"
 	"math/bits"
 
@@ -186,7 +187,8 @@ func (s *Stream) nextChunk(in []byte, i int, u *until) {
 	for s.parser.State() == parser.StateGround && i < len(in) {
 		// The handler looks at each byte once. To find the end of the text
 		// first would be slow for the short ones between colors.
-		if c := in[i]; s.text != nil && c < 0x80 {
+		// At the start of a line it may also handle others.
+		if c := in[i]; s.text != nil && (c < 0x80 || i > 0 && in[i-1] == '\n') {
 			if c != 0x1B {
 				if i += s.text.Text(in[i:]); i >= len(in) {
 					return
@@ -201,7 +203,13 @@ func (s *Stream) nextChunk(in []byte, i int, u *until) {
 			}
 		}
 
-		consumed, decoded, ascii := decode(in[i:], s.cps)
+		// In Chinese or Japanese, Text most likely can handle the next line. In
+		// others, to look for it takes longer than that saves.
+		rest := in[i:]
+		if s.text != nil && in[i]-0xE3 < 7 {
+			rest = firstLine(rest)
+		}
+		consumed, decoded, ascii := decode(rest, s.cps)
 		if ascii {
 			s.printASCII(in[i : i+consumed])
 		} else {
@@ -210,6 +218,10 @@ func (s *Stream) nextChunk(in []byte, i int, u *until) {
 		i += consumed
 		if i >= len(in) {
 			return
+		}
+
+		if consumed > 0 && in[i-1] == '\n' && in[i] != 0x1B {
+			continue
 		}
 
 		// An incomplete sequence.
@@ -225,6 +237,25 @@ func (s *Stream) nextChunk(in []byte, i int, u *until) {
 			return
 		}
 	}
+}
+
+// firstLine returns b until after the first LF, if that is before an ESC and
+// near. Otherwise it returns b.
+func firstLine(b []byte) []byte {
+	for i, c := range b[:min(len(b), 16)] {
+		if c == 0x1B {
+			return b
+		}
+		if c == '\n' {
+			return b[:i+1]
+		}
+	}
+	near := b[:min(len(b), 256)]
+	n := bytes.IndexByte(near, '\n')
+	if n < 0 || bytes.IndexByte(near[:n], 0x1B) >= 0 {
+		return b
+	}
+	return b[:n+1]
 }
 
 // isControl reports whether a codepoint is C0 or C1: it has no bits outside of
