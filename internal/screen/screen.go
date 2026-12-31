@@ -532,16 +532,28 @@ func (s *Screen) SetAttribute(a sgr.Attribute) error {
 	return s.commitStyle(old)
 }
 
+// ResetAttributes sets the default style. It is SetAttribute with
+// [sgr.Unset], which can not fail.
+func (s *Screen) ResetAttributes() {
+	c := &s.Cursor
+	if c.StyleID != 0 {
+		c.Page().Styles.Release(c.StyleID)
+		c.StyleID = 0
+	}
+	c.Style = page.Style{}
+	s.AssertIntegrity()
+}
+
 // SetAttributes is [Screen.SetAttribute] with all attributes of a sequence. It
 // adds only the resulting style.
 func (s *Screen) SetAttributes(p sgr.Parser) error {
-	old := s.Cursor.Style
-	style := old
 	if len(p.Params) == 1 && p.Params[0] == 0 && p.ParamsSep == 0 {
 		// The most common one resets everything.
-		s.Cursor.Style = page.Style{}
-		return s.commitStyle(old)
+		s.ResetAttributes()
+		return nil
 	}
+	old := s.Cursor.Style
+	style := old
 	for a, ok := p.Next(); ok; a, ok = p.Next() {
 		style = style.WithAttribute(a)
 	}
@@ -555,6 +567,21 @@ func (s *Screen) commitStyle(old page.Style) error {
 	// Programs often set the same style again.
 	if s.Cursor.Style == old {
 		return nil
+	}
+	// This is what ManualStyleUpdate does if the page has room for the style,
+	// which it mostly has.
+	c := &s.Cursor
+	if !c.Style.IsDefault() {
+		pg := c.Page()
+		if c.StyleID != 0 {
+			pg.Styles.Release(c.StyleID)
+			c.StyleID = 0
+		}
+		if id, err := pg.Styles.Add(c.Style); err == nil {
+			c.StyleID = id
+			s.AssertIntegrity()
+			return nil
+		}
 	}
 	err := s.ManualStyleUpdate()
 	if err != nil {

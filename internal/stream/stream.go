@@ -36,6 +36,7 @@ type Stream struct {
 
 	cps  []uint32
 	byte [1]byte
+	sgr  [1]uint16
 }
 
 // chunk is how many bytes are decoded at once.
@@ -299,6 +300,24 @@ func (s *Stream) printCodepoints(cps []uint32) {
 // escapes handles escape sequences until there is something else.
 func (s *Stream) escapes(in []byte, i int, u *until) int {
 	for in[i] == 0x1B {
+		// Most sequences are SGR with one parameter of up to two digits. The
+		// parser is in the ground state before and after them.
+		if s.raw == nil && len(in)-i >= 5 && in[i+1] == '[' {
+			n, d := uint16(in[i+2]-'0'), 3
+			if e := in[i+3] - '0'; e < 10 {
+				n, d = n*10+uint16(e), 4
+			}
+			if in[i+2]-'0' < 10 && in[i+d] == 'm' {
+				s.parser.Ground()
+				s.sgr[0] = n
+				s.Handler.SetAttributes(Attributes{Params: s.sgr[:]})
+				i += d + 1
+				if s.reached(u, i) || i >= len(in) {
+					return i
+				}
+				continue
+			}
+		}
 		s.parser.StartEscape()
 		i++
 		// Most are control sequences that are complete.

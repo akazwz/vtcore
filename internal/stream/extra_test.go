@@ -409,3 +409,27 @@ func TestRawFinals(t *testing.T) {
 		}
 	}
 }
+
+// Short SGR sequences do not go through the parser. That must be the same for
+// what is almost one, and after an unfinished sequence.
+func TestShortSGRIsTheSameAsWithTheParser(t *testing.T) {
+	bytes := []byte("019m:;?<A \x18\x1b\x7f\x00\xc3")
+	for _, before := range []string{"", "a", "\x1b", "\x1b[3", "\x1b]0;t", "\x1bP", "\x1b_G", "\xe4\xb8"} {
+		for _, a := range bytes {
+			for _, b := range bytes {
+				for _, c := range bytes {
+					in := before + "\x1b[" + string([]byte{a, b, c}) + "mxyz"
+					whole, single := &rec{}, &rec{}
+					New(whole, Options{}).NextSlice([]byte(in))
+					s := New(single, Options{})
+					for i := range len(in) {
+						s.NextSlice([]byte{in[i]})
+					}
+					if !slices.Equal(whole.log, single.log) {
+						t.Fatalf("%q: %q, want %q", in, whole.log, single.log)
+					}
+				}
+			}
+		}
+	}
+}

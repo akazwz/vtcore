@@ -769,7 +769,10 @@ func (h *Handler) Text(b []byte) int {
 			if n == 0 {
 				break // above 0x7F
 			}
-			h.check(t.PrintASCII(b[i : i+n]))
+			// PrintASCII, which mostly is only this call.
+			if k, _ := t.printNarrow(b[i : i+n]); k < n {
+				h.check(t.PrintASCII(b[i+k : i+n]))
+			}
 			i += n
 			continue
 		}
