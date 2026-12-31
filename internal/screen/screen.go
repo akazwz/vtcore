@@ -537,6 +537,11 @@ func (s *Screen) SetAttribute(a sgr.Attribute) error {
 func (s *Screen) SetAttributes(p sgr.Parser) error {
 	old := s.Cursor.Style
 	style := old
+	if len(p.Params) == 1 && p.Params[0] == 0 && p.ParamsSep == 0 {
+		// The most common one resets everything.
+		s.Cursor.Style = page.Style{}
+		return s.commitStyle(old)
+	}
 	for a, ok := p.Next(); ok; a, ok = p.Next() {
 		style = style.WithAttribute(a)
 	}

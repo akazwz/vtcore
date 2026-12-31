@@ -743,6 +743,15 @@ func (p *Page) ClearCells(row *Row, left, end int, blank Cell) {
 
 	cells := p.Cells(row)[left:end]
 	full := len(cells) == int(p.Size.Cols)
+	if blank.IsZero() {
+		// Programs clear to the end of rows that mostly end there already.
+		if cells = trimZero(cells); len(cells) == 0 && !full {
+			if row.Styled() {
+				p.UpdateRowStyledFlag(row)
+			}
+			return
+		}
+	}
 	if row.ManagedMemory() {
 		// The cells are inconsistent until they are cleared.
 		p.PauseIntegrityChecks(true)
@@ -763,6 +772,21 @@ func (p *Page) ClearCells(row *Row, left, end int, blank Cell) {
 		row.SetBlank(false)
 	}
 	p.AssertIntegrity()
+}
+
+// trimZero returns the cells without the zero cells at the end.
+func trimZero(cells []Cell) []Cell {
+	for len(cells) >= 8 {
+		c := (*[8]Cell)(cells[len(cells)-8:])
+		if c[0]|c[1]|c[2]|c[3]|c[4]|c[5]|c[6]|c[7] != 0 {
+			break
+		}
+		cells = cells[:len(cells)-8]
+	}
+	for len(cells) > 0 && cells[len(cells)-1] == 0 {
+		cells = cells[:len(cells)-1]
+	}
+	return cells
 }
 
 // releaseCells releases the managed memory of cells and updates the flags of
@@ -1117,7 +1141,14 @@ func (p *Page) GraphemeCapacity() int { return int(p.graphemeMap.capacity()) }
 
 // UpdateRowStyledFlag clears the flag of the row if there are no styles.
 func (p *Page) UpdateRowStyledFlag(row *Row) {
-	if MaskCellStyle.Match(p.Cells(row)...) {
+	cells := p.Cells(row)
+	for len(cells) >= 8 {
+		if !MaskCellStyle.Match(cells[:8]...) {
+			return
+		}
+		cells = cells[8:]
+	}
+	if MaskCellStyle.Match(cells...) {
 		row.SetStyled(false)
 	}
 }

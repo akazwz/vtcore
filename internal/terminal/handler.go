@@ -759,15 +759,22 @@ func (h *Handler) UnknownOSC(u osc.Unknown) {
 
 // Text is [stream.TextHandler.Text]. Lines of text are the most common output,
 // and here each of them is printed without the calls of the stream.
-func (h *Handler) Text(b []byte) {
+func (h *Handler) Text(b []byte) int {
 	t := h.Terminal
-	for len(b) > 0 {
-		c := b[0]
+	i := 0
+	for i < len(b) {
+		c := b[i]
 		if c >= 0x20 {
-			n := 1 + stream.Printable(b[1:])
-			h.check(t.PrintASCII(b[:n]))
-			b = b[n:]
+			n := stream.Printable(b[i:])
+			if n == 0 {
+				break // above 0x7F
+			}
+			h.check(t.PrintASCII(b[i : i+n]))
+			i += n
 			continue
+		}
+		if c == 0x1B {
+			break
 		}
 		switch c {
 		case '\n':
@@ -777,6 +784,7 @@ func (h *Handler) Text(b []byte) {
 		default:
 			stream.ExecuteC0(h, c)
 		}
-		b = b[1:]
+		i++
 	}
+	return i
 }

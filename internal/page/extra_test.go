@@ -923,6 +923,33 @@ func TestClearCellsFlags(t *testing.T) {
 	panics(t, func() { p.ClearCells(row, 2, 1, 0) })
 }
 
+// Clearing skips the zero cells at the end, wherever the last other cell is.
+func TestClearCellsWithZeroCellsAtTheEnd(t *testing.T) {
+	const cols = 20
+	for last := range cols {
+		for left := range cols {
+			for _, end := range []int{left + 1, (left + cols + 1) / 2, cols} {
+				p := newPage(cols, 1)
+				row := p.Row(0)
+				for x := range last + 1 {
+					put(p, x, 0, 'A')
+				}
+				setStyle(t, p, last, 0, Style{Flags: Bold})
+				p.ClearCells(row, left, end, 0)
+				for x := range cols {
+					eq(t, p.Cell(row, x).IsZero(), x > last || x >= left && x < end)
+				}
+				kept := last < left || last >= end
+				eq(t, p.Styles.Count() == 1, kept)
+				ok(t, row.Styled() || !kept)
+				if err := p.VerifyIntegrity(); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+	}
+}
+
 func TestMoveCellsFlags(t *testing.T) {
 	p := New(linkCapacity(4, 2))
 	src, dst := p.Row(0), p.Row(1)

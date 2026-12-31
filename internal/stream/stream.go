@@ -182,6 +182,23 @@ func (s *Stream) nextChunk(in []byte, i int, u *until) {
 	}
 
 	for s.parser.State() == parser.StateGround && i < len(in) {
+		// The handler looks at each byte once. To find the end of the text
+		// first would be slow for the short ones between colors.
+		if c := in[i]; s.text != nil && c < 0x80 {
+			if c != 0x1B {
+				if i += s.text.Text(in[i:]); i >= len(in) {
+					return
+				}
+			}
+			if in[i] == 0x1B {
+				i = s.escapes(in, i, u)
+				if s.reached(u, i) {
+					return
+				}
+				continue
+			}
+		}
+
 		consumed, decoded, ascii := decode(in[i:], s.cps)
 		if ascii {
 			s.printASCII(in[i : i+consumed])
@@ -213,10 +230,6 @@ func (s *Stream) nextChunk(in []byte, i int, u *until) {
 func isControl(cp uint32) bool { return cp&^0x9F == 0 }
 
 func (s *Stream) printASCII(b []byte) {
-	if s.text != nil {
-		s.text.Text(b)
-		return
-	}
 	for i := 0; i < len(b); {
 		if b[i] < 0x20 {
 			s.execute(b[i])
@@ -229,16 +242,16 @@ func (s *Stream) printASCII(b []byte) {
 	}
 }
 
-// Printable returns how many of the first bytes, which are ASCII, are not
-// control characters. It looks at eight at a time.
+// Printable returns how many of the first bytes are from 0x20 to 0x7F. It looks
+// at eight at a time.
 func Printable(b []byte) int {
 	const below = 0x20 * 0x0101010101010101
 	i := 0
 	for ; i+8 <= len(b); i += 8 {
 		x := binary.LittleEndian.Uint64(b[i:])
-		// The high bit of each byte below 0x20. A borrow can only mark bytes
-		// after the first such byte, which is the lowest.
-		if m := (x - below) &^ x & 0x8080808080808080; m != 0 {
+		// The high bit of each byte below 0x20 or above 0x7F. A borrow can only
+		// mark bytes after the first below 0x20, which is lower.
+		if m := (x - below | x) & 0x8080808080808080; m != 0 {
 			return i + bits.TrailingZeros64(m)/8
 		}
 	}
@@ -246,7 +259,7 @@ func Printable(b []byte) int {
 		return i
 	}
 	if len(b) < 8 {
-		for ; i < len(b) && b[i] >= 0x20; i++ {
+		for ; i < len(b) && b[i]-0x20 < 0x60; i++ {
 		}
 		return i
 	}
@@ -254,7 +267,7 @@ func Printable(b []byte) int {
 	// marked and do not borrow.
 	i = len(b) - 8
 	x := binary.LittleEndian.Uint64(b[i:])
-	if m := (x - below) &^ x & 0x8080808080808080; m != 0 {
+	if m := (x - below | x) & 0x8080808080808080; m != 0 {
 		return i + bits.TrailingZeros64(m)/8
 	}
 	return len(b)
@@ -283,7 +296,19 @@ func (s *Stream) printCodepoints(cps []uint32) {
 func (s *Stream) escapes(in []byte, i int, u *until) int {
 	for in[i] == 0x1B {
 		s.parser.StartEscape()
-		i = s.untilGround(in, i+1, u)
+		i++
+		// Most are control sequences that are complete.
+		final := false
+		if s.raw == nil && i < len(in) && in[i] == '[' {
+			var n int
+			n, final = s.parser.StartCSIParams(in[i:])
+			i += n
+		}
+		if final {
+			s.endCSI(in[i-1])
+		} else {
+			i = s.untilGround(in, i, u)
+		}
 		if s.reached(u, i) || i >= len(in) {
 			return i
 		}
@@ -518,8 +543,8 @@ func (s *Stream) endCSI(c byte) {
 	}
 	if c == 'm' {
 		// SGR, as csi does it: most sequences are.
-		if in := s.parser.CSI(); len(in.Intermediates) == 0 {
-			s.Handler.SetAttributes(Attributes{in.Params, in.ParamsSep})
+		if params, sep, ok := s.parser.SGR(); ok {
+			s.Handler.SetAttributes(Attributes{params, sep})
 			return
 		}
 	}

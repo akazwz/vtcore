@@ -172,10 +172,11 @@ type RawHandler interface {
 type TextHandler interface {
 	Handler
 
-	// Text handles bytes from 0x00 to 0x7F without ESC. It must be the same
-	// as PrintASCII for each run of bytes from 0x20, and [ExecuteC0] for each
-	// of the others.
-	Text(b []byte)
+	// Text handles bytes up to the first ESC or byte above 0x7F, and returns
+	// how many. It must be the same as PrintASCII for each run of bytes from
+	// 0x20, and [ExecuteC0] for each of the others. The first byte is one that
+	// it handles.
+	Text(b []byte) int
 }
 
 // Attributes are all attributes of a sequence as its parameters. The handler
