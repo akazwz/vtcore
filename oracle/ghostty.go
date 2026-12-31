@@ -307,6 +307,13 @@ func styleFromC(s C.GhosttyStyle) vtcore.Style {
 }
 
 func (g *Ghostty) ViewportRows() ([]RowSnapshot, error) {
+	// A state of its own each time: one that is updated can miss that a blank
+	// row does not wrap anymore, see ClearRows in docs/port.md.
+	C.ghostty_render_state_free(g.rs)
+	g.rs = nil
+	if r := C.ghostty_render_state_new(nil, &g.rs); r != C.GHOSTTY_SUCCESS {
+		return nil, fmt.Errorf("render_state_new: %d", r)
+	}
 	if r := C.ghostty_render_state_update(g.rs, g.term); r != C.GHOSTTY_SUCCESS {
 		return nil, fmt.Errorf("render_state_update: %d", r)
 	}

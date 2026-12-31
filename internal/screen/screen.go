@@ -68,6 +68,9 @@ type Dirty struct {
 	// HyperlinkHover is set when the link below the mouse changes, because
 	// links can have many rows.
 	HyperlinkHover bool
+
+	// Wrap is set if a row that is not dirty does not wrap anymore.
+	Wrap bool
 }
 
 // SemanticPrompt is the state of OSC 133.
@@ -403,6 +406,11 @@ func (s *Screen) ClearRows(top point.Point, bottom *point.Point, protected bool)
 			row := &rows[i]
 			if row.Blank() && blankZero {
 				if !protected {
+					// The cells do not change, so the row does not get dirty.
+					// But renderers also see whether it wraps.
+					if row.Wrap() {
+						s.Dirty.Wrap = true
+					}
 					row.ResetMetadata()
 				}
 				continue
@@ -429,14 +437,25 @@ func (s *Screen) ClearCells(pg *page.Page, row *page.Row, left, end int) {
 }
 
 // ClearUnprotectedCells is ClearCells without protected cells.
+//
+// A wide character is protected if its first cell is. Its two cells can differ:
+// if a character becomes wide because of its cluster, only the second one has
+// the protection of the cursor at that time. The source clears only one of them
+// then, and can not encode the screen as a snapshot anymore.
 func (s *Screen) ClearUnprotectedCells(pg *page.Page, row *page.Row, left, end int) {
 	cells := pg.Cells(row)
+	protected := func(x int) bool {
+		if x > 0 && cells[x].Wide() == page.SpacerTail {
+			x--
+		}
+		return cells[x].Protected()
+	}
 	for x := left; x < end; x++ {
-		if cells[x].Protected() {
+		if protected(x) {
 			continue
 		}
 		start := x
-		for x < end && !cells[x].Protected() {
+		for x < end && !protected(x) {
 			x++
 		}
 		s.ClearCells(pg, row, start, x)
