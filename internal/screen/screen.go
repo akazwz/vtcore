@@ -517,9 +517,11 @@ func (s *Screen) SetAttribute(a sgr.Attribute) error {
 // adds only the resulting style.
 func (s *Screen) SetAttributes(p sgr.Parser) error {
 	old := s.Cursor.Style
+	style := old
 	for a, ok := p.Next(); ok; a, ok = p.Next() {
-		s.Cursor.Style = s.Cursor.Style.WithAttribute(a)
+		style = style.WithAttribute(a)
 	}
+	s.Cursor.Style = style
 	return s.commitStyle(old)
 }
 

@@ -146,6 +146,8 @@ func (t *Terminal) printNarrow(b []byte) (printed int, ok bool) {
 		template.SetSemanticContent(c.SemanticContent)
 		if vec.FastWiden && table == nil && k >= vec.MinLen {
 			page.StoreBytes(cells[:k], in[:k], template)
+		} else if table == nil && k >= 8 {
+			storeBytes(cells[:k], in[:k], template)
 		} else {
 			store(cells[:k], in[:k], template, table)
 		}
@@ -198,16 +200,72 @@ func printSlice[C byte | uint32](t *Terminal, cps []C) error {
 			continue
 		}
 
-		// Continue with the next width. In text with many widths a batch for
-		// each would be slow.
-		if wide, ok := any(cps).([]uint32); ok && n < len(cps) {
-			if prev, ok := b.transition(wide[n-1], wide[n]); ok {
-				n += b.mixed(wide[n:], prev)
+		if n == len(cps) {
+			return nil
+		}
+		if wide, ok := any(cps).([]uint32); ok {
+			m, err := b.follow(wide[n:], wide[n-1])
+			if err != nil {
+				return err
 			}
+			n += m
 		}
 		cps = cps[n:]
 	}
 	return nil
+}
+
+// follow continues after a batch that ended with prev with characters of another
+// width, and returns how many it printed. In text with many widths a batch for
+// each would be slow. It is a function of its own so that printSlice, which
+// often gets a single character, stays small.
+//
+//go:noinline
+func (b *batch) follow(cps []uint32, prev uint32) (n int, _ error) {
+	if b.cluster && b.unicode && cps[0] > 0xFF {
+		return b.followCluster(cps, prev)
+	}
+	if !b.zeroWidth(cps[0]) {
+		if last, ok := b.transition(prev, cps[0]); ok {
+			n = b.mixed(cps, last)
+		}
+		return n, nil
+	}
+	for n < len(cps) && b.zeroWidth(cps[n]) {
+		if err := b.t.printZeroWidth(cps[n]); err != nil {
+			return n, err
+		}
+		n++
+	}
+	// More of them may follow the next characters.
+	return n + b.mixed(cps[n:], lastChar{cp: b.t.PreviousChar}), nil
+}
+
+// followCluster is follow with clusters, for a character above 0xFF. Those that
+// belong to the cluster of prev are printed one by one, because its cell was
+// written before.
+func (b *batch) followCluster(cps []uint32, prev uint32) (n int, _ error) {
+	last := lastChar{cp: prev, tail: prev, props: unicode.Lookup(prev)}
+	for n < len(cps) && n < clusterMax && cps[n] > 0xFF && cps[n] != page.KittyPlaceholder {
+		p, st := unicode.Lookup(cps[n]), last.state
+		if unicode.IsGraphemeBreak(last.props.GraphemeBreak(), p.GraphemeBreak(), &st) {
+			break
+		}
+		if unicode.GraphemeWidthEffect(last.tail, cps[n]) != unicode.WidthIgnore {
+			last.tail, last.props, last.state = cps[n], p, st
+		}
+		if err := b.t.Print(cps[n]); err != nil {
+			return n, err
+		}
+		n++
+	}
+	// mixed wraps before it looks at the character, so that must be sure to get
+	// a cell of its own.
+	if n == clusterMax || n < len(cps) && cps[n] > 0xFF &&
+		(cps[n] == page.KittyPlaceholder || unicode.Width(cps[n]) == 0) {
+		return n, nil
+	}
+	return n + b.mixed(cps[n:], last), nil
 }
 
 // batch prints many characters by writing cells directly.
@@ -440,6 +498,28 @@ func store[C byte | uint32](cells []page.Cell, cps []C, template page.Cell, tabl
 	}
 }
 
+// storeBytes is store without a table, eight bytes at a time. It is not worth
+// the call for fewer than that.
+func storeBytes(cells []page.Cell, b []byte, template page.Cell) {
+	b = b[:len(cells)]
+	for len(b) >= 8 && len(cells) >= 8 {
+		x := binary.LittleEndian.Uint64(b)
+		c := (*[8]page.Cell)(cells)
+		c[0] = template | page.NewCell(uint32(uint8(x)))
+		c[1] = template | page.NewCell(uint32(uint8(x>>8)))
+		c[2] = template | page.NewCell(uint32(uint8(x>>16)))
+		c[3] = template | page.NewCell(uint32(uint8(x>>24)))
+		c[4] = template | page.NewCell(uint32(uint8(x>>32)))
+		c[5] = template | page.NewCell(uint32(uint8(x>>40)))
+		c[6] = template | page.NewCell(uint32(uint8(x>>48)))
+		c[7] = template | page.NewCell(uint32(x>>56))
+		b, cells = b[8:], cells[8:]
+	}
+	for i, c := range b {
+		cells[i] = template | page.NewCell(uint32(c))
+	}
+}
+
 // fill prints codepoints of one width. The first one has to be checked.
 func fill[C byte | uint32](b *batch, cps []C, width int) int {
 	t, s := b.t, b.s
@@ -523,8 +603,9 @@ func fill[C byte | uint32](b *batch, cps []C, width int) int {
 				}
 			}
 
-			// Cells with a background color. Others need to be cleaned up.
-			if needsCleanup(cells[k : k+width]) {
+			// Cells with a background color, or a wide character under a wide
+			// one. Others need to be cleaned up.
+			if needsCleanup(cells[k:k+width]) && !(width == 2 && plainPair(cells[k:k+2])) {
 				break
 			}
 			for _, c := range cells[k : k+width] {
@@ -579,6 +660,12 @@ func props(cp uint32) (width int, p unicode.Properties) {
 	return int(p.Width()), p
 }
 
+// zeroWidth reports whether a codepoint is added to the cell before it because
+// it has no width, and not because of a cluster.
+func (b *batch) zeroWidth(cp uint32) bool {
+	return cp > 0xFF && !b.cluster && b.unicode && unicode.Width(cp) == 0
+}
+
 // transition reports whether [batch.mixed] can continue with a codepoint after a
 // batch that ended with prev. The batch ended because the codepoint has another
 // width, so prev was written as one codepoint to a new cell.
@@ -591,19 +678,30 @@ func (b *batch) transition(prev, cp uint32) (_ lastChar, ok bool) {
 	if w == 0 || w == pw || b.cluster && cp > 0xFF && !isBreak(prev, cp) {
 		return lastChar{}, false
 	}
-	return lastChar{pw, pp}, true
+	return lastChar{cp: prev, tail: prev, width: pw, props: pp}, true
 }
 
 // lastChar is the last character that was written.
 type lastChar struct {
+	cp    uint32 // the first codepoint
 	width int
+
+	// tail is the last codepoint of the cluster. The others are its
+	// properties, and the state of the segmentation after it.
+	tail  uint32
 	props unicode.Properties
+	state unicode.BreakState
 }
 
-// mixed prints codepoints of both widths. It stops at what [Terminal.Print] has
-// to print, and after many of the same width, which fill prints faster. It
-// returns how many it printed. The first one has to be checked by
-// [batch.transition].
+// clusterMax is how many codepoints after the first one a batch adds to a
+// cluster. It is less than [page.GraphemeMaxLen], after which [Terminal.Print]
+// ignores some.
+const clusterMax = 15
+
+// mixed prints codepoints of both widths, and those without a width after
+// them. It stops at what [Terminal.Print] has to print, and after many of the
+// same width, which fill prints faster. It returns how many it printed. With
+// clusters, the first one has to be checked by [batch.transition].
 func (b *batch) mixed(cps []uint32, prev lastChar) int {
 	t, s := b.t, b.s
 	assert(b.table == nil)
@@ -630,7 +728,7 @@ func (b *batch) mixed(cps []uint32, prev lastChar) int {
 		if p > start {
 			r.written()
 			r.addLinks(k)
-			t.PreviousChar = cps[p-1]
+			t.PreviousChar = prev.cp
 			b.advance(&r, k)
 		}
 		switch stop {
@@ -662,66 +760,213 @@ const mixedMax = 32
 
 // mixedRow writes to a row. It returns the index of the next codepoint and the
 // number of cells.
-func (b *batch) mixedRow(r *row, cps []uint32, p int, prev *lastChar, same *int) (_, k int, _ mixedStop) {
+func (b *batch) mixedRow(r *row, cps []uint32, p int, prev *lastChar, same *int) (_, k int, stop mixedStop) {
 	mask := page.MaskCellRun
-	for ; p < len(cps); p++ {
+	cells, simple := r.cells, r.simple()
+	narrow, wide, tail := r.template, r.template, r.template
+	wide.SetWide(page.WideChar)
+	tail.SetWide(page.SpacerTail)
+	// The cells of a blank row are zero: there is nothing to check, and the
+	// references of the style are added at once.
+	blank := r.row.Blank()
+	last, n := *prev, *same
+
+	stop = mixedDone
+loop:
+	for p < len(cps) {
 		cp := cps[p]
-		w, pr := props(cp)
-
 		// Check it before the end of the row: only then a wrap is certain.
-		if cp < 0x10 || w == 0 || cp == page.KittyPlaceholder {
-			return p, k, mixedDone
+		if cp < 0x10 || cp == page.KittyPlaceholder {
+			break
 		}
-		if b.cluster && cp > 0xFF {
-			var st unicode.BreakState
-			if !unicode.IsGraphemeBreak(prev.props.GraphemeBreak(), pr.GraphemeBreak(), &st) {
-				return p, k, mixedDone
+		w := 1
+		var pr unicode.Properties
+		if cp > 0xFF {
+			pr = unicode.Lookup(cp)
+			w = int(pr.Width())
+			if b.cluster {
+				st := last.state
+				if !unicode.IsGraphemeBreak(last.props.GraphemeBreak(), pr.GraphemeBreak(), &st) {
+					if k == 0 {
+						break
+					}
+					n, width, ok := r.join(k, &last, cps[p:], blank)
+					p += n
+					k += width
+					if !ok {
+						break
+					}
+					continue
+				}
+				if w == 0 {
+					break
+				}
+			} else if w == 0 {
+				if k == 0 || !r.attach(k-max(last.width, 1), last.cp, cp) {
+					break
+				}
+				p++
+				continue
 			}
+		} else if b.cluster {
+			pr = unicode.Lookup(cp)
 		}
 
-		if k+w > len(r.cells) {
-			if k == len(r.cells) {
-				return p, k, mixedRowFull
+		if k+w > len(cells) {
+			switch {
+			case k == len(cells):
+				stop = mixedRowFull
+			case blank || mask.Pattern(cells[k]) == 0 || mask.Pattern(cells[k]) == simple:
+				stop = mixedEdge
 			}
-			if v := mask.Pattern(r.cells[k]); v != 0 && v != r.simple() {
-				return p, k, mixedDone
-			}
-			return p, k, mixedEdge
+			break
 		}
 
-		// The cells can have any style, but otherwise they must be simple.
-		cells := r.cells[k : k+w]
-		for _, c := range cells {
-			var plain page.Cell
-			plain.SetStyleID(c.StyleID())
-			if mask.Pattern(c) != plain {
-				return p, k, mixedDone
-			}
-		}
-		for _, c := range cells {
-			// Mostly it is the same style: no call then.
-			if id := c.StyleID(); id != r.style {
-				r.swapStyle(id, 1)
-			}
-		}
+		// The cells can have any style, but otherwise they must be simple, or
+		// a wide character under a wide one. Mostly they have the same style.
 		if w == 1 {
-			cells[0] = r.template | page.NewCell(cp)
+			c := &cells[k]
+			if !blank && mask.Pattern(*c) != simple {
+				if !plain(*c, page.Narrow) {
+					break loop
+				}
+				r.swapStyle(c.StyleID(), 1)
+			}
+			*c = narrow | page.NewCell(cp)
 		} else {
-			storeWide(cells, cp, r.template)
+			c := cells[k : k+2 : k+2]
+			if !blank && (mask.Pattern(c[0]) != simple || mask.Pattern(c[1]) != simple) {
+				if !plainPair(c) {
+					break loop
+				}
+				r.swapStyle(c[0].StyleID(), 1)
+				r.swapStyle(c[1].StyleID(), 1)
+			}
+			c[0] = wide | page.NewCell(cp)
+			c[1] = tail
 		}
 		k += w
+		p++
 
-		if w == prev.width {
-			*same++
+		if w == last.width {
+			n++
 		} else {
-			*same = 0
+			n = 0
 		}
-		*prev = lastChar{w, pr}
-		if *same >= mixedMax {
-			return p + 1, k, mixedDone
+		last = lastChar{cp: cp, tail: cp, width: w, props: pr}
+		if n >= mixedMax {
+			break
 		}
 	}
-	return p, k, mixedDone
+	if blank {
+		r.swapStyle(0, k)
+	}
+	*prev, *same = last, n
+	return p, k, stop
+}
+
+// attach adds a codepoint without a width to a cell of the row that was just
+// written with base, as [Terminal.printZeroWidth] does. If it returns false
+// nothing changed, and that has to do it.
+func (r *row) attach(i int, base, cp uint32) bool {
+	// The references of links are added after the cells.
+	if r.link != 0 {
+		return false
+	}
+	if (cp == 0xFE0F || cp == 0xFE0E) &&
+		unicode.Lookup(base).GraphemeBreak() != unicode.ExtendedPictographic {
+		return true
+	}
+	// So may be the ones of the style.
+	r.pg.PauseIntegrityChecks(true)
+	err := r.pg.AppendGrapheme(r.row, r.left+i, cp)
+	r.pg.PauseIntegrityChecks(false)
+	return err == nil
+}
+
+// join adds the codepoints that belong to the cluster of last, which was just
+// written as one codepoint before the cell k, as [Terminal.printCluster] does.
+// It returns how many it used, and 1 if the character became wide and has the
+// cell k too. If ok is false, the next codepoint must be printed with
+// [Terminal.Print].
+func (r *row) join(k int, last *lastChar, cps []uint32, blank bool) (n, grown int, ok bool) {
+	// See attach.
+	if r.link != 0 {
+		return 0, 0, false
+	}
+	var buf [clusterMax]uint32
+	m, l := 0, *last
+	ok = true
+loop:
+	for n < len(cps) && cps[n] > 0xFF {
+		cp := cps[n]
+		p, st := unicode.Lookup(cp), l.state
+		if unicode.IsGraphemeBreak(l.props.GraphemeBreak(), p.GraphemeBreak(), &st) {
+			break
+		}
+		effect := unicode.GraphemeWidthEffect(l.tail, cp)
+		if effect == unicode.WidthIgnore {
+			n++
+			continue
+		}
+		if m == len(buf) || cp == page.KittyPlaceholder {
+			ok = false
+			break
+		}
+		switch {
+		case effect == unicode.WidthWide && l.width == 1:
+			// At the end of the row it moves to the next one.
+			if k == len(r.cells) || !blank && !plain(r.cells[k], page.Narrow) {
+				ok = false
+				break loop
+			}
+			l.width, grown = 2, 1
+		case effect == unicode.WidthNarrow && l.width == 2:
+			ok = false
+			break loop
+		}
+		buf[m] = cp
+		m++
+		n++
+		l.tail, l.props, l.state = cp, p, st
+	}
+	if m == 0 {
+		return n, 0, ok
+	}
+
+	i := k - last.width
+	r.pg.PauseIntegrityChecks(true)
+	err := r.pg.SetGraphemes(r.row, r.left+i, buf[:m])
+	r.pg.PauseIntegrityChecks(false)
+	if err != nil {
+		return 0, 0, false
+	}
+	if grown > 0 {
+		if !blank {
+			r.swapStyle(r.cells[k].StyleID(), 1)
+		}
+		r.cells[i].SetWide(page.WideChar)
+		r.cells[k] = r.template
+		r.cells[k].SetWide(page.SpacerTail)
+	}
+	*last = l
+	return n, grown, ok
+}
+
+// plain reports whether a cell has nothing that has to be cleaned up before a
+// character with the same role is written over it: only a codepoint and a style.
+func plain(c page.Cell, w page.Wide) bool {
+	var want page.Cell
+	want.SetStyleID(c.StyleID())
+	want.SetWide(w)
+	return page.MaskCellRun.Pattern(c) == want
+}
+
+// plainPair is plain for the two cells of a wide character: they are two narrow
+// ones, or a wide one, which is replaced as a whole.
+func plainPair(c []page.Cell) bool {
+	return plain(c[0], page.Narrow) && plain(c[1], page.Narrow) ||
+		plain(c[0], page.WideChar) && plain(c[1], page.SpacerTail)
 }
 
 // Print prints a codepoint, which must not be a C0 control character.

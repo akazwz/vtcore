@@ -38,8 +38,13 @@ func (t *Terminal) Index() {
 func (t *Terminal) index() {
 	s := t.Screen()
 	c := &s.Cursor
-	r := t.Region
+	r := &t.Region
 	c.PendingWrap = false
+
+	// Most rows are added at the end of the whole screen.
+	if c.Y == r.Bottom && r.Top == 0 && r.Bottom == t.Rows-1 && t.fullWidth() && s.ScrollLastRow() {
+		return
+	}
 
 	if c.Y < r.Top || c.Y > r.Bottom {
 		if c.Y < t.Rows-1 {

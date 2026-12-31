@@ -68,6 +68,28 @@ func (s *Screen) CursorDownScroll() {
 	s.AssertIntegrity()
 }
 
+// ScrollLastRow is [Screen.CursorScrollAbove] for the common case that the cursor is
+// in the last row and only a row has to be added to the last page. Otherwise it
+// does nothing and returns false.
+func (s *Screen) ScrollLastRow() bool {
+	c := &s.Cursor
+	if s.noScrollback || c.Y != s.Pages.Rows()-1 {
+		return false
+	}
+	old, fresh := s.Pages.GrowBelow(c.Pin)
+	if old == nil {
+		return false
+	}
+	s.KittyImages.MarkDirty()
+	old.SetDirty(true)
+	fresh.MarkCleared()
+	if c.StyleID != 0 {
+		s.cursorRowFillBackground()
+	}
+	s.AssertIntegrity()
+	return true
+}
+
 // checkScrolled checks that a pin is at the position of the cursor.
 func (s *Screen) checkScrolled(p pagelist.Pin) {
 	if page.SlowChecks {

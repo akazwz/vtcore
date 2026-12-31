@@ -82,12 +82,41 @@ func decodeText(b []byte, out []uint32, atEnd bool) (consumed, decoded int) {
 			i += 2
 			continue
 		}
+		if c&0xF0 == 0xE0 && i+4 <= len(b) {
+			// A run of them, such as CJK, a load each.
+			start := i
+			for i+4 <= len(b) {
+				x := binary.LittleEndian.Uint32(b[i:])
+				lead := x & 0x0F
+				if x&0xC0C0F0 != 0x8080E0 || lead == 0 || lead == 0x0D {
+					break
+				}
+				out[n] = lead<<12 | x>>8&0x3F<<6 | x>>16&0x3F
+				n++
+				i += 3
+			}
+			if i > start {
+				continue
+			}
+		}
 		if 0xE1 <= c && c <= 0xEF && c != 0xED && i+2 < len(b) &&
 			b[i+1]&0xC0 == 0x80 && b[i+2]&0xC0 == 0x80 {
 			out[n] = uint32(c&0x0F)<<12 | uint32(b[i+1]&0x3F)<<6 | uint32(b[i+2]&0x3F)
 			n++
 			i += 3
 			continue
+		}
+
+		// Four bytes, such as emoji, if the codepoint is in the range.
+		if c&0xF8 == 0xF0 && i+4 <= len(b) {
+			x := binary.LittleEndian.Uint32(b[i:])
+			cp := x&0x07<<18 | x>>8&0x3F<<12 | x>>16&0x3F<<6 | x>>24&0x3F
+			if x&0xC0C0C000 == 0x80808000 && cp-0x10000 < 0x100000 {
+				out[n] = cp
+				n++
+				i += 4
+				continue
+			}
 		}
 
 		// A continuation byte or an invalid byte.

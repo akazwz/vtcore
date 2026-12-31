@@ -513,7 +513,15 @@ func (s *Stream) nextVT(c byte, u *until) {
 }
 
 func (s *Stream) endCSI(c byte) {
-	if s.parser.EndCSI(c) {
-		s.csi(s.parser.CSI())
+	if !s.parser.EndCSI(c) {
+		return
 	}
+	if c == 'm' {
+		// SGR, as csi does it: most sequences are.
+		if in := s.parser.CSI(); len(in.Intermediates) == 0 {
+			s.Handler.SetAttributes(Attributes{in.Params, in.ParamsSep})
+			return
+		}
+	}
+	s.csi(s.parser.CSI())
 }
