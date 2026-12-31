@@ -37,7 +37,7 @@ type Stream struct {
 
 	cps  []uint32
 	byte [1]byte
-	sgr  [1]uint16
+	sgr  [16]uint16 // parameters of shortCSI
 }
 
 // chunk is how many bytes are decoded at once.
@@ -333,16 +333,24 @@ func (s *Stream) escapes(in []byte, i int, u *until) int {
 	for in[i] == 0x1B {
 		// Most sequences are SGR with one parameter of up to two digits. The
 		// parser is in the ground state before and after them.
-		if s.raw == nil && len(in)-i >= 5 && in[i+1] == '[' {
+		if s.raw == nil && len(in)-i >= 5 && in[i+1] == '[' && in[i+2]-'0' < 10 {
 			n, d := uint16(in[i+2]-'0'), 3
 			if e := in[i+3] - '0'; e < 10 {
 				n, d = n*10+uint16(e), 4
 			}
-			if in[i+2]-'0' < 10 && in[i+d] == 'm' {
+			end := 0
+			if in[i+d] == 'm' {
 				s.parser.Ground()
 				s.sgr[0] = n
-				s.Handler.SetAttributes(Attributes{Params: s.sgr[:]})
-				i += d + 1
+				s.Handler.SetAttributes(Attributes{Params: s.sgr[:1]})
+				end = i + d + 1
+			} else if in[i+d] == ';' {
+				if m := s.shortCSI(n, in[i+d:]); m > 0 {
+					end = i + d + m
+				}
+			}
+			if end > 0 {
+				i = end
 				if s.reached(u, i) || i >= len(in) {
 					return i
 				}
@@ -368,6 +376,50 @@ func (s *Stream) escapes(in []byte, i int, u *until) int {
 		}
 	}
 	return i
+}
+
+// shortCSI handles the most common control sequences with more parameters without
+// the parser: SGR, mostly with colors, and CUP with two. There is room for a
+// style with two direct colors, because to give up late is slow. The first
+// parameter is given, and the others have up to three digits. b is what follows
+// it, and begins with a semicolon. It returns how many bytes that were, or 0 if
+// it is something else.
+func (s *Stream) shortCSI(first uint16, b []byte) (n int) {
+	s.sgr[0] = first
+	params := 1
+	for b[n] == ';' {
+		// The end of the input is rarely this near.
+		if params == len(s.sgr) || len(b)-n < 5 {
+			return 0
+		}
+		c := b[n+1 : n+5 : n+5]
+		v := uint16(c[0] - '0')
+		if v >= 10 {
+			return 0
+		}
+		n += 2
+		if d := uint16(c[1] - '0'); d < 10 {
+			v = v*10 + d
+			n++
+			if d := uint16(c[2] - '0'); d < 10 {
+				v = v*10 + d
+				n++
+			}
+		}
+		s.sgr[params] = v
+		params++
+	}
+	switch {
+	case b[n] == 'm':
+		s.parser.Ground()
+		s.Handler.SetAttributes(Attributes{Params: s.sgr[:params]})
+	case b[n] == 'H' && params == 2:
+		s.parser.Ground()
+		s.Handler.CursorPos(first, s.sgr[1])
+	default:
+		return 0
+	}
+	return n + 1
 }
 
 // untilGround handles bytes until the parser is in the ground state.

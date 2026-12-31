@@ -180,6 +180,17 @@ func (s *Screen) CursorAbsolute(x, y int) {
 	assert(y < s.Pages.Rows())
 	defer s.AssertIntegrity()
 
+	// Mostly the row is in the same page: this is changePin for that.
+	if c := &s.Cursor; y != c.Y {
+		if pin := c.Pin; uint(pin.Y+y-c.Y) < uint(pin.Node.Rows()) {
+			s.CursorMarkDirty()
+			*pin = pagelist.Pin{Node: pin.Node, Y: pin.Y + y - c.Y, X: x}
+			c.X, c.Y = x, y
+			pin.MarkDirty()
+			return
+		}
+	}
+
 	p := *s.Cursor.Pin
 	switch {
 	case y < s.Cursor.Y:
