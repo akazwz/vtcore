@@ -46,6 +46,10 @@ var benchInputs = []struct {
 	{"cjk", func(b []byte, i int) []byte {
 		return fmt.Appendf(b, "第%d行 终端内核 你好世界 日本語テキスト mixed\r\n", i)
 	}},
+	// Long runs of wide characters, as in Chinese text.
+	{"prose", func(b []byte, i int) []byte {
+		return append(b, "终端内核负责解析控制码并维护屏幕内容历史记录和折行状态，宿主程序负责绘制界面与管理会话。\r\n"...)
+	}},
 	// Emoji, joined ones, flags and combining characters.
 	{"emoji", func(b []byte, i int) []byte {
 		return fmt.Appendf(b, "%d 🙂 ok 👨‍👩‍👧‍👦 🇺🇸 ❤️ e\u0301a\u0308 🚀\r\n", i)
