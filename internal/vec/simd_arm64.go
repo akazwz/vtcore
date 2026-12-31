@@ -74,3 +74,66 @@ func low32SIMD(dst []byte, src []uint64) int {
 // commonPrefixSIMD is not used (FastCommonPrefix): comparing match lengths
 // with Neon made compressing pages slower.
 func commonPrefixSIMD(a, b []byte) int { return 0 }
+
+// maskBits is all ones in the elements where m is true.
+func maskBits(m archsimd.Mask32x4) archsimd.Uint32x4 { return m.ToInt32x4().ToBits() }
+
+// decode3SIMD does groups of four sequences. Each loads 16 bytes.
+func decode3SIMD(dst []uint32, src []byte) int {
+	order := archsimd.LoadUint8x16Array(&[16]uint8{2, 1, 0, 255, 5, 4, 3, 255, 8, 7, 6, 255, 11, 10, 9, 255})
+	fixed, form := archsimd.BroadcastUint32x4(0xF0C0C0), archsimd.BroadcastUint32x4(0xE08080)
+	lead, leadD := archsimd.BroadcastUint32x4(0xF000), archsimd.BroadcastUint32x4(0xD000)
+	mid, low := archsimd.BroadcastUint32x4(0xFC0), archsimd.BroadcastUint32x4(0x3F)
+	zero := archsimd.BroadcastUint32x4(0)
+	n := 0
+	for len(src) >= 16 && len(dst) >= 4 {
+		// The three bytes of each, the first one highest.
+		x := archsimd.LoadUint8x16Array((*[16]uint8)(src)).LookupOrZero(order).ReshapeToUint32s()
+		l := x.ShiftAllRight(4).And(lead)
+		bad := maskBits(x.And(fixed).NotEqual(form).Or(l.Equal(zero)).Or(l.Equal(leadD)))
+		if bad.ReduceMax() != 0 {
+			break
+		}
+		l.Or(x.ShiftAllRight(2).And(mid)).Or(x.And(low)).StoreArray((*[4]uint32)(dst))
+		src, dst = src[12:], dst[4:]
+		n += 4
+	}
+	return n
+}
+
+// widenPairsSIMD does groups of four.
+func widenPairsSIMD(dst []uint64, src []uint32, shift uint, or, second uint64) int {
+	o, t := archsimd.BroadcastUint64x2(or), archsimd.BroadcastUint64x2(second)
+	sh := archsimd.BroadcastInt32x4(int32(shift))
+	n := 0
+	for len(src) >= 4 && len(dst) >= 8 {
+		v := archsimd.LoadUint32x4Array((*[4]uint32)(src)).Shift(sh)
+		a, b := v.ExtendLo2ToUint64().Or(o), extendHi2ToUint64(v).Or(o)
+		d := (*[8]uint64)(dst)
+		a.InterleaveLo(t).StoreArray((*[2]uint64)(d[0:2]))
+		a.InterleaveHi(t).StoreArray((*[2]uint64)(d[2:4]))
+		b.InterleaveLo(t).StoreArray((*[2]uint64)(d[4:6]))
+		b.InterleaveHi(t).StoreArray((*[2]uint64)(d[6:8]))
+		src, dst = src[4:], dst[8:]
+		n += 4
+	}
+	return n
+}
+
+// countAnyBitSIMD does groups of eight.
+func countAnyBitSIMD(s []uint32, bits uint32) int {
+	m := archsimd.BroadcastUint32x4(bits)
+	zero := archsimd.BroadcastUint32x4(0)
+	n := 0
+	for len(s) >= 8 {
+		v := (*[8]uint32)(s)
+		a := archsimd.LoadUint32x4Array((*[4]uint32)(v[0:4])).And(m).Equal(zero)
+		b := archsimd.LoadUint32x4Array((*[4]uint32)(v[4:8])).And(m).Equal(zero)
+		if maskBits(a.Or(b)).ReduceMax() != 0 {
+			break
+		}
+		s = s[8:]
+		n += 8
+	}
+	return n
+}

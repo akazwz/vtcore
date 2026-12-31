@@ -10,6 +10,7 @@ import (
 	"math/bits"
 
 	"github.com/akazwz/vtcore/internal/parser"
+	"github.com/akazwz/vtcore/internal/vec"
 )
 
 // Options are the options of a stream.
@@ -284,6 +285,9 @@ func (s *Stream) printCodepoints(cps []uint32) {
 			continue
 		}
 		end := i + 1
+		if vec.FastWide && len(cps)-end >= vec.MinWide {
+			end += vec.CountAnyBit(cps[end:], ^uint32(0x9F))
+		}
 		for end < len(cps) && !isControl(cps[end]) {
 			end++
 		}

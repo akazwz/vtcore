@@ -646,6 +646,10 @@ func storeWides[C byte | uint32](cells []page.Cell, cps []C, template page.Cell)
 	wide, tail := template, template
 	wide.SetWide(page.WideChar)
 	tail.SetWide(page.SpacerTail)
+	if in, ok := any(cps).([]uint32); ok && vec.FastWide && len(in) >= vec.MinWide {
+		n := page.StoreWide(cells, in, wide, tail)
+		cells, cps = cells[2*n:], cps[n:]
+	}
 	for _, cp := range cps {
 		if len(cells) < 2 {
 			break
@@ -656,10 +660,12 @@ func storeWides[C byte | uint32](cells []page.Cell, cps []C, template page.Cell)
 	}
 }
 
-// plainWide reports whether a codepoint is an ideograph or kana: it is wide and
-// starts a cluster after another one. Many others are and do too.
+// plainWide reports whether a codepoint is wide and starts a cluster after
+// another one, for most of the text in Chinese and Japanese. Many others are
+// and do too.
 func plainWide(cp uint32) bool {
-	return cp-0x4E00 < 0x5200 || cp-0x30A1 < 0x5F || cp-0x3041 < 0x56
+	return cp-0x4E00 < 0x5200 || cp > 0x3000 &&
+		(cp-0x3041 < 0x56 || cp-0x30A1 < 0x5F || cp < 0x302A || cp-0xFF01 < 0x60)
 }
 
 func storeWide(cells []page.Cell, cp uint32, template page.Cell) {

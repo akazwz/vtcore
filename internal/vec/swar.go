@@ -36,3 +36,23 @@ func commonPrefixScalar(a, b []byte) int {
 	}
 	return n
 }
+
+// MinWide is the length from which callers use the functions for FastWide.
+const MinWide = 8
+
+// The functions for runs of wide characters are only used with FastWide. They
+// do whole groups and return how many elements that were: the caller does the
+// rest, also when they stop early.
+
+// Decode3 decodes UTF-8 sequences of three bytes until there is another one, or
+// one that begins with E0 or ED, whose second byte has another range.
+func Decode3(dst []uint32, src []byte) int { return decode3SIMD(dst, src) }
+
+// WidenPairs sets dst[2*i] to src[i]<<shift | or and dst[2*i+1] to second. The
+// shift must not lose bits of 32.
+func WidenPairs(dst []uint64, src []uint32, shift uint, or, second uint64) int {
+	return widenPairsSIMD(dst, src, shift, or, second)
+}
+
+// CountAnyBit counts the first elements that have any of the bits.
+func CountAnyBit(s []uint32, bits uint32) int { return countAnyBitSIMD(s, bits) }

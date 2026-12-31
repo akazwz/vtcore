@@ -82,3 +82,9 @@ func commonPrefixAVX2(a, b []byte) int {
 	}
 	return i
 }
+
+// Not written for amd64 (FastWide), where they could not be measured.
+
+func decode3SIMD([]uint32, []byte) int                            { return 0 }
+func widenPairsSIMD([]uint64, []uint32, uint, uint64, uint64) int { return 0 }
+func countAnyBitSIMD([]uint32, uint32) int                        { return 0 }
