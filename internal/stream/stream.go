@@ -184,11 +184,14 @@ func (s *Stream) nextChunk(in []byte, i int, u *until) {
 		return
 	}
 
+	// For short input this takes longer than it saves.
+	if len(in)-i >= 256 && s.text != nil && s.parser.State() == parser.StateGround {
+		i = s.startLines(in, i)
+	}
 	for s.parser.State() == parser.StateGround && i < len(in) {
 		// The handler looks at each byte once. To find the end of the text
 		// first would be slow for the short ones between colors.
-		// At the start of a line it may also handle others.
-		if c := in[i]; s.text != nil && (c < 0x80 || i > 0 && in[i-1] == '\n') {
+		if c := in[i]; s.text != nil && c < 0x80 {
 			if c != 0x1B {
 				if i += s.text.Text(in[i:]); i >= len(in) {
 					return
@@ -203,7 +206,7 @@ func (s *Stream) nextChunk(in []byte, i int, u *until) {
 			}
 		}
 
-		// In Chinese or Japanese, Text most likely can handle the next line. In
+		// In Chinese or Japanese, Lines most likely can handle the next line. In
 		// others, to look for it takes longer than that saves.
 		rest := in[i:]
 		if s.text != nil && in[i]-0xE3 < 7 {
@@ -221,6 +224,11 @@ func (s *Stream) nextChunk(in []byte, i int, u *until) {
 		}
 
 		if consumed > 0 && in[i-1] == '\n' && in[i] != 0x1B {
+			if s.text != nil {
+				if i += s.text.Lines(in[i:]); i >= len(in) {
+					return
+				}
+			}
 			continue
 		}
 
@@ -237,6 +245,33 @@ func (s *Stream) nextChunk(in []byte, i int, u *until) {
 			return
 		}
 	}
+}
+
+// startLines handles the line that a chunk begins in, if it is not only ASCII and
+// its end is near and before an ESC, and then lines with [TextHandler.Lines].
+// After that Lines may be able to handle all of the chunk. in is not empty, and
+// there is no incomplete character or sequence. It returns where it stopped.
+//
+//go:noinline
+func (s *Stream) startLines(in []byte, i int) int {
+	if c := in[i]; c < 0x80 && c != 0x1B {
+		i += s.text.Text(in[i:])
+	}
+	if i >= len(in) || in[i] < 0x80 {
+		return i
+	}
+	line := firstLine(in[i:])
+	if line[len(line)-1] != '\n' {
+		return i
+	}
+	// If there is an ESC before the line end, decode stops at the ESC.
+	consumed, decoded, _ := decode(line, s.cps)
+	s.printCodepoints(s.cps[:decoded])
+	i += consumed
+	if i < len(in) && in[i-1] == '\n' && in[i] != 0x1B {
+		i += s.text.Lines(in[i:])
+	}
+	return i
 }
 
 // firstLine returns b until after the first LF, if that is before an ESC and

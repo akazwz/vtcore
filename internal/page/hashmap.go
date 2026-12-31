@@ -40,22 +40,25 @@ func recycleHashMap[V any](m hashMap[V], l mapLayout) hashMap[V] {
 	}
 }
 
-func (m *hashMap[V]) hash(key uint32) uint64 {
-	if m.hashFunc != nil {
-		return m.hashFunc(key)
-	}
+// hash returns the slot where the probe for key starts, and what metadata has
+// for the key.
+func (m *hashMap[V]) hash(key uint32) (home uint32, fingerprint uint8) {
 	// The hash of the source for WebAssembly. The order of entries is not
-	// observable, so there is no need for the one of other targets.
+	// observable, so there is no need for the one of other targets. Only a
+	// multiplication is not enough: the keys are at regular distances, and with
+	// some numbers of columns most of them collide.
 	x := uint64(key)
-	x ^= x >> 33
-	x *= 0xff51afd7ed558ccd
-	x ^= x >> 33
-	x *= 0xc4ceb9fe1a85ec53
-	x ^= x >> 33
-	return x
+	if m.hashFunc != nil {
+		x = m.hashFunc(key)
+	} else {
+		x ^= x >> 33
+		x *= 0xff51afd7ed558ccd
+		x ^= x >> 33
+		x *= 0xc4ceb9fe1a85ec53
+		x ^= x >> 33
+	}
+	return uint32(x) & (m.capacity() - 1), 0x80 | uint8(x>>57)
 }
-
-func fingerprint(hash uint64) uint8 { return 0x80 | uint8(hash>>57) }
 
 func (m *hashMap[V]) capacity() uint32 { return uint32(len(m.metadata)) }
 
@@ -82,25 +85,23 @@ func (m *hashMap[V]) index(key uint32) (uint32, bool) {
 	if m.size == 0 {
 		return 0, false
 	}
-	idx, found := m.probe(key)
+	idx, _, found := m.probe(key)
 	return idx, found
 }
 
 // probe returns the slot of key, or the slot where it would be inserted if
-// there is a free one. The map must have slots.
-func (m *hashMap[V]) probe(key uint32) (idx uint32, found bool) {
-	hash := m.hash(key)
+// there is a free one, and its metadata. The map must have slots.
+func (m *hashMap[V]) probe(key uint32) (idx uint32, fp uint8, found bool) {
+	idx, fp = m.hash(key)
 	mask := m.capacity() - 1
-	fp := fingerprint(hash)
-	idx = uint32(hash) & mask
 	// Do not loop forever when there are no free slots.
 	for limit := m.capacity(); m.metadata[idx] != 0 && limit != 0; limit-- {
 		if m.metadata[idx] == fp && m.keys[idx] == key {
-			return idx, true
+			return idx, fp, true
 		}
 		idx = (idx + 1) & mask
 	}
-	return idx, false
+	return idx, fp, false
 }
 
 // get returns the value of key, or nil.
@@ -119,12 +120,12 @@ func (m *hashMap[V]) getOrPut(key uint32) (v *V, found bool) {
 		v = m.get(key)
 		return v, v != nil
 	}
-	idx, found := m.probe(key)
+	idx, fp, found := m.probe(key)
 	if !found {
 		// The probe must have ended at a free slot, otherwise this would
 		// overwrite an entry.
 		assert(m.metadata[idx] == 0)
-		m.metadata[idx] = fingerprint(m.hash(key))
+		m.metadata[idx] = fp
 		m.keys[idx] = key
 		m.size++
 	}
@@ -158,9 +159,9 @@ func (m *hashMap[V]) putNew(key uint32, value V) bool {
 func (m *hashMap[V]) putNewAssumeCapacity(key uint32, value V) {
 	// A free slot must exist for the probe to terminate.
 	assert(m.size < m.capacity())
-	idx, found := m.probe(key)
+	idx, fp, found := m.probe(key)
 	assert(!found)
-	m.metadata[idx] = fingerprint(m.hash(key))
+	m.metadata[idx] = fp
 	m.keys[idx] = key
 	m.values[idx] = value
 	m.size++
@@ -200,7 +201,7 @@ func (m *hashMap[V]) removeIndex(idx uint32) {
 		}
 		// The entry can move only if the hole is on its probe path,
 		// cyclically in [home, j).
-		home := uint32(m.hash(m.keys[j])) & mask
+		home, _ := m.hash(m.keys[j])
 		if (hole-home)&mask < (j-home)&mask {
 			m.metadata[hole] = m.metadata[j]
 			m.keys[hole] = m.keys[j]

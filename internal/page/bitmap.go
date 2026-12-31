@@ -27,6 +27,20 @@ type bitmapAlloc struct {
 func (a *bitmapAlloc) alloc(n int) (idx int, ok bool) {
 	// No free span can start in or cross the words below searchStart.
 	start := min(a.searchStart, len(a.bitmap))
+
+	// Mostly one chunk is enough, and the first word has it.
+	if n == 1 && start < len(a.bitmap) {
+		if free := ^a.bitmap[start]; free != 0 {
+			idx = start*bitmapBits + bits.TrailingZeros64(free)
+			free &= free - 1
+			a.bitmap[start] = ^free
+			for a.searchStart = start; a.searchStart < len(a.bitmap) && a.bitmap[a.searchStart] == ^uint64(0); {
+				a.searchStart++
+			}
+			return idx, true
+		}
+	}
+
 	rel, ok := findFreeChunks(a.bitmap[start:], n)
 	if !ok {
 		return 0, false
