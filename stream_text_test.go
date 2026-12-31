@@ -80,3 +80,56 @@ func TestTextIsTheSameAsEachRunAndControl(t *testing.T) {
 		}
 	}
 }
+
+// Lines that follow each other are printed in one loop, if nothing is in the
+// way. That must be what each character does, whatever is.
+func TestLinesAreTheSameAsEachRunAndControl(t *testing.T) {
+	states := []string{"", "\x1b[31m", "\x1b[44m", "\x1b[1\"q", "\x1b[4h", "\x1b[20h", "\x1b[?7l", "\x1b[?6h", "\x1b(0", "\x1bn",
+		"\x1b[2;4r\x1b[9;1H", "\x1b[1;3r\x1b[9;1H", "\x1b[?69h\x1b[3;12s\x1b[9;1H", "\x1b]8;;http://example.com\x07",
+		"\x1b]133;A\x07", "\x1b]133;B\x07", "\x1b]133;C\x07", "\x1b[?1049h", "\x1b[1$}", "\x1bN", "\x1b[3;5H"}
+	ends := []string{"\r\n", "\r\n", "\r\n", "\r\n", "\r\n", "\n", "\r", "", "\t\r\n", "\r\r\n", "\x1b[m\r\n", "é\r\n", "\x1b[3b\r\n"}
+	rng := rand.New(rand.NewPCG(0x11E5, 1))
+	const cols, rows = 20, 6
+	for _, state := range states {
+		for range 6 {
+			var terms [2]*Terminal
+			for i := range terms {
+				o := DefaultOptions(cols, rows)
+				o.ContinuationMaxBytes = 4096
+				tm, err := New(o)
+				if err != nil {
+					t.Fatal(err)
+				}
+				terms[i] = tm
+			}
+			terms[1].stream = stream.New(plainHandler{terms[1].handler}, stream.Options{ContinuationMaxBytes: 4096})
+
+			out := []byte("\r\n\r\n\r\n\r\n\r\n\r\n\r\n" + state)
+			for range 400 {
+				// Often as long as a row, or almost.
+				n := rng.IntN(2*cols + 2)
+				if rng.IntN(3) == 0 {
+					n = cols - 1 + rng.IntN(3)
+				}
+				for range n {
+					out = append(out, byte(0x20+rng.IntN(0x60)))
+				}
+				out = append(out, ends[rng.IntN(len(ends))]...)
+			}
+			for len(out) > 0 {
+				n := min(1+rng.IntN(900), len(out))
+				var snaps [2]bytes.Buffer
+				for i, tm := range terms {
+					_, _ = tm.Write(out[:n])
+					if err := tm.EncodeSnapshot(&snaps[i]); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if !bytes.Equal(snaps[0].Bytes(), snaps[1].Bytes()) {
+					t.Fatalf("%q: the snapshots differ\nlines: %q\nplain: %q", state, terms[0].Text(All), terms[1].Text(All))
+				}
+				out = out[n:]
+			}
+		}
+	}
+}

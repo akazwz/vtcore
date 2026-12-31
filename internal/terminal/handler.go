@@ -781,6 +781,12 @@ func (h *Handler) Text(b []byte) int {
 			t.Linefeed()
 		case '\r':
 			t.CarriageReturn()
+			// More lines often follow one that ends with CR LF.
+			if i+2 < len(b) && b[i+1] == '\n' && b[i+2]-0x20 < 0x60 {
+				t.Linefeed()
+				i++
+				i += t.printLines(b[i+1:])
+			}
 		default:
 			stream.ExecuteC0(h, c)
 		}
