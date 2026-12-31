@@ -17,3 +17,14 @@ var nativeLittleEndian = binary.NativeEndian.Uint16([]byte{1, 0}) == 1
 func wordBytes[T ~uint16 | ~uint32 | ~uint64](s []T) []byte {
 	return unsafe.Slice((*byte)(unsafe.Pointer(unsafe.SliceData(s))), len(s)*int(unsafe.Sizeof(T(0))))
 }
+
+// PutCells writes the cells to dst as words in little-endian order.
+func PutCells(dst []byte, cells []Cell) {
+	if nativeLittleEndian {
+		copy(dst[:8*len(cells)], wordBytes(cells))
+		return
+	}
+	for i, c := range cells {
+		binary.LittleEndian.PutUint64(dst[8*i:], uint64(c))
+	}
+}

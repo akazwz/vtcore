@@ -126,7 +126,7 @@ func encodeGrid(p *page.Page, w *bytes.Buffer) error {
 			w.Grow(n)
 			b = w.AvailableBuffer()
 		}
-		b = appendRow(b, p, row, cells[:count], width)
+		b = appendRow(b, p, row, cells[:count], width, wordOr&(gridHyperlinkBit|gridLinkIDMask) != 0)
 	}
 	w.Write(b)
 
@@ -138,21 +138,52 @@ func encodeGrid(p *page.Page, w *bytes.Buffer) error {
 }
 
 // checkWide checks that the wide characters of the first count cells have
-// their spacers.
+// their spacers. The cells after those are zero.
+//
+// It does not branch for each cell: in text with wide and narrow characters
+// these branches are not predictable.
 func checkWide(row *page.Row, cells []page.Cell, count int) error {
-	for x := range count {
-		switch cells[x].Wide() {
-		case page.Narrow:
-		case page.WideChar:
-			if x+1 == len(cells) || cells[x+1].Wide() != page.SpacerTail {
-				return ErrInvalidWideCell
-			}
-		case page.SpacerTail:
-			if x == 0 || cells[x-1].Wide() != page.WideChar {
-				return ErrInvalidWideCell
-			}
-		case page.SpacerHead:
-			if x+1 != len(cells) || !row.Wrap() {
+	if count == 0 {
+		return nil
+	}
+	c := cells[:count]
+	// The first cell can not be a spacer, and the last not a wide character.
+	_, bad, _ := wideBits(c[0])
+	last, _, head := wideBits(c[count-1])
+	bad |= last
+	// Every other cell is wide exactly if the next one is a spacer. Eight at a
+	// time, so that not every cell waits for the one before.
+	for len(c) >= 9 {
+		g := (*[9]page.Cell)(c)
+		w0, _, h0 := wideBits(g[0])
+		w1, t1, h1 := wideBits(g[1])
+		w2, t2, h2 := wideBits(g[2])
+		w3, t3, h3 := wideBits(g[3])
+		w4, t4, h4 := wideBits(g[4])
+		w5, t5, h5 := wideBits(g[5])
+		w6, t6, h6 := wideBits(g[6])
+		w7, t7, h7 := wideBits(g[7])
+		_, t8, _ := wideBits(g[8])
+		bad |= (((w0 ^ t1) | (w1 ^ t2)) | ((w2 ^ t3) | (w3 ^ t4))) | (((w4 ^ t5) | (w5 ^ t6)) | ((w6 ^ t7) | (w7 ^ t8)))
+		head |= ((h0 | h1) | (h2 | h3)) | ((h4 | h5) | (h6 | h7))
+		c = c[8:]
+	}
+	for x := 1; x < len(c); x++ {
+		w, _, h := wideBits(c[x-1])
+		_, t, _ := wideBits(c[x])
+		bad |= w ^ t
+		head |= h
+	}
+	if bad>>gridWideShift&1 != 0 {
+		return ErrInvalidWideCell
+	}
+	if head>>gridWideShift&1 != 0 {
+		// Only the last cell of a wrapped row can be one.
+		if count != len(cells) || !row.Wrap() {
+			return ErrInvalidWideCell
+		}
+		for _, c := range cells[:count-1] {
+			if c.Wide() == page.SpacerHead {
 				return ErrInvalidWideCell
 			}
 		}
@@ -160,9 +191,16 @@ func checkWide(row *page.Row, cells []page.Cell, count int) error {
 	return nil
 }
 
+// wideBits returns whether a cell is a wide character, the spacer after one, or
+// a spacer head, each in the bit gridWideShift. The other bits have no meaning.
+func wideBits(c page.Cell) (wide, tail, head uint64) {
+	lo, hi := uint64(c), uint64(c)>>1
+	return lo &^ hi, hi &^ lo, lo & hi
+}
+
 // appendRow appends a row: its header, and its cells up to the last that is not
-// zero, in a width that holds them all.
-func appendRow(b []byte, p *page.Page, row *page.Row, cells []page.Cell, width gridEncodedWidth) []byte {
+// zero, in a width that holds them all. links is whether a cell has a link.
+func appendRow(b []byte, p *page.Page, row *page.Row, cells []page.Cell, width gridEncodedWidth, links bool) []byte {
 	b = append(b, encodeRowFlags(row, width))
 	b = binary.LittleEndian.AppendUint16(b, uint16(len(cells)))
 	if len(cells) == 0 {
@@ -219,6 +257,11 @@ func appendRow(b []byte, p *page.Page, row *page.Row, cells []page.Cell, width g
 			dst = dst[4:]
 		}
 	case gridWidthEight:
+		if !links {
+			// The cells are encoded as they are.
+			page.PutCells(dst, cells)
+			break
+		}
 		for x, c := range cells {
 			var linkID page.HyperlinkID
 			if c.Hyperlink() {
@@ -464,7 +507,8 @@ func decodeGridPrompt(p *page.Page, r io.Reader, styleRemap, hyperlinkRemap *idR
 			decodeRowFour(p, row, cells[:count], b, styleRemap)
 		case gridWidthEight:
 			rowOr := decodeRowEight(p, row, cells[:count], b, styleRemap, hyperlinkRemap)
-			if rowOr&gridWideMask != 0 {
+			if rowOr&gridWideMask != 0 && checkWide(row, cells, count) != nil {
+				// Rare: in a valid row this changes nothing.
 				for x := range count {
 					normalizeWide(row, cells, x)
 				}
