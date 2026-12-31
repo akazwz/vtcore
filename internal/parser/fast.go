@@ -174,6 +174,12 @@ func (p *Parser) CSIParam(c byte) (handled, execute, final bool) {
 	return true, false, false
 }
 
+// SGR returns the parameters in [Parser.CSI] of a sequence that ends with 'm'.
+// ok is false if it has intermediates: then it is not SGR.
+func (p *Parser) SGR() (params []uint16, sep SepList, ok bool) {
+	return p.params[:p.paramsIdx], p.paramsSep, p.intermediatesIdx == 0
+}
+
 // EndCSI ends a control sequence. It reports whether the sequence in
 // [Parser.CSI] should be run.
 func (p *Parser) EndCSI(final byte) bool {
