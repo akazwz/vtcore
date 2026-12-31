@@ -419,7 +419,7 @@ func TestRowIsWrittenAsCellByCell(t *testing.T) {
 	p := page.New(page.Capacity{Cols: 40, Rows: 1})
 	row := p.Row(0)
 	for round := range 2000 {
-		width := []gridEncodedWidth{gridWidthOne, gridWidthTwo, gridWidthFour}[round%3]
+		width := []gridEncodedWidth{gridWidthOne, gridWidthTwo, gridWidthFour, gridWidthEight}[round%4]
 		cells := p.Cells(row)[:rng.IntN(41)]
 		for i := range cells {
 			cells[i] = page.Cell(rng.Uint64() &^ (gridHyperlinkBit | gridLinkIDMask))
@@ -435,13 +435,86 @@ func TestRowIsWrittenAsCellByCell(t *testing.T) {
 				want = binary.LittleEndian.AppendUint16(want, uint16(uint64(c)>>gridContentShift))
 			case gridWidthFour:
 				want = binary.LittleEndian.AppendUint32(want, uint32(c))
+			case gridWidthEight:
+				want = binary.LittleEndian.AppendUint64(want, cellWireBits(c, 0))
 			}
 		}
 		prefix := []byte{0xAA}
-		got := appendRow(prefix, p, row, cells, width)
+		got := appendRow(prefix, p, row, cells, width, false)
 		if !slices.Equal(got[1:], want) || got[0] != 0xAA {
 			t.Fatalf("width %v, %d cells: %x, want %x", width, len(cells), got[1:], want)
 		}
+	}
+}
+
+// checkWide finds what a check of each cell with its neighbors finds.
+func TestWideCellsAreCheckedAsCellByCell(t *testing.T) {
+	want := func(row *page.Row, cells []page.Cell) bool {
+		for x, c := range cells {
+			switch c.Wide() {
+			case page.WideChar:
+				if x+1 == len(cells) || cells[x+1].Wide() != page.SpacerTail {
+					return false
+				}
+			case page.SpacerTail:
+				if x == 0 || cells[x-1].Wide() != page.WideChar {
+					return false
+				}
+			case page.SpacerHead:
+				if x+1 != len(cells) || !row.Wrap() {
+					return false
+				}
+			}
+		}
+		return true
+	}
+	rng := rand.New(rand.NewPCG(17, 18))
+	p := page.New(page.Capacity{Cols: 40, Rows: 1})
+	row := p.Row(0)
+	valid := 0
+	for round := range 20000 {
+		cells := p.Cells(row)[:1+rng.IntN(40)]
+		clear(cells)
+		row.SetWrap(rng.IntN(2) == 0)
+		count := rng.IntN(len(cells) + 1)
+		if rng.IntN(2) == 0 {
+			count = len(cells)
+		}
+		for x := 0; x < count; x++ {
+			// Everything else in the cells must not matter.
+			cells[x] = page.Cell(rng.Uint64())
+			cells[x].SetWide(page.Narrow)
+			if rng.IntN(2) == 0 && x+1 < count {
+				cells[x].SetWide(page.WideChar)
+				x++
+				cells[x] = page.Cell(rng.Uint64())
+				cells[x].SetWide(page.SpacerTail)
+			}
+		}
+		if count > 0 && rng.IntN(4) == 0 {
+			cells[count-1].SetWide(page.SpacerHead)
+		}
+		if count > 0 && rng.IntN(2) == 0 {
+			cells[rng.IntN(count)].SetWide(page.Wide(rng.IntN(4)))
+		}
+		w := want(row, cells)
+		if w {
+			valid++
+		}
+		if err := checkWide(row, cells, count); (err == nil) != w {
+			t.Fatalf("round %d: %v for %d of %d cells %x, want valid %v", round, err, count, len(cells), cells, w)
+		}
+		// The decoder relies on this.
+		before := slices.Clone(cells)
+		for x := range count {
+			normalizeWide(row, cells, x)
+		}
+		if w && !slices.Equal(cells, before) {
+			t.Fatalf("round %d: valid cells %x became %x", round, before, cells)
+		}
+	}
+	if valid < 5000 || valid > 15000 {
+		t.Fatalf("%d rows were valid", valid)
 	}
 }
 
