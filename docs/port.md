@@ -266,7 +266,8 @@ Kitty 图片协议有四种传输方式。命令来自不可信的终端输出�
 2. 输入分三类：来源测试里的字节串、仿真的会话（Vim、htop、流式命令行、中文、Emoji、反复改尺寸）、按控制码语法生成的随机输入。
 3. 输入按随机切分喂给两边，写完一段后比较视口里格子的内容和样式、光标、模式、标题、写回 PTY 的字节；历史文本、快照互相解码、按键和鼠标编码、图片、选择和搜索另有用例。
 4. 有意不同的登记在 `oracle/exceptions.tsv`，写明理由；测试里对应的地方单独处理。
-5. 性能对比也在这里（`bench_test.go`），怎么跑和历次数字见 [bench.md](bench.md)。
+5. 随机对拍（`TestRandom`）平时跑固定的 300 个种子；`VTCORE_RANDOM_SECONDS=60 VTCORE_RANDOM_SEED=1000000 go test -run TestRandom .` 按时间跑新的种子。macOS 上官方库的页更大，裁掉历史的时机不同，行数不同的种子会跳过；快照恢复时丢掉超过上限的旧页（两边相同），所以历史从末尾对齐比较。
+6. 性能对比也在这里（`bench_test.go`），怎么跑和历次数字见 [bench.md](bench.md)。
 
 ## 与来源的已知差异
 
@@ -287,6 +288,8 @@ Kitty 图片协议有四种传输方式。命令来自不可信的终端输出�
 | `Terminal.ImageFrames` 列出像素已在的帧（帧 1 是图片本身，2 起是动画的帧），`Events.ImageEdit(altScreen, id, transmission)` 在 `a=f`、`a=c`、`a=d` 的 `d=f/F` 动到一张已存图片时调用，不管命令成不成；`EncodeSnapshotSplit` 交出的每帧像素带它那张图的传输号（`SnapshotImage.Transmission`） | 调用方要知道哪些像素交出后没有变过：同一张图的像素没被改过就是同一份，按（屏、id、传输号、帧、改动次数）记散列，只在被改时重算。合成和编辑帧在来源里原地改像素，`generation` 不一定变，靠它判断会发出旧图；这几条命令在像素未到的图上会失败（`EINVAL: image data incomplete`，与来源相同），所以拆开发像素时，动到某张图的输出要等它的像素先到。只按 id 认不够：程序用同一个 id 重传之后再改，改的是新图，等的却会是旧图欠着的像素（可能几 MB，到了又作废），所以事件和交出的像素都带传输号（存储里的全局计数，同一份图不变，重传必换，从不复用）。一次传完的 `a=f` 只告知一次。用例 `TestImageFramesAreThoseThere`、`TestImageEditIsToldOfWorkOnPixels` |
 | 渲染状态给出像素未到的图片的摆放，标为 `Pending`（固定、相对和占位符的都给，位置照常算） | 来源的渲染状态只给画得出来的摆放，像素未到的整个略过。拆开像素后渲染方要知道哪里有一张还没到的图，并且明确什么都不画、不保留同一 id 的旧纹理（来源渲染器的规矩，`renderer/image.zig`），像素到了下一帧照常带来；完成后 `generation` 不变（照来源，`PendingImage.complete` 保持它）。用例 `TestKittyPendingImageIsPlacedPendingAndZeroCellSizeSkipped` |
 | `PendingImage.CompleteFrame` 补的是当前帧、图片换了 `generation` 时，正在往这张图里分块传的帧（`loading`）跟着换成新的 `generation` | 来源在这里不改正在传的帧：快照时有一帧传到一半、显示的那帧像素随后才到，补上像素后剩下的块到了，`completeFrame` 按 `generation` 认定图片已被换掉，整帧作废，程序收到错误。图片没有换，只是像素到了。用例 `TestAFrameBeingLoadedOutlivesThePixelsOfTheFrameShown`（没有这处修改时失败） |
+| 选择性擦除把宽字符当整体：两格都擦或都留，看第一格的保护（`Screen.ClearUnprotectedCells`） | 来源逐格判断。字符因字素簇变宽时，后一格取当时光标的保护，可能与前一格不同，来源就只擦掉半个字，之后屏幕无法编成快照（`InvalidWideCell`）。用例 `TestSelectiveEraseKeepsWideCharactersWhole`，与官方库的对比 `TestSelectiveEraseOfWideCluster` |
+| 清空一行已经是空白、但还标着折行的行时，请求下一帧整屏重建（`screen.Dirty.Wrap`，在 `Screen.ClearRows`） | 来源只清掉标记，行不标脏（`eraseDisplay below skips blank rows` 要求如此），逐行更新的渲染状态会一直以为它还折行。用例 `TestClearingABlankWrappedRowMarksIt` |
 | `pagelist` 只能在 64 位平台编译 | 一页最大 4 GiB，按 `int` 计算。来源在 wasm32 上也能用 |
 | 没有 `PageList.diagram` | 来源里只有注释掉的调试代码用它 |
 | 系统页大小固定为 4096 | 见“内存布局” |
