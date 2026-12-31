@@ -196,11 +196,14 @@ Kitty 图片协议有四种传输方式。命令来自不可信的终端输出�
 | `vec.Widen` | 把一段 ASCII 写成格子（`page.StoreBytes`） | 用 | 不用 | 不用 |
 | `vec.Low32` | 快照编码 4 字节宽度的行：取每格的低 32 位 | 用 | 用 | 不用 |
 | `vec.CommonPrefix` | LZ4 压缩时长匹配向前延伸（`lz4.matchEnd`）：32 字节一比 | 不用 | 用 | 不用 |
+| `vec.Decode3` | 解码连续的三字节 UTF-8（`stream.decodeText`） | 用 | 没有写 | 不用 |
+| `vec.WidenPairs` | 写一段宽字符的格子（`page.StoreWide`） | 用 | 没有写 | 不用 |
+| `vec.CountAnyBit` | 数到控制字符为止的码点（`stream.printCodepoints`） | 用 | 没有写 | 不用 |
 | `crc32c` 的 PMULL 折叠 | 快照的校验和（256 字节以上） | 用 | 不用（标准库已是三路 SSE4.2） | 不用 |
 
 代码在 `internal/vec`。每个函数有一个不用 SIMD 的版本（`swar.go`），开了实验（`GOEXPERIMENT=simd`）时 amd64、arm64 另有 SIMD 版本（`simd_amd64.go`、`simd_arm64.go`，都带 `//go:build goexperiment.simd`）。用不用由每个架构的常量 `vec.FastXxx`（`fast_amd64.go`、`fast_arm64.go`）决定，默认构建和 wasm 都是 false（`generic.go`）；调用处按它分支，false 时编出的代码和不开实验时相同。amd64 运行时还要查 `archsimd.X86.AVX2()`（`GOAMD64=v1` 不保证有）。
 
-短输入不进 SIMD：调用处只在长度至少 `vec.MinLen`（32）时才调用 vec，更短的用调用处原来的写法（多数内联，没有调用）。vec 的导出函数做不到可内联：Go 的内联器给每个不能内联的调用记约 57 的开销，包装里分两个调用就超出 80 的预算。
+短输入不进 SIMD：调用处只在长度至少 `vec.MinLen`（32；后三个宽字符的函数由 `vec.FastWide` 控制，是 `vec.MinWide`，8）时才调用 vec，更短的用调用处原来的写法（多数内联，没有调用）。vec 的导出函数做不到可内联：Go 的内联器给每个不能内联的调用记约 57 的开销，包装里分两个调用就超出 80 的预算。
 
 测试：每个函数（含不用 SIMD 的版本本身）和逐元素的写法做随机对照，长度和位置覆盖向量宽度的前后；默认构建、simd 构建都要跑。
 
@@ -317,7 +320,7 @@ Kitty 图片协议有四种传输方式。命令来自不可信的终端输出�
 | `Resize`、滚动、设置光标没有错误返回；样式、链接、字素仍会返回 `ErrOutOfSpace` | 没有分配失败 |
 | `Screen.Resize` 的 `PromptRedraw` 是自己的枚举，零值是不重画 | `osc.Redraw` 的零值是重画 |
 | 没有日志 | 来源对不支持的输入写日志。Go 里忽略，行为相同 |
-| `decode`（UTF-8 到控制码为止）、找字节、base64 没有 SIMD 版 | 见“SIMD”。行为照默认的 SIMD 构建 |
+| `decode`（UTF-8 到控制码为止）只有连续三字节序列有 SIMD 版，找字节、base64 没有 | 见“SIMD”。行为照默认的 SIMD 构建 |
 | base64 跳过空白、要求填充完整 | 来源默认用 simdutf，就是这样；没有 SIMD 时它不跳过空白、忽略填充。逐条对照 simdutf 的标量代码，测试 `TestLoose` |
 | `RawHandler.Raw` 只返回是否跳过 | 来源的 `vtRaw` 还能返回错误，等于跳过 |
 | 延续没有写入失败和分配失败 | 追加到切片 |

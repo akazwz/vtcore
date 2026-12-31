@@ -7,6 +7,8 @@ package stream
 import (
 	"bytes"
 	"encoding/binary"
+
+	"github.com/akazwz/vtcore/internal/vec"
 )
 
 // isASCII reports whether all bytes are below 0x80.
@@ -85,6 +87,14 @@ func decodeText(b []byte, out []uint32, atEnd bool) (consumed, decoded int) {
 		if c&0xF0 == 0xE0 && i+4 <= len(b) {
 			// A run of them, such as CJK, a load each.
 			start := i
+			// If sequences begin where the fourth and the eighth of a run
+			// would, it most likely is a long one. The call is slower for
+			// others.
+			if vec.FastWide && len(b)-i >= 3*vec.MinWide && b[i+9]&b[i+21]&0xF0 == 0xE0 {
+				m := vec.Decode3(out[n:], b[i:])
+				n += m
+				i += 3 * m
+			}
 			for i+4 <= len(b) {
 				x := binary.LittleEndian.Uint32(b[i:])
 				lead := x & 0x0F

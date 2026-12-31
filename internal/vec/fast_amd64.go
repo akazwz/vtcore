@@ -8,4 +8,5 @@ const (
 	FastWiden        = false
 	FastLow32        = true
 	FastCommonPrefix = true
+	FastWide         = false
 )

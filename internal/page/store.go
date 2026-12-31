@@ -21,3 +21,9 @@ func StoreBytes(cells []Cell, src []byte, template Cell) {
 func Words(cells []Cell) []uint64 {
 	return unsafe.Slice((*uint64)(unsafe.Pointer(unsafe.SliceData(cells))), len(cells))
 }
+
+// StoreWide writes wide characters: their cells are wide with the codepoint, and
+// tail. It returns how many it wrote, see [vec.WidenPairs].
+func StoreWide(cells []Cell, cps []uint32, wide, tail Cell) int {
+	return vec.WidenPairs(Words(cells), cps, cellContentShift, uint64(wide), uint64(tail))
+}
