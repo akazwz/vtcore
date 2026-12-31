@@ -47,6 +47,27 @@ func (l *List) Grow() *Node {
 	return n
 }
 
+// GrowBelow is Grow for the common case that p is the last row, its page has
+// room for another one, and no history has to be removed. It moves p to the new
+// row, and returns the row where it was and the new one. In other cases it does
+// nothing and returns nil.
+func (l *List) GrowBelow(p *Pin) (old, fresh *page.Row) {
+	n, y := p.Node, p.Y+1
+	pg := n.page
+	if n != l.pages.last || n.encoded != nil || y != n.Rows() || y >= n.rowsCap() ||
+		l.totalRows-l.rows >= l.limits.lines.max() {
+		return nil, nil
+	}
+	l.compression.markActivity()
+	pg.Size.Rows++
+	l.totalRows++
+	p.Y = y
+	pg.AssertIntegrity()
+	l.AssertIntegrity()
+	rows := pg.Rows()
+	return &rows[y-1], &rows[y]
+}
+
 func (l *List) grow() *Node {
 	// A page can move out of the active area.
 	l.compression.markActivity()
@@ -99,6 +120,11 @@ func (l *List) grow() *Node {
 
 // growPrune removes the first page. If its memory can be used for the new page
 // it does that and returns it.
+//
+// The source only reuses pages of the standard size, which its pool has. Larger
+// ones are also reused here for another larger one: text with many graphemes
+// needs them all the time, and each would be garbage. A larger one is not
+// reused for one of the standard size, which would keep too much memory.
 func (l *List) growPrune(grown growCapacity, pooled bool) *Node {
 	first, last := l.pages.first, l.pages.last
 
@@ -117,13 +143,15 @@ func (l *List) growPrune(grown growCapacity, pooled bool) *Node {
 	}
 	l.viewportPin.Garbage = false
 
-	if !first.pooled || !pooled {
+	if first.pooled != pooled {
 		l.destroyNode(first, reclaim)
 		return nil
 	}
 
+	l.pageSize -= first.size()
 	pg := first.discard()
 	pg.Recycle(grown.cap)
+	l.pageSize += first.size()
 	pg.Size.Rows = 1
 	l.pages.insertAfter(last, first)
 	l.totalRows++
