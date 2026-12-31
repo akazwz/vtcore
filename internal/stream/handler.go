@@ -175,10 +175,14 @@ type TextHandler interface {
 	// Text handles bytes up to the first ESC or byte above 0x7F, and returns
 	// how many. It must be the same as PrintASCII for each run of bytes from
 	// 0x20, and [ExecuteC0] for each of the others. It can also handle complete
-	// characters in UTF-8, as PrintSlice. The first byte is not ESC, and there
-	// is no incomplete character before it. If it is above 0x7F, Text can
-	// return 0.
+	// characters in UTF-8, as PrintSlice. The first byte is one that it
+	// handles.
 	Text(b []byte) int
+
+	// Lines is Text at the start of a line, which can begin with any byte but
+	// ESC. It handles whole lines that it can print faster than Text and
+	// PrintSlice, and returns 0 if there is none.
+	Lines(b []byte) int
 }
 
 // Attributes are all attributes of a sequence as its parameters. The handler

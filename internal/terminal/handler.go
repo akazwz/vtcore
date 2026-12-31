@@ -762,11 +762,6 @@ func (h *Handler) UnknownOSC(u osc.Unknown) {
 func (h *Handler) Text(b []byte) int {
 	t := h.Terminal
 	i := 0
-	if b[0] >= 0x80 {
-		if i = t.printLines(b); i == 0 {
-			return 0
-		}
-	}
 	for i < len(b) {
 		c := b[i]
 		if c >= 0x20 {
@@ -793,7 +788,12 @@ func (h *Handler) Text(b []byte) int {
 			if i+2 < len(b) && b[i+1] == '\n' && b[i+2] >= 0x20 {
 				t.Linefeed()
 				i++
-				i += t.printLines(b[i+1:])
+				lines := b[i+1:]
+				n := t.printLines(lines)
+				if n < 0 || n < len(lines) && lines[n] >= 0x80 {
+					n = t.printMoreLines(lines, n)
+				}
+				i += n
 			}
 		default:
 			stream.ExecuteC0(h, c)
@@ -801,4 +801,9 @@ func (h *Handler) Text(b []byte) int {
 		i++
 	}
 	return i
+}
+
+// Lines implements [stream.TextHandler].
+func (h *Handler) Lines(b []byte) int {
+	return h.Terminal.printMoreLines(b, h.Terminal.printLines(b))
 }

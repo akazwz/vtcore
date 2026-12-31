@@ -44,7 +44,8 @@ func canonical(t *testing.T, m *hashMap[uint32]) {
 			continue
 		}
 		used++
-		for p := uint32(m.hash(m.keys[i])) & mask; p != i; p = (p + 1) & mask {
+		home, _ := m.hash(m.keys[i])
+		for p := home; p != i; p = (p + 1) & mask {
 			ok(t, m.metadata[p] != 0)
 		}
 	}

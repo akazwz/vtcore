@@ -176,10 +176,11 @@ func (t *Terminal) printNarrow(b []byte) (printed int, ok bool) {
 
 // printLines prints lines that end with CR LF and have only ASCII and characters
 // of plainWide, from the start of the last row of the screen. It returns how
-// many bytes that were. It stops at what is not such a line, where the cursor
-// can be in any column, and at what needs more than writing to a new row. The
-// state that no line changes is only checked once: to do it for each line takes
-// longer than to write a short one.
+// many bytes that were, or -1 if the state of the terminal does not allow it. It
+// stops at what is not such a line, where the cursor can be in any column, and
+// at what needs more than writing to a new row. The state that no line changes
+// is only checked once: to do it for each line takes longer than to write a
+// short one.
 func (t *Terminal) printLines(b []byte) int {
 	s := t.Screen()
 	c := &s.Cursor
@@ -189,10 +190,10 @@ func (t *Terminal) printLines(b []byte) int {
 		t.StatusDisplay != ansi.StatusDisplayMain ||
 		t.Modes.Get(mode.Insert) || t.Modes.Get(mode.Linefeed) || !t.Modes.Get(mode.Wraparound) ||
 		s.Charset.HasSingleShift {
-		return 0
+		return -1
 	}
 	if cs := s.Charset.Charsets[s.Charset.GL]; cs != charset.UTF8 && cs != charset.ASCII {
-		return 0
+		return -1
 	}
 
 	done := 0
@@ -253,6 +254,70 @@ func (t *Terminal) printLines(b []byte) int {
 	return done
 }
 
+// printMoreLines continues after printLines handled the first n bytes of b, if it
+// stopped at another character, and returns how many bytes both handled. With
+// the mode GraphemeCluster it does nothing. printLines must stay small: anything
+// more in its loop makes the lines slower that do not need it.
+func (t *Terminal) printMoreLines(b []byte, n int) int {
+	if n < 0 || t.Modes.Get(mode.GraphemeCluster) {
+		return max(n, 0)
+	}
+	i := n
+	for n >= 0 && len(b)-i >= 4 && b[i] >= 0x80 {
+		m := t.printOthers(b[i:], n > 0 && b[i-1] != '\n')
+		if m == 0 {
+			break
+		}
+		i += m
+		n = t.printLines(b[i:])
+		i += max(n, 0)
+	}
+	return i
+}
+
+// printOthers continues a line where printLines stopped, and handles its CR LF. b
+// has at least 4 bytes. inLine is whether printLines wrote the cells before the
+// cursor: then the cells after them are blank. It checked the state before.
+func (t *Terminal) printOthers(b []byte, inLine bool) int {
+	s := t.Screen()
+	c := &s.Cursor
+	pg := c.Page()
+	row := pg.Row(c.Pin.Y)
+	if c.PendingWrap || !inLine && (c.X != 0 || !row.Blank()) {
+		return 0
+	}
+	style := c.StyleID
+	var template page.Cell
+	template.SetStyleID(style)
+	template.SetProtected(c.Protected)
+	template.SetSemanticContent(c.SemanticContent)
+	n, end, last := storeOthers(pg, row, template, c.X, b, t.PreviousChar)
+	if end == 0 {
+		return 0
+	}
+	row.MarkWritten()
+	if style != 0 && n > c.X {
+		pg.Styles.UseMultiple(style, uint16(n-c.X))
+		row.SetStyled(true)
+	}
+	t.PreviousChar = last
+
+	if n < t.Cols && len(b)-end >= 2 && b[end] == '\r' && b[end+1] == '\n' {
+		c.X, c.Pin.X = 0, 0
+		if !s.ScrollLastRow() {
+			t.Index()
+		}
+		return end + 2
+	}
+	if n == t.Cols {
+		n--
+		c.PendingWrap = true
+	}
+	c.X, c.Pin.X = n, n
+	s.AssertIntegrity()
+	return end
+}
+
 // storeText writes characters at the start of b, as many as fit: ASCII from 0x20
 // and those of plainWide. It returns the number of cells and of bytes, and the
 // last character.
@@ -291,6 +356,83 @@ func storeText(cells []page.Cell, b []byte, template page.Cell) (k, n int, last 
 		n += m
 		last = uint32(b[n-1])
 	}
+}
+
+// storeOthers continues a row after k cells with characters of any kind, as many
+// as fit, if there are no clusters. last was the last character. It returns the
+// number of all cells and of bytes, and the last character. It stops at what is
+// not text or not valid.
+func storeOthers(pg *page.Page, row *page.Row, template page.Cell, k int, b []byte, last uint32) (_, i int, _ uint32) {
+	cells := pg.Cells(row)
+	for len(b)-i >= 4 {
+		if b[i] < 0x80 {
+			m := storeLine(cells[k:], b[i:], template)
+			if m == 0 {
+				break
+			}
+			k += m
+			i += m
+			last = uint32(b[i-1])
+			continue
+		}
+		cp, size := decodeOne(b[i:])
+		if size == 0 || cp < 0xA0 || cp == page.KittyPlaceholder {
+			break
+		}
+		w := 1
+		if cp > 0xFF {
+			w = int(unicode.Width(cp))
+		}
+		if k+w > len(cells) || w == 0 && k == 0 {
+			break
+		}
+		switch w {
+		case 0:
+			x := k - 1
+			if cells[x].Wide() == page.SpacerTail {
+				x--
+			}
+			if !attach(pg, row, x, last, cp) {
+				return k, i, last
+			}
+			i += size
+			continue
+		case 1:
+			cells[k] = template | page.NewCell(cp)
+		default:
+			c := cells[k : k+2 : k+2]
+			c[0], c[1] = template|page.NewCell(cp), template
+			c[0].SetWide(page.WideChar)
+			c[1].SetWide(page.SpacerTail)
+		}
+		k += w
+		i += size
+		last = cp
+	}
+	return k, i, last
+}
+
+// decodeOne decodes the character at the start of b, which has at least 4 bytes
+// and begins with one above 0x7F. size is 0 if it is not valid.
+func decodeOne(b []byte) (cp uint32, size int) {
+	x := binary.LittleEndian.Uint32(b)
+	switch {
+	case x&0xC0E0 == 0x80C0:
+		if cp = x&0x1F<<6 | x>>8&0x3F; cp >= 0x80 {
+			return cp, 2
+		}
+	case x&0xC0C0F0 == 0x8080E0:
+		cp = x&0x0F<<12 | x>>8&0x3F<<6 | x>>16&0x3F
+		if cp >= 0x800 && cp&0xF800 != 0xD800 {
+			return cp, 3
+		}
+	case x&0xC0C0C0F8 == 0x808080F0:
+		cp = x&0x07<<18 | x>>8&0x3F<<12 | x>>16&0x3F<<6 | x>>24&0x3F
+		if cp-0x10000 < 0x100000 {
+			return cp, 4
+		}
+	}
+	return 0, 0
 }
 
 // storeLine writes the bytes from 0x20 to 0x7F at the start of b, as many as fit,
@@ -1054,17 +1196,19 @@ loop:
 // nothing changed, and that has to do it.
 func (r *row) attach(i int, base, cp uint32) bool {
 	// The references of links are added after the cells.
-	if r.link != 0 {
-		return false
-	}
+	return r.link == 0 && attach(r.pg, r.row, r.left+i, base, cp)
+}
+
+// attach is [row.attach] for a cell of a row without links.
+func attach(pg *page.Page, row *page.Row, x int, base, cp uint32) bool {
 	if (cp == 0xFE0F || cp == 0xFE0E) &&
 		unicode.Lookup(base).GraphemeBreak() != unicode.ExtendedPictographic {
 		return true
 	}
 	// So may be the ones of the style.
-	r.pg.PauseIntegrityChecks(true)
-	err := r.pg.AppendGrapheme(r.row, r.left+i, cp)
-	r.pg.PauseIntegrityChecks(false)
+	pg.PauseIntegrityChecks(true)
+	err := pg.AppendGrapheme(row, x, cp)
+	pg.PauseIntegrityChecks(false)
 	return err == nil
 }
 
