@@ -433,3 +433,52 @@ func TestShortSGRIsTheSameAsWithTheParser(t *testing.T) {
 		}
 	}
 }
+
+// The same for sequences with more parameters, of any length, and cut off at
+// any place.
+func TestShortCSIIsTheSameAsWithTheParser(t *testing.T) {
+	rng := rand.New(rand.NewPCG(1, 2))
+	params := []string{"", "0", "1", "7", "9", "10", "38", "48", "58", "99", "100", "255", "256", "999", "1000", "65535", "65536", "007", "0000"}
+	seps := []string{";", ";", ";", ";", ";", ";", ";", ";", ":", ";;", "\x18", "\x07", "\x1b", " ", "?", "\x7f", "\xc3"}
+	finals := []string{"m", "m", "m", "H", "H", "f", "K", "h", "\x1b[m", "", "\x07", " q", "~"}
+	for range 60000 {
+		var b strings.Builder
+		for range 1 + rng.IntN(3) {
+			b.WriteString([]string{"", "a", "中", "\n"}[rng.IntN(4)] + "\x1b[")
+			if rng.IntN(3) == 0 {
+				fmt.Fprintf(&b, "%d;%d;", 38+10*rng.IntN(2), 2+3*rng.IntN(2))
+			}
+			n := rng.IntN(7)
+			if rng.IntN(5) == 0 {
+				n = 12 + rng.IntN(16) // around the limits
+			}
+			for k := range n {
+				if k > 0 {
+					b.WriteString(seps[rng.IntN(len(seps))])
+				}
+				b.WriteString(params[rng.IntN(len(params))])
+			}
+			b.WriteString(finals[rng.IntN(len(finals))])
+		}
+		in := b.String()
+		if rng.IntN(4) != 0 {
+			in += "xyz"
+		}
+		cut := rng.IntN(len(in) + 1)
+		whole, parts, single := &rec{}, &rec{}, &rec{}
+		New(whole, Options{}).NextSlice([]byte(in))
+		p := New(parts, Options{})
+		p.NextSlice([]byte(in[:cut]))
+		p.NextSlice([]byte(in[cut:]))
+		s := New(single, Options{})
+		for i := range len(in) {
+			s.NextSlice([]byte{in[i]})
+		}
+		if !slices.Equal(whole.log, single.log) {
+			t.Fatalf("%q: %q, want %q", in, whole.log, single.log)
+		}
+		if !slices.Equal(parts.log, single.log) {
+			t.Fatalf("%q cut at %d: %q, want %q", in, cut, parts.log, single.log)
+		}
+	}
+}
