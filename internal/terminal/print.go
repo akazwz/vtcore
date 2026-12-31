@@ -347,6 +347,13 @@ func run[C byte | uint32](b *batch, cps []C, width int) int {
 	}
 	for i := 1; i < len(cps); i++ {
 		cp := uint32(cps[i])
+		if width == 2 && b.unicode && plainWide(cp) && plainWide(uint32(cps[i-1])) {
+			// Most of the text in Chinese and Japanese, without a lookup.
+			for i++; i < len(cps) && plainWide(uint32(cps[i])); i++ {
+			}
+			i--
+			continue
+		}
 		switch {
 		case cp >= 0x10 && cp <= 0xFF && width == 1:
 		case cp > 0xFF && b.unicode && cp != page.KittyPlaceholder && int(unicode.Width(cp)) == width &&
@@ -581,9 +588,9 @@ func fill[C byte | uint32](b *batch, cps []C, width int) int {
 				store(cells[k:end], in[k:end], r.template, b.table)
 				k = end
 			} else {
-				for ; k+2 <= end; k += 2 {
-					storeWide(cells[k:k+2], uint32(in[k/2]), r.template)
-				}
+				m := (end - k) / 2
+				storeWides(cells[k:k+2*m], in[k/2:k/2+m], r.template)
+				k += 2 * m
 			}
 			if k >= n {
 				break
@@ -632,6 +639,27 @@ func fill[C byte | uint32](b *batch, cps []C, width int) int {
 	}
 	s.AssertIntegrity()
 	return printed
+}
+
+// storeWides writes wide characters.
+func storeWides[C byte | uint32](cells []page.Cell, cps []C, template page.Cell) {
+	wide, tail := template, template
+	wide.SetWide(page.WideChar)
+	tail.SetWide(page.SpacerTail)
+	for _, cp := range cps {
+		if len(cells) < 2 {
+			break
+		}
+		cells[0] = wide | page.NewCell(uint32(cp))
+		cells[1] = tail
+		cells = cells[2:]
+	}
+}
+
+// plainWide reports whether a codepoint is an ideograph or kana: it is wide and
+// starts a cluster after another one. Many others are and do too.
+func plainWide(cp uint32) bool {
+	return cp-0x4E00 < 0x5200 || cp-0x30A1 < 0x5F || cp-0x3041 < 0x56
 }
 
 func storeWide(cells []page.Cell, cp uint32, template page.Cell) {

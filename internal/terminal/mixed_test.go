@@ -7,6 +7,7 @@ import (
 	"github.com/akazwz/vtcore/internal/mode"
 	"github.com/akazwz/vtcore/internal/page"
 	"github.com/akazwz/vtcore/internal/point"
+	"github.com/akazwz/vtcore/internal/unicode"
 )
 
 // Characters without a width are added within a batch, and wide characters
@@ -113,5 +114,17 @@ func TestScrollingGraphemesReusesPages(t *testing.T) {
 	write()
 	if n := testing.AllocsPerRun(3, write); n > 20 {
 		t.Errorf("%v allocations for 2000 rows", n)
+	}
+}
+
+// plainWide must only be true for what run would find with a lookup.
+func TestPlainWideIsWideAndStartsAClusterAfterAnother(t *testing.T) {
+	for cp := uint32(0); cp < 0x110000; cp++ {
+		if !plainWide(cp) {
+			continue
+		}
+		if unicode.Width(cp) != 2 || !isBreak(0x4E00, cp) || !isBreak(cp, 0x4E00) || !isBreak(cp, cp) {
+			t.Fatalf("U+%04X", cp)
+		}
 	}
 }
